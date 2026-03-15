@@ -524,13 +524,36 @@
     <nav class="bottom-nav" id="bottom-nav">
         <a href="#" class="bn-item is-active" data-view="dashboard"><i class="fa-solid fa-chart-pie"></i><span>Home</span></a>
         <a href="#" class="bn-item" data-view="voti"><i class="fa-solid fa-star-half-stroke"></i><span>Voti</span></a>
-        <a href="#" class="bn-item" data-view="agenda"><i class="fa-regular fa-calendar-days"></i><span>Agenda</span></a>
-        <a href="#" class="bn-item" data-view="orario"><i class="fa-solid fa-clock"></i><span>Orario</span></a>
-        <a href="#" class="bn-item" data-view="compiti"><i class="fa-solid fa-list-check"></i><span>Argom. Compiti</span></a>
+        <a href="#" class="bn-item" data-view="compiti"><i class="fa-solid fa-list-check"></i><span>Compiti</span></a>
         <a href="#" class="bn-item" data-view="assenze"><i class="fa-solid fa-user-xmark"></i><span>Assenze</span></a>
-        <a href="#" class="bn-item" data-view="corsi"><i class="fa-solid fa-chalkboard-user"></i><span>Corsi</span></a>
-        <a href="#" class="bn-item" data-view="changelog"><i class="fa-solid fa-clipboard-list"></i><span>Log</span></a>
+        <a href="#" class="bn-item" data-view="agenda"><i class="fa-regular fa-calendar-days"></i><span>Agenda</span></a>
+        <a href="#" class="bn-item" id="bn-more"><i class="fa-solid fa-ellipsis"></i><span>Altro</span></a>
     </nav>
+
+    <!-- MORE MENU OVERLAY (solo mobile) -->
+    <div class="more-menu" id="more-menu">
+        <div class="more-menu-header">
+            <h3>Menu Extra</h3>
+            <button id="close-more-menu"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="more-menu-grid">
+            <a href="#" class="mm-item" data-view="orario">
+                <i class="fa-solid fa-clock"></i><span>Orario</span>
+            </a>
+            <a href="#" class="mm-item" data-view="corsi">
+                <i class="fa-solid fa-chalkboard-user"></i><span>Corsi</span>
+            </a>
+            <a href="#" class="mm-item" data-view="note">
+                <i class="fa-solid fa-triangle-exclamation"></i><span>Note</span>
+            </a>
+            <a href="#" class="mm-item" data-view="changelog">
+                <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>
+            </a>
+            <a href="#" class="mm-item" id="marco-mode-btn-mobile">
+                <i class="fa-solid fa-ghost"></i><span>Marco Le Palle</span>
+            </a>
+        </div>
+    </div>
 
 </div><!-- /app-screen -->
 

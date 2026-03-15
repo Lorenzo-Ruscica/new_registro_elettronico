@@ -154,11 +154,27 @@ function navigateTo(view) {
 }
 
 // Sidebar & Bottom Nav listeners
-$$('.sb-link, .bn-item').forEach(el => {
-    el.addEventListener('click', e => { e.preventDefault(); navigateTo(el.dataset.view); });
+$$('.sb-link, .bn-item, .mm-item').forEach(el => {
+    el.addEventListener('click', e => { 
+        e.preventDefault(); 
+        if (el.id === 'bn-more') {
+            $('more-menu').classList.add('is-active');
+            return;
+        }
+        if (el.id === 'close-more-menu') {
+            $('more-menu').classList.remove('is-active');
+            return;
+        }
+        if (el.classList.contains('mm-item')) {
+            $('more-menu').classList.remove('is-active');
+        }
+        if (el.dataset.view) navigateTo(el.dataset.view); 
+    });
 });
 
-// Mobile sidebar toggle
+$('close-more-menu').addEventListener('click', () => $('more-menu').classList.remove('is-active'));
+
+// Mobile sidebar toggle (legacy or for tablet)
 const sidebar = $('sidebar');
 const overlay = $('sidebar-overlay');
 const menuBtn = $('mobile-menu-btn');
@@ -166,8 +182,8 @@ const menuBtn = $('mobile-menu-btn');
 function openMobileSidebar()  { sidebar.classList.add('is-open'); overlay.classList.add('is-open'); }
 function closeMobileSidebar() { sidebar.classList.remove('is-open'); overlay.classList.remove('is-open'); }
 
-menuBtn.addEventListener('click', openMobileSidebar);
-overlay.addEventListener('click', closeMobileSidebar);
+if (menuBtn) menuBtn.addEventListener('click', openMobileSidebar);
+if (overlay) overlay.addEventListener('click', closeMobileSidebar);
 
 // ────────────────────────────────────────────────────
 // LOGOUT
@@ -1638,5 +1654,14 @@ if (marcoBtn) {
     marcoBtn.addEventListener('click', (e) => {
         e.preventDefault();
         toggleMarcoMode();
+    });
+}
+
+const marcoBtnMobile = $('marco-mode-btn-mobile');
+if (marcoBtnMobile) {
+    marcoBtnMobile.addEventListener('click', (e) => {
+        e.preventDefault();
+        toggleMarcoMode();
+        $('more-menu').classList.remove('is-active');
     });
 }
