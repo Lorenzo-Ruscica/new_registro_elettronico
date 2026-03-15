@@ -299,6 +299,20 @@
   .sb-materia { flex: 0 0 95px; font-size: 0.78rem; }
   .akpi-data strong { font-size: 1.35rem; }
 
+  /* Dashboard Chart Scrollable */
+  .chart-wrap { 
+    overflow-x: auto; 
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 16px 8px;
+  }
+  .chart-wrap canvas { 
+    min-width: 500px; /* Force minimum width to enable horizontal scroll */
+    height: 220px !important;
+  }
+  
+  .kpi-sub:empty { display: none; }
+
   /* New Responsive Table (Grades list on mobile) */
   .data-table thead { display: none; }
   .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }

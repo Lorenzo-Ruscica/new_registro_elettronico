@@ -189,6 +189,8 @@ if (overlay) overlay.addEventListener('click', closeMobileSidebar);
 // LOGOUT
 // ────────────────────────────────────────────────────
 const doLogout = () => {
+    localStorage.removeItem('edu-creds');
+    localStorage.removeItem('edu-data-cache');
     $('app-screen').style.opacity = '0';
     $('app-screen').style.transition = 'opacity .4s';
     setTimeout(() => fetch('/api/logout', { method:'POST' }).then(() => location.reload()), 350);
@@ -217,17 +219,15 @@ $('toggle-pwd').addEventListener('click', () => {
 // ────────────────────────────────────────────────────
 // REMEMBER-ME: Precompila i campi al caricamento e auto-login
 // ────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────
+// REMEMBER-ME: Precompila i campi al caricamento
+// ────────────────────────────────────────────────────
 (function loadSavedCredentials() {
     const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
     if (saved && saved.u && saved.p) {
         $('username').value = saved.u;
         $('password').value = saved.p;
         $('remember-me').checked = true;
-        
-        // Auto submit if credentials exist
-        setTimeout(() => {
-            if ($('login-btn')) $('login-btn').click();
-        }, 100);
     }
 })();
 
@@ -298,40 +298,106 @@ const syncSteps = [
     [100, 'Completato!'],
 ];
 
-async function runSync() {
+async function runSync(showUI = true) {
     const fill   = $('sync-fill');
     const status = $('sync-status');
     let stepIdx  = 0;
+    let ticker;
 
-    const ticker = setInterval(() => {
-        if (stepIdx >= syncSteps.length) { clearInterval(ticker); return; }
-        const [pct, txt] = syncSteps[stepIdx++];
-        fill.style.width   = pct + '%';
-        status.textContent = txt;
-    }, 500);
+    if (showUI) {
+        ticker = setInterval(() => {
+            if (stepIdx >= syncSteps.length) { clearInterval(ticker); return; }
+            const [pct, txt] = syncSteps[stepIdx++];
+            fill.style.width   = pct + '%';
+            status.textContent = txt;
+        }, 500);
+    }
 
     try {
         const res = await fetch('/api/data');
-        if (!res.ok) throw new Error('Errore di rete');
-        State.data = await res.json();
+        if (!res.ok) {
+            if (res.status === 401) {
+                // Session expired, try auto-login from stored creds
+                const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
+                if (saved && saved.u && saved.p) {
+                    const loginRes = await fetch('/api/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username: saved.u, password: saved.p }),
+                    });
+                    const loginData = await loginRes.json();
+                    if (loginData.success) return runSync(showUI);
+                }
+                throw new Error('Unauthorized');
+            }
+            throw new Error('Errore di rete');
+        }
+        
+        const data = await res.json();
+        State.data = data;
+        
+        // Cache data for next time
+        localStorage.setItem('edu-data-cache', JSON.stringify(data));
+        localStorage.setItem('edu-data-ts', Date.now());
 
-        clearInterval(ticker);
-        fill.style.width   = '100%';
-        status.textContent = 'Completato!';
+        if (showUI && ticker) clearInterval(ticker);
+        if (showUI) {
+            fill.style.width   = '100%';
+            status.textContent = 'Completato!';
+        }
 
-        populateAll(State.data);
+        populateAll(data);
 
-        setTimeout(() => {
-            switchScreen('app-screen');
-            navigateTo('dashboard');
-        }, 500);
+        if (showUI) {
+            setTimeout(() => {
+                switchScreen('app-screen');
+                navigateTo('dashboard');
+            }, 500);
+        }
 
     } catch (err) {
-        clearInterval(ticker);
-        alert('Errore durante la sincronizzazione. Riprova.');
-        location.reload();
+        if (showUI && ticker) clearInterval(ticker);
+        console.error('Sync error:', err);
+        if (err.message === 'Unauthorized') {
+            switchScreen('login-screen');
+        } else if (showUI) {
+            alert('Errore durante la sincronizzazione. Riprova.');
+            location.reload();
+        }
     }
 }
+
+// ────────────────────────────────────────────────────
+// STARTUP LOGIC
+// ────────────────────────────────────────────────────
+(function initApp() {
+    const cachedData = localStorage.getItem('edu-data-cache');
+    const savedCreds = localStorage.getItem('edu-creds');
+
+    if (cachedData) {
+        try {
+            State.data = JSON.parse(cachedData);
+            populateAll(State.data);
+            switchScreen('app-screen');
+            navigateTo('dashboard');
+            
+            // Background sync
+            console.log('Using cache, starting background sync...');
+            runSync(false); 
+            return;
+        } catch (e) {
+            localStorage.removeItem('edu-data-cache');
+        }
+    }
+
+    // No cache, check if we have creds for auto-login
+    if (savedCreds) {
+        switchScreen('sync-screen');
+        runSync(true);
+    } else {
+        switchScreen('login-screen');
+    }
+})();
 
 // ────────────────────────────────────────────────────
 // POPULATE ALL DATA
@@ -387,7 +453,7 @@ function populateDashboard(data) {
 
     $('dash-giustifiche').innerHTML = dagiust > 0
         ? `<span style="color:var(--c-danger)"><i class='fa-solid fa-circle-exclamation'></i> ${dagiust} da giustificare</span>`
-        : `<span style="color:var(--c-ok)"><i class='fa-solid fa-circle-check'></i> Tutto ok</span>`;
+        : '';
 
     // Recent Grades
     const recentVotiEl = $('dash-recent-voti');
@@ -1050,11 +1116,31 @@ function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,
 function renderChartIfNeeded(view) {
     if (view === 'dashboard') {
         if (!State.charts.dash)  renderDashChart();
+        else { 
+            requestAnimationFrame(() => { 
+                if (State.charts.dash) { State.charts.dash.resize(); State.charts.dash.update(); }
+            }); 
+        }
         if (!State.charts.spark) renderSparkChart();
+        else {
+             requestAnimationFrame(() => { 
+                if (State.charts.spark) { State.charts.spark.resize(); State.charts.spark.update(); }
+            });
+        }
     }
     if (view === 'voti') {
         if (!State.charts.medie) renderMedieChart();
+        else {
+            requestAnimationFrame(() => { 
+                if (State.charts.medie) { State.charts.medie.resize(); State.charts.medie.update(); }
+            });
+        }
         if (!State.charts.radar) renderRadarChart();
+        else {
+            requestAnimationFrame(() => { 
+                if (State.charts.radar) { State.charts.radar.resize(); State.charts.radar.update(); }
+            });
+        }
     }
 }
 
