@@ -1497,10 +1497,15 @@ const aiInput = $('ai-input');
 const aiSendBtn = $('ai-send-btn');
 const aiBody = $('ai-chat-body');
 
-aiFab.addEventListener('click', () => {
+const openAiPanel = () => {
     aiPanel.classList.add('active');
     setTimeout(() => aiInput.focus(), 300);
-});
+};
+
+aiFab.addEventListener('click', openAiPanel);
+
+const aiBtnMobile = $('ai-btn-mobile');
+if (aiBtnMobile) aiBtnMobile.addEventListener('click', openAiPanel);
 
 aiClose.addEventListener('click', () => {
     aiPanel.classList.remove('active');

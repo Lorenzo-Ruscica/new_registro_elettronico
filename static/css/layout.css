@@ -88,6 +88,8 @@
 .tb-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--c-primary); color: #fff; font-size: .9rem; font-weight: 800; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .tb-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .tb-theme-btn { background: transparent; border: none; font-size: 1.15rem; color: var(--c-muted); cursor: pointer; padding: 4px; display: flex; align-items: center; }
+.tb-ai-btn { background: var(--c-primary-l); color: var(--c-primary); width: 34px; height: 34px; border-radius: 10px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; }
+.tb-logout-btn { background: transparent; border: none; font-size: 1.1rem; color: var(--c-danger); cursor: pointer; padding: 4px; display: flex; align-items: center; margin-left: 4px; }
 .tb-logout-btn { background: transparent; border: none; font-size: 1.1rem; color: var(--c-danger); cursor: pointer; padding: 4px; display: flex; align-items: center; margin-left: 4px; }
 
 .views-container { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; padding: 32px; display: flex; flex-direction: column; }
@@ -143,6 +145,8 @@
   .tb-menu-btn { width: 34px; height: 34px; border-radius: 8px; }
   .tb-user { display: flex; gap: 8px; }
   .tb-avatar { width: 30px; height: 30px; }
+  .tb-ai-btn { width: 32px; height: 32px; font-size: 1rem; }
+  .ai-fab { display: none !important; }
   
   .bottom-nav { 
     height: calc(72px + var(--safe-bottom));
