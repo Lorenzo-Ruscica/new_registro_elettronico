@@ -1565,3 +1565,78 @@ aiSendBtn.addEventListener('click', sendAiMessage);
 aiInput.addEventListener('keypress', e => {
     if (e.key === 'Enter') sendAiMessage();
 });
+
+// ────────────────────────────────────────────────────
+// MARCO LA VALLE MODE (MEME)
+// ────────────────────────────────────────────────────
+let marcoInterval = null;
+const marcoBtn = $('marco-mode-btn');
+
+function toggleMarcoMode() {
+    const body = document.body;
+    body.classList.toggle('marco-mode');
+    marcoBtn.classList.toggle('is-active');
+
+    if (body.classList.contains('marco-mode')) {
+        startMarcoChaos();
+    } else {
+        stopMarcoChaos();
+    }
+}
+
+function startMarcoChaos() {
+    if (marcoInterval) return;
+    
+    marcoInterval = setInterval(() => {
+        // Randomly change colors
+        const r = () => Math.floor(Math.random() * 256);
+        document.documentElement.style.setProperty('--c-primary', `rgb(${r()}, ${r()}, ${r()})`);
+        document.documentElement.style.setProperty('--c-bg', `rgb(${r()}, ${r()}, ${r()})`);
+        document.documentElement.style.setProperty('--c-surface', `rgb(${r()}, ${r()}, ${r()})`);
+        
+        // Randomly change numbers and text
+        const targets = document.querySelectorAll('.kpi-val, .voto-chip, .sb-valore, .rv-name, .ev-title, .tb-title');
+        targets.forEach(el => {
+            if (Math.random() > 0.7) {
+                if (el.classList.contains('voto-chip') || el.classList.contains('kpi-val')) {
+                    el.textContent = (Math.random() * 10).toFixed(2);
+                } else {
+                    const memes = ["MARCO", "LA VALLE", "BOOM", "10!", "MARCOOO", "AIUTO", "ERR 404"];
+                    el.textContent = memes[Math.floor(Math.random() * memes.length)];
+                }
+                el.style.transform = `rotate(${Math.random() * 20 - 10}deg) scale(${0.8 + Math.random() * 0.4})`;
+                el.style.color = `rgb(${r()}, ${r()}, ${r()})`;
+            }
+        });
+
+        // Randomly move the AI FAB
+        const fab = $('ai-fab');
+        if (fab) {
+            fab.style.transform = `translate(${Math.random() * 100 - 50}px, ${Math.random() * 100 - 50}px) rotate(${Math.random() * 360}deg)`;
+        }
+    }, 150);
+}
+
+function stopMarcoChaos() {
+    clearInterval(marcoInterval);
+    marcoInterval = null;
+    
+    // Reset styles
+    document.documentElement.style.removeProperty('--c-primary');
+    document.documentElement.style.removeProperty('--c-bg');
+    document.documentElement.style.removeProperty('--c-surface');
+    
+    // Re-populate data to fix text content
+    if (State.data) populateAll(State.data);
+    
+    // Reset FAB
+    const fab = $('ai-fab');
+    if (fab) fab.style.transform = '';
+}
+
+if (marcoBtn) {
+    marcoBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        toggleMarcoMode();
+    });
+}
