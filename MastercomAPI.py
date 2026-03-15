@@ -2,7 +2,6 @@ import requests
 import time
 import re
 import json
-import os
 from bs4 import BeautifulSoup
 
 class MastercomAPI:
@@ -15,33 +14,6 @@ class MastercomAPI:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         })
         self.data_session = {}
-        self.cache_file = "cache_mastercom.json"
-
-    def salva_cache(self, section, data):
-        cache = {}
-        if os.path.exists(self.cache_file):
-            try:
-                with open(self.cache_file, "r", encoding="utf-8") as f:
-                    cache = json.load(f)
-            except: pass
-        
-        user_key = self.user
-        if user_key not in cache: cache[user_key] = {}
-        cache[user_key][section] = data
-        
-        try:
-            with open(self.cache_file, "w", encoding="utf-8") as f:
-                json.dump(cache, f, ensure_ascii=False, indent=4)
-        except: pass
-
-    def carica_cache(self, section, default=None):
-        if not os.path.exists(self.cache_file): return default
-        try:
-            with open(self.cache_file, "r", encoding="utf-8") as f:
-                cache = json.load(f)
-                res = cache.get(self.user, {}).get(section)
-                return res if res is not None else default
-        except: return default
 
     def login(self):
         payload = {
@@ -78,7 +50,6 @@ class MastercomAPI:
                 pass
                 
             self.data_session["user_info"] = user_info
-            self.salva_cache("utente", user_info)
             
             return True
         except (TypeError, KeyError):
@@ -124,7 +95,6 @@ class MastercomAPI:
             
             risultati.append({"materia": materia, "voto": voto, "data": data, "tipo": tipo, "peso_zero": peso_zero})
         
-        self.salva_cache("voti", risultati)
         return risultati
 
     def get_assenze(self):
@@ -163,7 +133,6 @@ class MastercomAPI:
                 "descrizione": descrizione,
                 "giustificata": giustificata
             })
-        self.salva_cache("assenze", risultati)
         return risultati
 
     def get_agenda(self):
@@ -211,7 +180,6 @@ class MastercomAPI:
                     "titolo": titolo,
                     "docente": autore
                 })
-        self.salva_cache("agenda", risultati)
         return risultati
     
     def get_argomenti_compiti(self):
@@ -287,7 +255,6 @@ class MastercomAPI:
                     "docente": docente,
                     "stato": stato
                 })
-        self.salva_cache("argomenti", risultati)
         return risultati
     
     def get_note(self):
@@ -317,7 +284,6 @@ class MastercomAPI:
             testo = el.get_text(separator=" ", strip=True)
             if testo and "Nessuna nota" not in testo:
                 note.append({"contenuto": testo})
-        self.salva_cache("note", note)
         return note
 
     def get_orario(self):
@@ -346,9 +312,7 @@ class MastercomAPI:
         try:
             orario_str = m.group(1).encode().decode('unicode_escape')
             data = json.loads(orario_str)
-            res = data.get('elenco_ore_totale', [])
-            self.salva_cache("orario", res)
-            return res
+            return data.get('elenco_ore_totale', [])
         except Exception as e:
             print("Errore nel parsing JSON orario:", e)
             return []
@@ -417,7 +381,6 @@ class MastercomAPI:
                 "iscritto": iscritto
             })
             
-        self.salva_cache("corsi", corsi)
         return corsi
 
     def toggle_corso(self, id_corso, action="subscribe"):

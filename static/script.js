@@ -305,21 +305,6 @@ async function runSync(showUI = true) {
     let ticker;
 
     if (showUI) {
-        // Step 0: Try to get cached data from SERVER immediately to show something
-        try {
-            const cacheRes = await fetch('/api/data?cache=1');
-            const cachedData = await cacheRes.json();
-            if (cachedData && !cachedData.error && cachedData.voti) {
-                State.data = cachedData;
-                populateAll(cachedData);
-                switchScreen('app-screen');
-                navigateTo('dashboard');
-                showUI = false; // Next fetch will be background
-            }
-        } catch(e) { console.warn("Server cache fetch failed", e); }
-    }
-
-    if (showUI) {
         ticker = setInterval(() => {
             if (stepIdx >= syncSteps.length) { clearInterval(ticker); return; }
             const [pct, txt] = syncSteps[stepIdx++];
