@@ -4,7 +4,6 @@ import re
 import json
 from bs4 import BeautifulSoup
 
-# --- CLASSE MOTORE ---
 class MastercomAPI:
     def __init__(self, user, password):
         self.url = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
@@ -56,7 +55,6 @@ class MastercomAPI:
         except (TypeError, KeyError):
             return False
 
-# --- SEZIONE VOTI ---
     def prendi_voti(self):
         if not self.data_session: return []
 
@@ -84,24 +82,21 @@ class MastercomAPI:
             voto = riga.find('strong').text.strip()
             testo_div = riga.find_all('div')[2].text.strip()
             
-            # Utilizziamo una regex per separare sempre i primi 10 caratteri della data (DD/MM/YYYY) dal tipo adiacente
             import re
             m = re.match(r"(\d{2}/\d{2}/\d{4})\s*(.*)", testo_div)
             if m:
                 data = m.group(1)
                 tipo = m.group(2) if m.group(2) else "—"
             else:
-                data = testo_div[:10]  # Fallback
+                data = testo_div[:10]
                 tipo = testo_div[10:] if len(testo_div) > 10 else "—"
             
-            # Controllo flag: "Il voto non fa media" o similare
             peso_zero = "Il voto non fa media" in riga.text
             
             risultati.append({"materia": materia, "voto": voto, "data": data, "tipo": tipo, "peso_zero": peso_zero})
         
         return risultati
 
-# --- SEZIONE ASSENZE ---
     def get_assenze(self):
         if not self.data_session: return []
 
@@ -140,7 +135,6 @@ class MastercomAPI:
             })
         return risultati
 
-# --- SEZIONE AGENDA ---
     def get_agenda(self):
         if not self.data_session: return []
 
@@ -188,7 +182,6 @@ class MastercomAPI:
                 })
         return risultati
     
-# --- SEZIONE ARGOMENTI E COMPITI ---
     def get_argomenti_compiti(self):
         if not self.data_session: return []
 
@@ -264,7 +257,6 @@ class MastercomAPI:
                 })
         return risultati
     
-# --- SEZIONE NOTE DISCIPLINARI ---
     def get_note(self):
         if not self.data_session: return []
 
@@ -318,7 +310,6 @@ class MastercomAPI:
             return []
             
         try:
-            # We replace \\/ with \/ etc, JSON loader handles standard escape sequences
             orario_str = m.group(1).encode().decode('unicode_escape')
             data = json.loads(orario_str)
             return data.get('elenco_ore_totale', [])
@@ -369,7 +360,6 @@ class MastercomAPI:
             if id_corso:
                 dettagli_div = soup.find('div', id=id_corso)
                 if dettagli_div:
-                    # Clean the detailed text removing "Orario lezioni:" etc.
                     dettagli = dettagli_div.get_text(separator="\n", strip=True)
             
             date_div = tds[1].find('div')
@@ -401,20 +391,17 @@ class MastercomAPI:
             "stato_principale": "corsi",
             "stato_secondario": "",
             "permission": "nexus",
-            "operazione": action, # We assume 'subscribe' or 'unsubscribe' is passed to 'operazione'
-            "id_corso": id_corso, # Best guess parameter name
+            "operazione": action, 
+            "id_corso": id_corso, 
             "current_user": self.data_session["current_user"],
             "current_key": self.data_session["current_key"],
             "db_key": self.data_session.get("db_key", "")
         }
         res = self.session.post(self.url, data=payload)
-        return True # Assuming succes for now
+        return True 
 
-
-
-# --- ESECUZIONE E STAMPA TERMINALE ---
 if __name__ == "__main__":
-    registro = MastercomAPI("616709", "tzncx6y7sm")
+    registro = MastercomAPI("IL_TUO_UTENTE", "LA_TUA_PASSWORD")
     
     print("Tentativo di connessione a Mastercom...")
     if registro.login():
@@ -468,7 +455,7 @@ if __name__ == "__main__":
         orario = registro.get_orario()
         if not orario:
             print("Nessun orario trovato.")
-        for o in orario[:10]: # Print first 10
+        for o in orario[:10]: 
             print(f"[{o.get('giorno_tradotto', '')} {o.get('data_inizio_tradotta', '')}] {o.get('ora_inizio_tradotta', '')} - {o.get('ora_fine_tradotta', '')} | {o.get('descrizione_materia', '')} ({o.get('cognome_professore', '')})")
             
         print("\n" + "="*60)
@@ -477,7 +464,7 @@ if __name__ == "__main__":
         corsi = registro.get_corsi()
         if not corsi:
             print("Nessun corso trovato.")
-        for c in corsi[:10]: # Print first 10
+        for c in corsi[:10]: 
             iscr = "✅ ISCRITTO" if c['iscritto'] else "❌ NON ISCRITTO"
             print(f"[{c['periodo']}] {c['titolo']} | {c['professore']} | {iscr}")
             
