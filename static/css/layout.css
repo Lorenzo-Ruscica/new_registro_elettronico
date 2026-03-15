@@ -90,7 +90,8 @@
 .tb-theme-btn { background: transparent; border: none; font-size: 1.15rem; color: var(--c-muted); cursor: pointer; padding: 4px; display: flex; align-items: center; }
 .tb-ai-btn { background: var(--c-primary-l); color: var(--c-primary); width: 34px; height: 34px; border-radius: 10px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; }
 .tb-logout-btn { background: transparent; border: none; font-size: 1.1rem; color: var(--c-danger); cursor: pointer; padding: 4px; display: flex; align-items: center; margin-left: 4px; }
-.tb-logout-btn { background: transparent; border: none; font-size: 1.1rem; color: var(--c-danger); cursor: pointer; padding: 4px; display: flex; align-items: center; margin-left: 4px; }
+
+.more-menu { display: none; }
 
 .views-container { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; padding: 32px; display: flex; flex-direction: column; }
 .view { display: none; flex-direction: column; gap: 28px; }
@@ -157,6 +158,7 @@
 
   /* More Menu Overlay */
   .more-menu {
+    display: block;
     position: fixed; bottom: 0; left: 0; right: 0;
     background: var(--c-surface);
     border-top-left-radius: 24px; border-top-right-radius: 24px;
