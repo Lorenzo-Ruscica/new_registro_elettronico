@@ -37,11 +37,15 @@
 }
 .user-block { display: flex; align-items: center; gap: 14px; padding: 4px; }
 .sb-avatar {
-  width: 44px; height: 44px; border-radius: 14px; background: var(--c-primary);
-  color: #fff; font-weight: 800; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 44px; height: 44px; border-radius: 50%; background: var(--c-primary);
+  color: #fff; font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  overflow: hidden; border: 1px solid var(--c-border);
 }
-.sb-user-info strong { display: block; font-size: 1rem; font-weight: 700; line-height: 1.2; margin-bottom: 3px; }
-.sb-user-info small { color: var(--c-muted); font-size: .78rem; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.sb-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.sb-user-info { flex: 1; min-width: 0; }
+.sb-user-info strong { display: block; font-size: 0.95rem; font-weight: 700; line-height: 1.2; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-user-info small { color: var(--c-muted); font-size: .75rem; display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .dot-online { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c-ok); }
 
 .action-grid { display: flex; align-items: stretch; gap: 10px; width: 100%; }
