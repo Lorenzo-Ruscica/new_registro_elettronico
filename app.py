@@ -41,14 +41,14 @@ def get_all_data():
     
     if use_cache:
         cached = {
-            "utente": api.carica_cache("utente"),
-            "voti": api.carica_cache("voti"),
-            "agenda": api.carica_cache("agenda"),
-            "argomenti": api.carica_cache("argomenti"),
-            "assenze": api.carica_cache("assenze"),
-            "note": api.carica_cache("note"),
-            "orario": api.carica_cache("orario"),
-            "corsi": api.carica_cache("corsi")
+            "utente": api.carica_cache("utente", {}),
+            "voti": api.carica_cache("voti", []),
+            "agenda": api.carica_cache("agenda", []),
+            "argomenti": api.carica_cache("argomenti", []),
+            "assenze": api.carica_cache("assenze", []),
+            "note": api.carica_cache("note", []),
+            "orario": api.carica_cache("orario", []),
+            "corsi": api.carica_cache("corsi", [])
         }
         if cached["utente"] or cached["voti"]:
              return jsonify(cached)

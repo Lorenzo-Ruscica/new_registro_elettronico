@@ -29,16 +29,19 @@ class MastercomAPI:
         if user_key not in cache: cache[user_key] = {}
         cache[user_key][section] = data
         
-        with open(self.cache_file, "w", encoding="utf-8") as f:
-            json.dump(cache, f, ensure_ascii=False, indent=4)
+        try:
+            with open(self.cache_file, "w", encoding="utf-8") as f:
+                json.dump(cache, f, ensure_ascii=False, indent=4)
+        except: pass
 
-    def carica_cache(self, section):
-        if not os.path.exists(self.cache_file): return None
+    def carica_cache(self, section, default=None):
+        if not os.path.exists(self.cache_file): return default
         try:
             with open(self.cache_file, "r", encoding="utf-8") as f:
                 cache = json.load(f)
-                return cache.get(self.user, {}).get(section)
-        except: return None
+                res = cache.get(self.user, {}).get(section)
+                return res if res is not None else default
+        except: return default
 
     def login(self):
         payload = {
