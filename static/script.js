@@ -1601,7 +1601,7 @@ function startMarcoChaos() {
                 if (el.classList.contains('voto-chip') || el.classList.contains('kpi-val')) {
                     el.textContent = (Math.random() * 10).toFixed(2);
                 } else {
-                    const memes = ["MARCO", "LA VALLE", "BOOM", "10!", "MARCOOO", "AIUTO", "ERR 404"];
+                    const memes = ["MARCO", "LE PALLE", "BOOM", "10!", "MARCOOO", "AIUTO", "ERR 404","NANO DI MERDA", "FROCIO DEL CAZZO"];
                     el.textContent = memes[Math.floor(Math.random() * memes.length)];
                 }
                 el.style.transform = `rotate(${Math.random() * 20 - 10}deg) scale(${0.8 + Math.random() * 0.4})`;
