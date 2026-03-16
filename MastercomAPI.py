@@ -2,7 +2,6 @@ import requests
 import time
 import re
 import json
-import os
 from bs4 import BeautifulSoup
 
 class MastercomAPI:
@@ -15,39 +14,8 @@ class MastercomAPI:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         })
         self.data_session = {}
-        self.session_file = "mastercom_session.json"
 
     def login(self):
-        if os.path.exists(self.session_file):
-            try:
-                with open(self.session_file, "r") as f:
-                    saved_data = json.load(f)
-                    self.data_session = saved_data.get("data_session", {})
-                    self.session.cookies.update(saved_data.get("cookies", {}))
-                
-                payload_test = {
-                    "form_stato": "studente",
-                    "stato_principale": "voti",
-                    "stato_secondario": "",
-                    "permission": "nexus",
-                    "operazione": "",
-                    "current_user": self.data_session.get("current_user", ""),
-                    "current_key": self.data_session.get("current_key", ""),
-                    "from_app": "1",
-                    "webview": "1",
-                    "header": "SI",
-                    "db_key": self.data_session.get("db_key", "")
-                }
-                res_test = self.session.post(self.url, data=payload_test)
-                
-                if "password_user" not in res_test.text and res_test.text.strip() != "":
-                    return True
-            except Exception:
-                pass
-
-        self.session.cookies.clear()
-        self.data_session = {}
-
         payload = {
             "user": self.user,
             "password_user": self.password,
@@ -82,12 +50,6 @@ class MastercomAPI:
                 pass
                 
             self.data_session["user_info"] = user_info
-            
-            with open(self.session_file, "w") as f:
-                json.dump({
-                    "data_session": self.data_session,
-                    "cookies": self.session.cookies.get_dict()
-                }, f)
             
             return True
         except (TypeError, KeyError):
