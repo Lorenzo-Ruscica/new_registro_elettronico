@@ -1,10 +1,10 @@
 from flask import Flask, request, jsonify, render_template, session
 from MastercomAPI import MastercomAPI
 import os
+import concurrent.futures
+import requests
 
 app = Flask(__name__)
-# Usiamo una chiave statica su Vercel, altrimenti a ogni richiesta serverless
-# genera un nuovo os.urandom(24) e annulla la sessione dell'utente!
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
 
 @app.route("/")
@@ -23,8 +23,6 @@ def login():
     
     api = MastercomAPI(user, password)
     if api.login():
-        # Salviamo in sessione le credenziali per le successive richieste
-        # (In produzione si userebbero i token o i cookie estratti)
         session['user'] = user
         session['password'] = password
         return jsonify({"success": True, "message": "Login effettuato!"})
@@ -40,14 +38,22 @@ def get_all_data():
     if not api.login():
         return jsonify({"error": "Sessione scaduta"}), 401
         
-    # Parallelizzarli renderebbe tutto più veloce, ma lo facciamo in sequenza
-    voti = api.prendi_voti()
-    agenda = api.get_agenda()
-    argomenti = api.get_argomenti_compiti()
-    assenze = api.get_assenze()
-    note = api.get_note()
-    orario = api.get_orario()
-    corsi = api.get_corsi()
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        future_voti = executor.submit(api.prendi_voti)
+        future_agenda = executor.submit(api.get_agenda)
+        future_argomenti = executor.submit(api.get_argomenti_compiti)
+        future_assenze = executor.submit(api.get_assenze)
+        future_note = executor.submit(api.get_note)
+        future_orario = executor.submit(api.get_orario)
+        future_corsi = executor.submit(api.get_corsi)
+
+        voti = future_voti.result()
+        agenda = future_agenda.result()
+        argomenti = future_argomenti.result()
+        assenze = future_assenze.result()
+        note = future_note.result()
+        orario = future_orario.result()
+        corsi = future_corsi.result()
     
     return jsonify({
         "utente": api.data_session.get("user_info", {}),
@@ -67,7 +73,7 @@ def toggle_corso():
         
     data = request.json
     id_corso = data.get("id_corso")
-    action = data.get("action") # 'subscribe' or 'unsubscribe'
+    action = data.get("action")
     
     api = MastercomAPI(session['user'], session['password'])
     if not api.login():
@@ -87,7 +93,7 @@ def chat():
     api_key = os.environ.get("GEMINI_API_KEY", "AIzaSyA9xE4OkmA8LSHx7oJyevt1pk-c9-ynCc0")
     
     if not api_key:
-        return jsonify({"reply": "⚠️ **Chiave API Mancante** ⚠️\nPer usare l'Assistente AI devi prima configurare la tua chiave *Gemini API*. Apri il file `app.py` e scrivi la tua chiave (puoi ottenerla gratis su [aistudio.google.com](https://aistudio.google.com/app/apikey)) nella variabile d'ambiente `GEMINI_API_KEY`."})
+        return jsonify({"reply": "⚠️ **Chiave API Mancante** ⚠️\nPer usare l'Assistente AI devi prima configurare la tua chiave *Gemini API*. Apri il file `app.py` e scrivi la tua chiave nella variabile d'ambiente `GEMINI_API_KEY`."})
     
     user_msg = data.get("message", "")
     context_data = data.get("context", {})
@@ -103,7 +109,6 @@ Appuntamenti e Agenda: {context_data.get('agenda', [])}
 Compiti e Argomenti: {context_data.get('argomenti', [])}
 Oggi è il: {context_data.get('oggi', '')}"""
 
-    import requests
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     headers = {"Content-Type": "application/json"}
     payload = {
