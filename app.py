@@ -3,9 +3,41 @@ from MastercomAPI import MastercomAPI
 import os
 import concurrent.futures
 import requests
+import json
+import time
+import threading
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
+
+CACHE_FILE = "data_cache.json"
+CACHE_DURATION = 3600
+
+def background_update(user, password):
+    api = MastercomAPI(user, password)
+    if api.login():
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            future_voti = executor.submit(api.prendi_voti)
+            future_agenda = executor.submit(api.get_agenda)
+            future_argomenti = executor.submit(api.get_argomenti_compiti)
+            future_assenze = executor.submit(api.get_assenze)
+            future_note = executor.submit(api.get_note)
+            future_orario = executor.submit(api.get_orario)
+            future_corsi = executor.submit(api.get_corsi)
+
+            data = {
+                "utente": api.data_session.get("user_info", {}),
+                "voti": future_voti.result(),
+                "agenda": future_agenda.result(),
+                "argomenti": future_argomenti.result(),
+                "assenze": future_assenze.result(),
+                "note": future_note.result(),
+                "orario": future_orario.result(),
+                "corsi": future_corsi.result(),
+                "timestamp": time.time()
+            }
+            with open(CACHE_FILE, "w") as f:
+                json.dump(data, f)
 
 @app.route("/")
 def index():
@@ -25,6 +57,7 @@ def login():
     if api.login():
         session['user'] = user
         session['password'] = password
+        threading.Thread(target=background_update, args=(user, password)).start()
         return jsonify({"success": True, "message": "Login effettuato!"})
     else:
         return jsonify({"success": False, "message": "Credenziali non valide o login fallito."})
@@ -33,7 +66,14 @@ def login():
 def get_all_data():
     if 'user' not in session or 'password' not in session:
         return jsonify({"error": "Non autorizzato"}), 401
-        
+
+    if os.path.exists(CACHE_FILE):
+        with open(CACHE_FILE, "r") as f:
+            cached_data = json.load(f)
+            if time.time() - cached_data.get("timestamp", 0) < CACHE_DURATION:
+                threading.Thread(target=background_update, args=(session['user'], session['password'])).start()
+                return jsonify(cached_data)
+
     api = MastercomAPI(session['user'], session['password'])
     if not api.login():
         return jsonify({"error": "Sessione scaduta"}), 401
@@ -47,24 +87,22 @@ def get_all_data():
         future_orario = executor.submit(api.get_orario)
         future_corsi = executor.submit(api.get_corsi)
 
-        voti = future_voti.result()
-        agenda = future_agenda.result()
-        argomenti = future_argomenti.result()
-        assenze = future_assenze.result()
-        note = future_note.result()
-        orario = future_orario.result()
-        corsi = future_corsi.result()
-    
-    return jsonify({
-        "utente": api.data_session.get("user_info", {}),
-        "voti": voti,
-        "agenda": agenda,
-        "argomenti": argomenti,
-        "assenze": assenze,
-        "note": note,
-        "orario": orario,
-        "corsi": corsi
-    })
+        data = {
+            "utente": api.data_session.get("user_info", {}),
+            "voti": future_voti.result(),
+            "agenda": future_agenda.result(),
+            "argomenti": future_argomenti.result(),
+            "assenze": future_assenze.result(),
+            "note": future_note.result(),
+            "orario": future_orario.result(),
+            "corsi": future_corsi.result(),
+            "timestamp": time.time()
+        }
+        
+        with open(CACHE_FILE, "w") as f:
+            json.dump(data, f)
+            
+        return jsonify(data)
 
 @app.route("/api/corsi/toggle", methods=["POST"])
 def toggle_corso():
@@ -85,6 +123,8 @@ def toggle_corso():
 @app.route("/api/logout", methods=["POST"])
 def logout():
     session.clear()
+    if os.path.exists(CACHE_FILE):
+        os.remove(CACHE_FILE)
     return jsonify({"success": True})
 
 @app.route("/api/chat", methods=["POST"])
@@ -129,7 +169,6 @@ Oggi è il: {context_data.get('oggi', '')}"""
             return jsonify({"reply": f"Si è verificato un errore API: {r.status_code}"})
     except Exception as e:
         return jsonify({"reply": f"Errore di connessione all'Avanguardia AI: {str(e)}"})
-
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
