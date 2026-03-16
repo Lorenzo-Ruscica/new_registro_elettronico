@@ -2,6 +2,7 @@ import requests
 import time
 import re
 import json
+import os
 from bs4 import BeautifulSoup
 
 class MastercomAPI:
@@ -14,8 +15,54 @@ class MastercomAPI:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         })
         self.data_session = {}
+        self.session_file = "mastercom_session.json"
+
+    ### GESTIONE SESSIONE ###
+
+    def load_session(self):
+        if os.path.exists(self.session_file):
+            with open(self.session_file, "r") as f:
+                data = json.load(f)
+                self.data_session = data.get("data_session", {})
+                self.session.cookies.update(data.get("cookies", {}))
+            return True
+        return False
+
+    def save_session(self):
+        data = {
+            "data_session": self.data_session,
+            "cookies": requests.utils.dict_from_cookiejar(self.session.cookies)
+        }
+        with open(self.session_file, "w") as f:
+            json.dump(data, f)
+
+    def check_session(self):
+        if not self.data_session: 
+            return False
+        payload = {
+            "form_stato": "studente",
+            "stato_principale": "voti",
+            "stato_secondario": "",
+            "permission": "nexus",
+            "operazione": "",
+            "current_user": self.data_session.get("current_user", ""),
+            "current_key": self.data_session.get("current_key", ""),
+            "from_app": "1",
+            "webview": "1",
+            "header": "SI",
+            "db_key": self.data_session.get("db_key", "")
+        }
+        res = self.session.post(self.url, data=payload)
+        if "password_user" in res.text or not res.text.strip():
+            return False
+        return True
+
+    ### LOGIN ###
 
     def login(self):
+        if self.load_session() and self.check_session():
+            return True
+
         payload = {
             "user": self.user,
             "password_user": self.password,
@@ -51,9 +98,13 @@ class MastercomAPI:
                 
             self.data_session["user_info"] = user_info
             
+            self.save_session()
+            
             return True
         except (TypeError, KeyError):
             return False
+
+    ### ESTRAZIONE DATI ###
 
     def prendi_voti(self):
         if not self.data_session: return []
@@ -82,7 +133,6 @@ class MastercomAPI:
             voto = riga.find('strong').text.strip()
             testo_div = riga.find_all('div')[2].text.strip()
             
-            import re
             m = re.match(r"(\d{2}/\d{2}/\d{4})\s*(.*)", testo_div)
             if m:
                 data = m.group(1)
@@ -405,7 +455,10 @@ if __name__ == "__main__":
     
     print("Tentativo di connessione a Mastercom...")
     if registro.login():
-        print("✅ Login riuscito!\n")
+        if os.path.exists(registro.session_file):
+            print("✅ Login riuscito (utilizzando la sessione salvata)!\n")
+        else:
+            print("✅ Login riuscito (nuova sessione)!\n")
         
         print("="*60)
         print("📊 VOTI")
