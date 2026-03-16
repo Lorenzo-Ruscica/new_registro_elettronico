@@ -1041,12 +1041,12 @@ function populateAssenze(assenze) {
 
                 tbody.innerHTML += `
                 <tr data-cat="${cat}">
-                    <td style="font-weight:600">${a.data}</td>
-                    <td style="color:var(--c-muted);font-size:.85rem">${giorno}</td>
-                    <td><span class="badge ${tipoCls}">${tipoTxt}</span></td>
-                    <td><span class="ore-chip ${isOre ? 'full' : 'part'}"><i class="fa-regular fa-clock"></i>${ore}h</span></td>
-                    <td style="color:var(--c-muted);font-size:.88rem">${a.descrizione || '—'}</td>
-                    <td>${stato}</td>
+                    <td class="col-data" style="font-weight:600">${a.data}</td>
+                    <td class="col-giorno" style="color:var(--c-muted);font-size:.85rem">${giorno}</td>
+                    <td class="col-tipo-pill"><span class="badge ${tipoCls}">${tipoTxt}</span></td>
+                    <td class="col-ore"><span class="ore-chip ${isOre ? 'full' : 'part'}"><i class="fa-regular fa-clock"></i>${ore}h</span></td>
+                    <td class="col-info" style="color:var(--c-muted);font-size:.88rem">${a.descrizione || '—'}</td>
+                    <td class="col-stato">${stato}</td>
                 </tr>`;
             });
             tbody.style.opacity = '1';

@@ -268,6 +268,7 @@
   .assenze-kpi { grid-template-columns: repeat(2, 1fr); gap: 14px;}
   .note-grid { grid-template-columns: 1fr; }
 }
+
 @media (max-width: 600px) {
   .login-card { padding: 40px 24px; width: 95vw; }
   .view-toolbar { flex-direction: column; align-items: stretch; }
@@ -282,6 +283,7 @@
   .akpi-data strong { font-size: 1.6rem; }
   .note-card { padding: 20px; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
 }
+
 @media (max-width: 480px) {
   .views-container { padding: 10px 12px calc(72px + var(--safe-bottom) + 10px); }
   .view { gap: 14px; }
@@ -297,39 +299,53 @@
   .rv-name { font-size: 0.72rem; }
   .ev-title { font-size: 0.85rem; }
   .sb-materia { flex: 0 0 95px; font-size: 0.78rem; }
-  .akpi-data strong { font-size: 1.35rem; }
+  
+  .akpi-card { 
+    padding: 12px; gap: 8px; flex-direction: column; align-items: flex-start; 
+    border-radius: var(--radius-m); 
+  }
+  .akpi-icon { width: 32px; height: 32px; font-size: 1rem; border-radius: 8px; }
+  .akpi-data strong { font-size: 1.4rem; margin-bottom: 0px; }
+  .akpi-data span { font-size: 0.65rem; white-space: nowrap; }
+  .akpi-sub { 
+    position: absolute; right: 8px; top: 10px; 
+    font-size: 0.6rem; padding: 2px 5px; 
+    background: var(--c-surface-3); opacity: 0.9;
+  }
+  .akpi-card.ok .akpi-sub { top: auto; bottom: 8px; }
 
   /* Dashboard Chart Scrollable */
-  .chart-wrap { 
-    overflow-x: auto; 
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    padding: 16px 8px;
-  }
-  .chart-wrap canvas { 
-    min-width: 500px; /* Force minimum width to enable horizontal scroll */
-    height: 220px !important;
-  }
-  
+  .chart-wrap { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 16px 8px; }
+  .chart-wrap canvas { min-width: 500px; height: 220px !important; }
   .kpi-sub:empty { display: none; }
 
-  /* New Responsive Table (Grades list on mobile) */
+  /* New Responsive Table Transformation */
   .data-table thead { display: none; }
   .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
   .data-table tr { 
     display: flex; flex-direction: column; position: relative;
-    padding: 16px; border-bottom: 1px solid var(--c-border);
-    transition: background var(--t);
+    padding: 18px 16px; border-bottom: 1px solid var(--c-border);
   }
-  .data-table td { 
-    padding: 0; border: none; background: transparent !important;
-  }
+  .data-table td { padding: 0; border: none; background: transparent !important; width: auto !important; }
   
-  .col-data { order: 2; margin-top: 4px; font-size: 0.75rem !important; color: var(--c-muted); opacity: 0.8; }
-  .col-materia { order: 1; font-size: 0.98rem; font-weight: 800; color: var(--c-text); padding-right: 64px; line-height: 1.2; }
-  .col-voto { position: absolute; right: 16px; top: 16px; order: 0; }
-  .col-tipo { order: 3; margin-top: 8px; }
-  .col-esito { display: none; }
+  /* Shared columns */
+  .col-data { order: 1; font-size: 0.85rem !important; font-weight: 800; color: var(--c-text); }
+  
+  /* Grades columns */
+  .col-esito { order: 0; display: block !important; margin-bottom: 4px; }
+  .col-esito .badge { font-size: 0.6rem; padding: 3px 8px; }
+  .col-materia { order: 2; font-size: 1rem; font-weight: 700; color: var(--c-text); padding-right: 60px; line-height: 1.2; }
+  .col-voto { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 5; }
+  
+  /* Absences columns */
+  .col-giorno { order: 1; font-size: 0.72rem !important; color: var(--c-muted); margin-top: 2px; }
+  .col-tipo-pill { order: 3; margin-top: 10px; }
+  .col-tipo-pill .badge { font-size: 0.62rem; padding: 3px 8px; }
+  .col-ore { position: absolute; right: 16px; top: 16px; }
+  .col-ore .ore-chip { padding: 3px 8px; font-size: 0.7rem; }
+  .col-info { order: 4; margin-top: 4px; font-size: 0.8rem !important; color: var(--c-muted); }
+  .col-stato { order: 5; margin-top: 10px; }
+  .col-stato .badge { font-size: 0.65rem; padding: 4px 10px; }
 
   .data-table th, .data-table td { font-size: 0.8rem; }
 }
