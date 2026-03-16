@@ -252,7 +252,15 @@
 
                 <!-- Riepilogo Materie (barre progresso) -->
                 <div class="card">
-                    <div class="card-header"><h3>Medie per Materia</h3><span class="card-badge" id="badge-materie">—</span></div>
+                    <div class="card-header">
+                        <h3>Medie per Materia</h3>
+                        <div class="chip-row">
+                            <button class="chip active" data-bars-range="all">Tutto l'anno</button>
+                            <button class="chip" data-bars-range="q1">1° Periodo</button>
+                            <button class="chip" data-bars-range="q2">2° Periodo</button>
+                        </div>
+                        <span class="card-badge" id="badge-materie">—</span>
+                    </div>
                     <div class="subject-bars" id="subject-bars"></div>
                 </div>
             </section>

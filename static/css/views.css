@@ -86,7 +86,14 @@
 
 /* ─── VOTI LAYOUT ─── */
 .voti-layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; }
-.chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+/* Chip rows for filtering */
+.chip-row { 
+  display: flex; gap: 8px; flex-wrap: nowrap; 
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+  padding: 4px 0; scrollbar-width: none;
+  margin-right: -20px; /* Allow scrolling past the container padding if needed */
+}
+.chip-row::-webkit-scrollbar { display: none; }
 
 /* ─── AGENDA (GROUPED BY DAY) ─── */
 #agenda-container.agenda-by-day { display: flex; flex-direction: column; gap: 36px; }
@@ -135,8 +142,13 @@
 .tl-day-dot .tl-dot-num { font-size: 1.3rem; font-weight: 800; }
 .tl-day-dot .tl-dot-mon { font-size: .75rem; font-weight: 800; text-transform: uppercase; opacity: .9; margin-top: 2px; }
 .tl-day-info { flex: 1; }
-.tl-day-name  { font-size: 1.1rem; font-weight: 800; color: var(--c-text); letter-spacing: -.2px; margin-bottom: 2px;}
+.tl-day-name  { font-size: 1.15rem; font-weight: 800; color: var(--c-text); letter-spacing: -.2px; margin-bottom: 2px; display: flex; align-items: center; gap: 10px; }
 .tl-day-count { font-size: .85rem; font-weight: 600; color: var(--c-muted); }
+
+.tl-day-block.is-today .tl-day-dot { background: var(--c-warn); box-shadow: 0 0 20px rgba(245,158,11,.3); }
+.tl-day-block.is-today .tl-day-name { color: var(--c-warn); }
+
+.badge-today { background: var(--c-warn-l); color: var(--c-warn); border: 1px solid var(--c-warn); font-size: 0.65rem; padding: 2px 8px; border-radius: 6px; }
 .tl-cards { display: flex; flex-direction: column; gap: 14px; }
 
 .tl-card {
@@ -150,10 +162,10 @@
 .tl-card-accent { width: 5px; flex-shrink: 0; background: var(--c-primary); }
 .tl-card-accent.compito { background: var(--c-warn); }
 .tl-card-accent.studio  { background: var(--c-ok); }
-.tl-card-body { flex: 1; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.tl-card-meta { font-size: .78rem; font-weight: 800; color: var(--c-muted); text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 10px; }
-.tl-card-main { font-size: 1.05rem; font-weight: 800; line-height: 1.35; letter-spacing: -.1px; }
-.tl-card-desc { font-size: .9rem; color: var(--c-muted); line-height: 1.6; font-weight: 500; white-space: pre-wrap; }
+.tl-card-body { flex: 1; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tl-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.tl-card-subject { font-size: .82rem; font-weight: 800; color: var(--c-muted); text-transform: uppercase; letter-spacing: .8px; flex: 1; }
+.tl-card-desc { font-size: 1rem; color: var(--c-text); line-height: 1.6; font-weight: 600; white-space: pre-wrap; letter-spacing: -0.1px; }
 
 .tl-check-btn {
   display: flex; align-items: center; justify-content: center; padding: 0 24px; cursor: pointer; color: var(--c-muted);
@@ -299,6 +311,16 @@
   .rv-name { font-size: 0.72rem; }
   .ev-title { font-size: 0.85rem; }
   .sb-materia { flex: 0 0 95px; font-size: 0.78rem; }
+  /* Header adjustments for chips */
+  .card-header { 
+    flex-direction: column; align-items: flex-start; gap: 10px; 
+    padding: 16px 18px; position: relative;
+  }
+  .card-header h3 { font-size: 0.95rem; }
+  .card-header .chip-row { width: 100%; margin: 0; padding: 2px 0; }
+  .card-header .card-badge { position: absolute; right: 18px; top: 18px; font-size: 0.65rem; padding: 3px 8px; }
+  .card-header .sb-link-small { margin-top: 4px; }
+  .chip { padding: 6px 12px; font-size: 0.72rem; white-space: nowrap; flex-shrink: 0; }
   
   .akpi-card { 
     padding: 12px; gap: 8px; flex-direction: column; align-items: flex-start; 
@@ -315,8 +337,8 @@
   .akpi-card.ok .akpi-sub { top: auto; bottom: 8px; }
 
   /* Dashboard Chart Scrollable */
-  .chart-wrap { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 16px 8px; }
-  .chart-wrap canvas { min-width: 500px; height: 220px !important; }
+  .chart-wrap { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 16px 4px; }
+  .chart-wrap canvas { min-width: 750px; height: 260px !important; }
   .kpi-sub:empty { display: none; }
 
   /* New Responsive Table Transformation */

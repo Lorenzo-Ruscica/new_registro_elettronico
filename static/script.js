@@ -10,6 +10,7 @@
 const State = {
     data: null,
     charts: {},
+    dashRange: 'all',
     sortDir: 'date-desc',
     theme: localStorage.getItem('edu-theme') || 'light',
 };
@@ -154,7 +155,7 @@ function navigateTo(view) {
 }
 
 // Sidebar & Bottom Nav listeners
-$$('.sb-link, .bn-item, .mm-item').forEach(el => {
+$$('.sb-link, .bn-item, .mm-item, .sb-link-small').forEach(el => {
     el.addEventListener('click', e => { 
         e.preventDefault(); 
         if (el.id === 'bn-more') {
@@ -441,14 +442,14 @@ function populateDashboard(data) {
     const media    = votiNums.length ? (votiNums.reduce((a,b) => a+b,0) / votiNums.length) : 0;
     const positivi = votiNums.filter(n => n >= 6).length;
     const negativi = votiNums.filter(n => n < 6).length;
-    const assenze  = data.assenze.length;
+    const assenzeFull = data.assenze.filter(a => classifyAssenza(a) === 'assenza').length;
     const dagiust  = data.assenze.filter(a => !a.giustificata).length;
 
     // KPI counters with animation
     const mediaEl = $('dash-media');
     animateValue(mediaEl, 0, media, 900);
     animateValue($('dash-negativi'), 0, negativi, 700);
-    animateValue($('dash-assenze'), 0, assenze, 700);
+    animateValue($('dash-assenze'), 0, assenzeFull, 700);
     animateValue($('dash-positivi'), 0, positivi, 700);
 
     $('dash-giustifiche').innerHTML = dagiust > 0
@@ -501,22 +502,21 @@ function populateDashboard(data) {
             </li>`;
         });
     }
-
-    // Upcoming Homework
+    // Upcoming Homework (Compiti Imminenti from Agenda)
     const compitiEl = $('dash-upcoming-compiti');
     if (compitiEl) {
         compitiEl.innerHTML = '';
         const today = new Date(); today.setHours(0,0,0,0);
-        const doneSet = new Set(JSON.parse(localStorage.getItem('edu-done') || '[]'));
+        const limit = new Date(today);
+        limit.setDate(today.getDate() + 2);
+        limit.setHours(23,59,59,999);
         
-        // Find tasks in argomenti that aren't old or are marked as assigned
-        const upcoming = data.argomenti
-            .filter(a => /asseg|compit/i.test(a.tipo))
+        // Use AGENDA for future deadlines
+        const upcoming = (data.agenda || [])
+            .filter(a => /compit|stud/i.test(a.tipo))
             .filter(a => {
                 const d = parseDateIT(a.data);
-                // We show today or future. If no future, we take last 4?
-                // User said "imminenti", so future/today is best.
-                return !isNaN(d.getTime()) && d >= today;
+                return !isNaN(d.getTime()) && d >= today && d <= limit;
             })
             .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data))
             .slice(0, 4);
@@ -524,17 +524,17 @@ function populateDashboard(data) {
         $('badge-compiti-imminenti').textContent = upcoming.length;
 
         if (!upcoming.length) {
-            compitiEl.innerHTML = `<li class="ev-item"><div class="ev-body"><div class="ev-title" style="color:var(--c-muted)">Nessun compito imminente</div></div></li>`;
+            compitiEl.innerHTML = `<li class="ev-item"><div class="ev-body"><div class="ev-title" style="color:var(--c-muted)">Nessun compito nei prossimi 2 giorni</div></div></li>`;
         } else {
             upcoming.forEach(c => {
                 compitiEl.innerHTML += `
                 <li class="ev-item">
                     <div class="ev-dot warn"></div>
                     <div class="ev-body">
-                        <div class="ev-title">${truncate(c.contenuto, 70)}</div>
+                        <div class="ev-title">${truncate(c.titolo, 70)}</div>
                         <div class="ev-meta">
                             <span><i class='fa-regular fa-calendar'></i> ${c.data}</span>
-                            <span class="badge badge-muted">${c.materia}</span>
+                            <span class="badge badge-muted">${c.tipo}</span>
                         </div>
                     </div>
                 </li>`;
@@ -542,12 +542,45 @@ function populateDashboard(data) {
         }
     }
 
-    // Subject progress bars
+    renderSubjectBars(data.voti);
+
+    // Filter Chips for Subject Bars
+    $$('.chip[data-bars-range]').forEach(chip => {
+        chip.addEventListener('click', () => {
+            $$('.chip[data-bars-range]').forEach(c => c.classList.remove('active'));
+            chip.classList.add('active');
+            
+            const r = chip.dataset.barsRange; 
+            let filtered = data.voti;
+            if (r === 'q1') {
+                filtered = data.voti.filter(v => {
+                    const m = parseDateIT(v.data).getMonth() + 1;
+                    return m >= 9 || m === 1;
+                });
+            } else if (r === 'q2') {
+                filtered = data.voti.filter(v => {
+                    const m = parseDateIT(v.data).getMonth() + 1;
+                    return m >= 2 && m <= 8;
+                });
+            }
+            renderSubjectBars(filtered);
+        });
+    });
+}
+
+function renderSubjectBars(voti) {
     const sbEl = $('subject-bars');
+    if (!sbEl) return;
     sbEl.innerHTML = '';
-    const materieMap = buildMaterieMap(data.voti);
+    const materieMap = buildMaterieMap(voti);
     const entries = Object.entries(materieMap).sort((a,b) => b[1].media - a[1].media);
     $('badge-materie').textContent = `${entries.length} materie`;
+    
+    if (entries.length === 0) {
+        sbEl.innerHTML = `<div style="text-align:center;padding:24px;color:var(--c-muted);font-weight:600">Nessun voto in questo periodo.</div>`;
+        return;
+    }
+
     entries.forEach(([mat, info]) => {
         const m = info.media;
         const fillCls = m >= 6.5 ? '' : m >= 6 ? 'fill-warn' : 'fill-danger';
@@ -688,9 +721,15 @@ function renderAgenda(agenda, filter) {
 
 function parseDateIT(str) {
     if (!str) return new Date(NaN);
-    // Formato DD/MM/YYYY o YYYY-MM-DD
+    // DD/MM/YYYY
     if (str.includes('/')) {
-        const [d, m, y] = str.split('/').map(Number);
+        let [d, m, y] = str.split('/').map(Number);
+        if (y < 100) y += 2000;
+        return new Date(y, m - 1, d);
+    }
+    // YYYY-MM-DD
+    if (str.includes('-')) {
+        const [y, m, d] = str.split('-').map(Number);
         return new Date(y, m - 1, d);
     }
     return new Date(str);
@@ -760,6 +799,9 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
     // Carica dati completati da localStorage
     const doneSet = new Set(JSON.parse(localStorage.getItem('edu-done') || '[]'));
 
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+
     sortedDays.forEach(day => {
         const dayItems = byDay[day];
         const dateObj = parseDateIT(day);
@@ -767,9 +809,10 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
         const dayNum  = isValid ? dateObj.getDate() : '?';
         const dayMon  = isValid ? dateObj.toLocaleDateString('it-IT', { month:'short' }).toUpperCase() : '';
         const dayFull = isValid ? dateObj.toLocaleDateString('it-IT', { weekday:'long' }).replace(/^./, c => c.toUpperCase()) : day;
+        const isToday = day === todayStr;
 
         const block = document.createElement('div');
-        block.className = 'tl-day-block';
+        block.className = `tl-day-block${isToday ? ' is-today' : ''}`;
         block.innerHTML = `
         <div class="tl-day-header">
             <div class="tl-day-dot">
@@ -777,7 +820,7 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
                 <span class="tl-dot-mon">${dayMon}</span>
             </div>
             <div class="tl-day-info">
-                <div class="tl-day-name">${dayFull}</div>
+                <div class="tl-day-name">${dayFull}${isToday ? ' <span class="badge badge-today">OGGI</span>' : ''}</div>
                 <div class="tl-day-count">${dayItems.length} attività</div>
             </div>
         </div>
@@ -799,7 +842,10 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
             card.innerHTML = `
             <div class="tl-card-accent ${accentCls}"></div>
             <div class="tl-card-body">
-                <span class="tl-card-meta">${c.materia} · <span class="badge ${isCompito ? 'badge-warn' : 'badge-ok'}">${tipoLabel}</span></span>
+                <div class="tl-card-top">
+                    <span class="tl-card-subject">${c.materia}</span>
+                    <span class="badge ${isCompito ? 'badge-warn' : 'badge-ok'}">${tipoLabel}</span>
+                </div>
                 <div class="tl-card-desc">${c.contenuto}</div>
             </div>
             ${isCompito ? `<button class="tl-check-btn" title="Segna completato"><i class="fa-${isDone ? 'solid' : 'regular'} fa-circle-check"></i></button>` : ''}`;
@@ -920,9 +966,9 @@ function calcOreAssenza(a) {
             // La giornata inizia alle 8:10
             const startOfDay = 8 + (10 / 60);
             const missed = timeDec - startOfDay;
-            if (missed > 0) return Math.round(missed) || 1;
+            if (missed > 0) return Math.round(missed);
         }
-        return 1;
+        return 0;
     }
     
     if (cat === 'uscita') {
@@ -1115,18 +1161,11 @@ function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,
 
 function renderChartIfNeeded(view) {
     if (view === 'dashboard') {
-        if (!State.charts.dash)  renderDashChart();
-        else { 
-            requestAnimationFrame(() => { 
-                if (State.charts.dash) { State.charts.dash.resize(); State.charts.dash.update(); }
-            }); 
-        }
-        if (!State.charts.spark) renderSparkChart();
-        else {
-             requestAnimationFrame(() => { 
-                if (State.charts.spark) { State.charts.spark.resize(); State.charts.spark.update(); }
-            });
-        }
+        // Forziamo il redraw per assicurarci che sia visibile dopo il cambio sezione
+        requestAnimationFrame(() => {
+            renderDashChart();
+            renderSparkChart();
+        });
     }
     if (view === 'voti') {
         if (!State.charts.medie) renderMedieChart();
@@ -1145,98 +1184,89 @@ function renderChartIfNeeded(view) {
 }
 
 function renderDashChart() {
+    if (!State.data?.voti) return;
     const votiValidi = [...State.data.voti]
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
-        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data)); // ordine cronologico per il grafico
+        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
 
     if (!votiValidi.length) return;
 
-    const ctx = $('dashChart').getContext('2d');
+    if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
+
+    const r = State.dashRange || 'all';
+    let slice = votiValidi;
+    
+    if (r === 'q1') {
+        slice = votiValidi.filter(v => {
+            const m = parseDateIT(v.data).getMonth() + 1;
+            return m >= 9 || m === 1;
+        });
+    } else if (r === 'q2') {
+        slice = votiValidi.filter(v => {
+            const m = parseDateIT(v.data).getMonth() + 1;
+            return m >= 2 && m <= 8;
+        });
+    }
+    
+    if (slice.length === 0) return;
+
+    const canvas = $('dashChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 0, 260);
     grad.addColorStop(0, 'rgba(37,99,235,.35)');
     grad.addColorStop(1, 'rgba(37,99,235,.0)');
 
-    // Chip range filter
-    let range = 'all';
-    function drawChart(r) {
-        range = r;
-        let slice = votiValidi;
-        
-        if (r === 'q1') {
-            slice = votiValidi.filter(v => {
-                const m = parseDateIT(v.data).getMonth() + 1; // 1 to 12
-                return m >= 9 || m === 1; // Settembre (9) fino a Gennaio (1)
-            });
-        } else if (r === 'q2') {
-            slice = votiValidi.filter(v => {
-                const m = parseDateIT(v.data).getMonth() + 1;
-                return m >= 2 && m <= 8; // Febbraio (2) fino a Giugno/Agosto (8)
-            });
-        }
-        
-        // Asse X - format data
-        const labels = slice.map(v => formatDate(v.data));
-        const dataNums = slice.map(v => parseVoto(v.voto));
-        
-        if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
-        
-        // Se non ci sono dati visibili nel periodo
-        if (slice.length === 0) return;
-        
-        State.charts.dash = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [{
-                    data: dataNums, fill: true,
-                    backgroundColor: grad, borderColor: '#2563eb',
-                    borderWidth: 2.5, tension: .4, pointRadius: 4,
-                    pointBackgroundColor: '#fff', pointBorderColor: '#2563eb',
-                    pointHoverRadius: 7
-                }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { 
-                    legend:{ display:false }, 
-                    tooltip:{ 
-                        padding:12, cornerRadius:10,
-                        callbacks: {
-                            title: (ctx) => {
-                                const i = ctx[0].dataIndex;
-                                return slice[i].materia + ' - ' + formatDate(slice[i].data);
-                            }
+    const labels = slice.map(v => formatDate(v.data));
+    const dataNums = slice.map(v => parseVoto(v.voto));
+    
+    State.charts.dash = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [{
+                data: dataNums, fill: true,
+                backgroundColor: grad, borderColor: '#2563eb',
+                borderWidth: 2.5, tension: .4, pointRadius: 4,
+                pointBackgroundColor: '#fff', pointBorderColor: '#2563eb',
+                pointHoverRadius: 7
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { 
+                legend:{ display:false }, 
+                tooltip:{ 
+                    padding:12, cornerRadius:10,
+                    callbacks: {
+                        title: (ctx) => {
+                            const i = ctx[0].dataIndex;
+                            return slice[i].materia + ' - ' + formatDate(slice[i].data);
                         }
-                    } 
-                },
-                scales: {
-                    y: { min:2, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] } },
-                    x: { grid:{ display:false }, ticks:{ maxRotation:45, minRotation:45 } }
-                }
+                    }
+                } 
+            },
+            scales: {
+                y: { min:2, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] } },
+                x: { grid:{ display:false }, ticks:{ maxRotation:45, minRotation:45 } }
             }
-        });
-    }
-    drawChart('all');
-
-    // Chip click handlers
-    $$('.chip[data-range]').forEach(chip => {
-        chip.addEventListener('click', () => {
-            $$('.chip[data-range]').forEach(c => c.classList.remove('active'));
-            chip.classList.add('active');
-            drawChart(chip.dataset.range);
-        });
+        }
     });
 }
 
 function renderSparkChart() {
+    if (!State.data?.voti) return;
+    if (State.charts.spark) { State.charts.spark.destroy(); State.charts.spark = null; }
+
     const validi = [...State.data.voti]
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
         .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
     const nums = validi.map(v => parseVoto(v.voto)).slice(-8);
     
     if (!nums.length) return;
-    const ctx = $('sparkMedia')?.getContext('2d');
-    if (!ctx) return;
+    const canvas = $('sparkMedia');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     State.charts.spark = new Chart(ctx, {
         type: 'line',
         data: {
@@ -1740,7 +1770,6 @@ function stopMarcoChaos() {
     const fab = $('ai-fab');
     if (fab) fab.style.transform = '';
 }
-
 if (marcoBtn) {
     marcoBtn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -1756,3 +1785,17 @@ if (marcoBtnMobile) {
         $('more-menu').classList.remove('is-active');
     });
 }
+
+function setupChartListeners() {
+    $$('.chip[data-range]').forEach(chip => {
+        chip.addEventListener('click', (e) => {
+            e.stopPropagation();
+            $$('.chip[data-range]').forEach(c => c.classList.remove('active'));
+            chip.classList.add('active');
+            State.dashRange = chip.dataset.range;
+            renderDashChart();
+        });
+    });
+}
+
+setupChartListeners();
