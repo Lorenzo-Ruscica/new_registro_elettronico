@@ -1,7 +1,6 @@
 import requests
 import time
 import re
-import json
 from bs4 import BeautifulSoup
 
 class MastercomAPI:
@@ -11,16 +10,28 @@ class MastercomAPI:
         self.password = password
         self.session = requests.Session()
         self.session.headers.update({
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
         })
         self.data_session = {}
+        self.ajax_headers = {
+            "X-Requested-With": "XMLHttpRequest",
+            "Origin": "https://agnelli-to.registroelettronico.com",
+            "Referer": "https://agnelli-to.registroelettronico.com/mastercom/index.php"
+        }
+
+    ### LOGIN ###
 
     def login(self):
+        self.session.cookies.clear()
+        self.data_session = {}
+
+        self.session.get(self.url)
+
         payload = {
             "user": self.user,
             "password_user": self.password,
             "db_key": "mastercom_2025_2026",    
-            "login_ts": int(time.time()),
+            "login_ts": str(int(time.time())),
             "form_login": "true"
         }
         
@@ -50,29 +61,30 @@ class MastercomAPI:
                 pass
                 
             self.data_session["user_info"] = user_info
-            
             return True
         except (TypeError, KeyError):
             return False
 
+    ### DATI ###
+
     def prendi_voti(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "voti",
-            "stato_secondario": "",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session["db_key"]
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'voti'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', attrs={'data-tipo': 'voto'})
         
@@ -82,7 +94,6 @@ class MastercomAPI:
             voto = riga.find('strong').text.strip()
             testo_div = riga.find_all('div')[2].text.strip()
             
-            import re
             m = re.match(r"(\d{2}/\d{2}/\d{4})\s*(.*)", testo_div)
             if m:
                 data = m.group(1)
@@ -92,7 +103,6 @@ class MastercomAPI:
                 tipo = testo_div[10:] if len(testo_div) > 10 else "—"
             
             peso_zero = "Il voto non fa media" in riga.text
-            
             risultati.append({"materia": materia, "voto": voto, "data": data, "tipo": tipo, "peso_zero": peso_zero})
         
         return risultati
@@ -100,20 +110,21 @@ class MastercomAPI:
     def get_assenze(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "assenze",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session["db_key"]
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'assenze'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', attrs={'data-giustificata': True})
         
@@ -138,20 +149,21 @@ class MastercomAPI:
     def get_agenda(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "agenda",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session.get("db_key", "")
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'agenda'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', class_='border-bottom')
         risultati = []
@@ -185,20 +197,21 @@ class MastercomAPI:
     def get_argomenti_compiti(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "argomenti-compiti",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session.get("db_key", "")
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'argomenti-compiti'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', class_='border-bottom')
         risultati = []
@@ -260,20 +273,21 @@ class MastercomAPI:
     def get_note(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "note-disciplinari",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session.get("db_key", "")
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'note-disciplinari'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         if "Nessuna nota disciplinare trovata" in res.text:
             return []
 
@@ -289,22 +303,23 @@ class MastercomAPI:
     def get_orario(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "orario",
-            "stato_secondario": "",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session.get("db_key", "")
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'orario'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         
+        import json
         m = re.search(r"var\s+riepilogo_orario\s*=\s*JSON\.parse\('([^']+)'\)", res.text)
         if not m:
             return []
@@ -313,28 +328,27 @@ class MastercomAPI:
             orario_str = m.group(1).encode().decode('unicode_escape')
             data = json.loads(orario_str)
             return data.get('elenco_ore_totale', [])
-        except Exception as e:
-            print("Errore nel parsing JSON orario:", e)
+        except Exception:
             return []
 
     def get_corsi(self):
         if not self.data_session: return []
 
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "corsi",
-            "stato_secondario": "",
-            "permission": "nexus",
-            "operazione": "",
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "from_app": "1",
-            "webview": "1",
-            "header": "SI",
-            "db_key": self.data_session.get("db_key", "")
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'corsi'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'webview': (None, '1'),
+            'header': (None, 'SI'),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
 
-        res = self.session.post(self.url, data=payload)
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
         soup = BeautifulSoup(res.text, 'html.parser')
         
         corsi = []
@@ -386,87 +400,16 @@ class MastercomAPI:
     def toggle_corso(self, id_corso, action="subscribe"):
         if not self.data_session: return False
         
-        payload = {
-            "form_stato": "studente",
-            "stato_principale": "corsi",
-            "stato_secondario": "",
-            "permission": "nexus",
-            "operazione": action, 
-            "id_corso": id_corso, 
-            "current_user": self.data_session["current_user"],
-            "current_key": self.data_session["current_key"],
-            "db_key": self.data_session.get("db_key", "")
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'corsi'),
+            'stato_secondario': (None, ''),
+            'permission': (None, 'nexus'),
+            'operazione': (None, action), 
+            'id_corso': (None, id_corso), 
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'db_key': (None, self.data_session.get("db_key", ""))
         }
-        res = self.session.post(self.url, data=payload)
-        return True 
-
-if __name__ == "__main__":
-    registro = MastercomAPI("IL_TUO_UTENTE", "LA_TUA_PASSWORD")
-    
-    print("Tentativo di connessione a Mastercom...")
-    if registro.login():
-        print("✅ Login riuscito!\n")
-        
-        print("="*60)
-        print("📊 VOTI")
-        print("="*60)
-        voti = registro.prendi_voti()
-        for v in voti:
-            print(f"[{v['data']}] {v['materia']:<25} VOTO: {v['voto']}")
-            
-        print("\n" + "="*60)
-        print("📅 AGENDA")
-        print("="*60)
-        agenda = registro.get_agenda()
-        for a in agenda:
-            print(f"[{a['data']}] {a['orario']:<15} | {a['tipo'].upper():<12} | {a['titolo']}")
-            
-        print("\n" + "="*60)
-        print("📚 ARGOMENTI E COMPITI (Prime 10 voci)")
-        print("="*60)
-        argomenti = registro.get_argomenti_compiti()
-        for c in argomenti[:10]:
-            stato_str = f"[{c['stato']}]" if c['stato'] else ""
-            print(f"[{c['data']}] {c['materia']:<20} | {c['tipo'].upper()} {stato_str}")
-            print(f"   -> {c['contenuto'][:80]}...")
-            
-        print("\n" + "="*60)
-        print("🛑 ASSENZE E RITARDI")
-        print("="*60)
-        assenze = registro.get_assenze()
-        if not assenze:
-            print("Nessuna assenza trovata.")
-        for ass in assenze:
-            giust = "✅ Giustificata" if ass['giustificata'] else "❌ Da giustificare"
-            print(f"[{ass['data']}] TIPO: {ass['tipo']} | {ass['descrizione']} | {giust}")
-            
-        print("\n" + "="*60)
-        print("⚠️ NOTE DISCIPLINARI")
-        print("="*60)
-        note = registro.get_note()
-        if not note:
-            print("Nessuna nota trovata. Ottimo lavoro!")
-        for n in note:
-            print(f"-> {n['contenuto']}")
-            
-        print("\n" + "="*60)
-        print("🕒 ORARIO")
-        print("="*60)
-        orario = registro.get_orario()
-        if not orario:
-            print("Nessun orario trovato.")
-        for o in orario[:10]: 
-            print(f"[{o.get('giorno_tradotto', '')} {o.get('data_inizio_tradotta', '')}] {o.get('ora_inizio_tradotta', '')} - {o.get('ora_fine_tradotta', '')} | {o.get('descrizione_materia', '')} ({o.get('cognome_professore', '')})")
-            
-        print("\n" + "="*60)
-        print("🏫 CORSI")
-        print("="*60)
-        corsi = registro.get_corsi()
-        if not corsi:
-            print("Nessun corso trovato.")
-        for c in corsi[:10]: 
-            iscr = "✅ ISCRITTO" if c['iscritto'] else "❌ NON ISCRITTO"
-            print(f"[{c['periodo']}] {c['titolo']} | {c['professore']} | {iscr}")
-            
-    else:
-        print("❌ Login fallito.")
+        self.session.post(self.url, headers=self.ajax_headers, files=files)
+        return True

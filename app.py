@@ -2,40 +2,37 @@ from flask import Flask, request, jsonify, render_template, session
 from MastercomAPI import MastercomAPI
 import os
 import requests
-import json
 import time
 import threading
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
 
-CACHE_FILE = "data_cache.json"
+GLOBAL_CACHE = {}
+UPDATE_LOCK = threading.Lock()
 CACHE_DURATION = 3600
 
 def background_update(user, password):
-    api = MastercomAPI(user, password)
-    if api.login():
-        voti = api.prendi_voti()
-        agenda = api.get_agenda()
-        argomenti = api.get_argomenti_compiti()
-        assenze = api.get_assenze()
-        note = api.get_note()
-        orario = api.get_orario()
-        corsi = api.get_corsi()
-
-        data = {
-            "utente": api.data_session.get("user_info", {}),
-            "voti": voti,
-            "agenda": agenda,
-            "argomenti": argomenti,
-            "assenze": assenze,
-            "note": note,
-            "orario": orario,
-            "corsi": corsi,
-            "timestamp": time.time()
-        }
-        with open(CACHE_FILE, "w") as f:
-            json.dump(data, f)
+    if not UPDATE_LOCK.acquire(blocking=False):
+        return
+        
+    try:
+        api = MastercomAPI(user, password)
+        if api.login():
+            data = {
+                "utente": api.data_session.get("user_info", {}),
+                "voti": api.prendi_voti(),
+                "agenda": api.get_agenda(),
+                "argomenti": api.get_argomenti_compiti(),
+                "assenze": api.get_assenze(),
+                "note": api.get_note(),
+                "orario": api.get_orario(),
+                "corsi": api.get_corsi(),
+                "timestamp": time.time()
+            }
+            GLOBAL_CACHE[user] = data
+    finally:
+        UPDATE_LOCK.release()
 
 @app.route("/")
 def index():
@@ -65,40 +62,31 @@ def get_all_data():
     if 'user' not in session or 'password' not in session:
         return jsonify({"error": "Non autorizzato"}), 401
 
-    if os.path.exists(CACHE_FILE):
-        with open(CACHE_FILE, "r") as f:
-            cached_data = json.load(f)
-            if time.time() - cached_data.get("timestamp", 0) < CACHE_DURATION:
-                threading.Thread(target=background_update, args=(session['user'], session['password'])).start()
-                return jsonify(cached_data)
+    user = session['user']
+    
+    if user in GLOBAL_CACHE:
+        cached_data = GLOBAL_CACHE[user]
+        if time.time() - cached_data.get("timestamp", 0) > CACHE_DURATION:
+            threading.Thread(target=background_update, args=(user, session['password'])).start()
+        return jsonify(cached_data)
 
-    api = MastercomAPI(session['user'], session['password'])
+    api = MastercomAPI(user, session['password'])
     if not api.login():
         return jsonify({"error": "Sessione scaduta"}), 401
         
-    voti = api.prendi_voti()
-    agenda = api.get_agenda()
-    argomenti = api.get_argomenti_compiti()
-    assenze = api.get_assenze()
-    note = api.get_note()
-    orario = api.get_orario()
-    corsi = api.get_corsi()
-
     data = {
         "utente": api.data_session.get("user_info", {}),
-        "voti": voti,
-        "agenda": agenda,
-        "argomenti": argomenti,
-        "assenze": assenze,
-        "note": note,
-        "orario": orario,
-        "corsi": corsi,
+        "voti": api.prendi_voti(),
+        "agenda": api.get_agenda(),
+        "argomenti": api.get_argomenti_compiti(),
+        "assenze": api.get_assenze(),
+        "note": api.get_note(),
+        "orario": api.get_orario(),
+        "corsi": api.get_corsi(),
         "timestamp": time.time()
     }
     
-    with open(CACHE_FILE, "w") as f:
-        json.dump(data, f)
-        
+    GLOBAL_CACHE[user] = data
     return jsonify(data)
 
 @app.route("/api/corsi/toggle", methods=["POST"])
@@ -119,9 +107,10 @@ def toggle_corso():
 
 @app.route("/api/logout", methods=["POST"])
 def logout():
+    user = session.get('user')
+    if user and user in GLOBAL_CACHE:
+        del GLOBAL_CACHE[user]
     session.clear()
-    if os.path.exists(CACHE_FILE):
-        os.remove(CACHE_FILE)
     return jsonify({"success": True})
 
 @app.route("/api/chat", methods=["POST"])
