@@ -1,7 +1,6 @@
 from flask import Flask, request, jsonify, render_template, session
 from MastercomAPI import MastercomAPI
 import os
-import concurrent.futures
 import requests
 import json
 import time
@@ -16,28 +15,27 @@ CACHE_DURATION = 3600
 def background_update(user, password):
     api = MastercomAPI(user, password)
     if api.login():
-        with concurrent.futures.ThreadPoolExecutor() as executor:
-            future_voti = executor.submit(api.prendi_voti)
-            future_agenda = executor.submit(api.get_agenda)
-            future_argomenti = executor.submit(api.get_argomenti_compiti)
-            future_assenze = executor.submit(api.get_assenze)
-            future_note = executor.submit(api.get_note)
-            future_orario = executor.submit(api.get_orario)
-            future_corsi = executor.submit(api.get_corsi)
+        voti = api.prendi_voti()
+        agenda = api.get_agenda()
+        argomenti = api.get_argomenti_compiti()
+        assenze = api.get_assenze()
+        note = api.get_note()
+        orario = api.get_orario()
+        corsi = api.get_corsi()
 
-            data = {
-                "utente": api.data_session.get("user_info", {}),
-                "voti": future_voti.result(),
-                "agenda": future_agenda.result(),
-                "argomenti": future_argomenti.result(),
-                "assenze": future_assenze.result(),
-                "note": future_note.result(),
-                "orario": future_orario.result(),
-                "corsi": future_corsi.result(),
-                "timestamp": time.time()
-            }
-            with open(CACHE_FILE, "w") as f:
-                json.dump(data, f)
+        data = {
+            "utente": api.data_session.get("user_info", {}),
+            "voti": voti,
+            "agenda": agenda,
+            "argomenti": argomenti,
+            "assenze": assenze,
+            "note": note,
+            "orario": orario,
+            "corsi": corsi,
+            "timestamp": time.time()
+        }
+        with open(CACHE_FILE, "w") as f:
+            json.dump(data, f)
 
 @app.route("/")
 def index():
@@ -78,31 +76,30 @@ def get_all_data():
     if not api.login():
         return jsonify({"error": "Sessione scaduta"}), 401
         
-    with concurrent.futures.ThreadPoolExecutor() as executor:
-        future_voti = executor.submit(api.prendi_voti)
-        future_agenda = executor.submit(api.get_agenda)
-        future_argomenti = executor.submit(api.get_argomenti_compiti)
-        future_assenze = executor.submit(api.get_assenze)
-        future_note = executor.submit(api.get_note)
-        future_orario = executor.submit(api.get_orario)
-        future_corsi = executor.submit(api.get_corsi)
+    voti = api.prendi_voti()
+    agenda = api.get_agenda()
+    argomenti = api.get_argomenti_compiti()
+    assenze = api.get_assenze()
+    note = api.get_note()
+    orario = api.get_orario()
+    corsi = api.get_corsi()
 
-        data = {
-            "utente": api.data_session.get("user_info", {}),
-            "voti": future_voti.result(),
-            "agenda": future_agenda.result(),
-            "argomenti": future_argomenti.result(),
-            "assenze": future_assenze.result(),
-            "note": future_note.result(),
-            "orario": future_orario.result(),
-            "corsi": future_corsi.result(),
-            "timestamp": time.time()
-        }
+    data = {
+        "utente": api.data_session.get("user_info", {}),
+        "voti": voti,
+        "agenda": agenda,
+        "argomenti": argomenti,
+        "assenze": assenze,
+        "note": note,
+        "orario": orario,
+        "corsi": corsi,
+        "timestamp": time.time()
+    }
+    
+    with open(CACHE_FILE, "w") as f:
+        json.dump(data, f)
         
-        with open(CACHE_FILE, "w") as f:
-            json.dump(data, f)
-            
-        return jsonify(data)
+    return jsonify(data)
 
 @app.route("/api/corsi/toggle", methods=["POST"])
 def toggle_corso():
@@ -130,10 +127,10 @@ def logout():
 @app.route("/api/chat", methods=["POST"])
 def chat():
     data = request.json
-    api_key = os.environ.get("GEMINI_API_KEY", "AIzaSyA9xE4OkmA8LSHx7oJyevt1pk-c9-ynCc0")
+    api_key = os.environ.get("GEMINI_API_KEY", "")
     
     if not api_key:
-        return jsonify({"reply": "⚠️ **Chiave API Mancante** ⚠️\nPer usare l'Assistente AI devi prima configurare la tua chiave *Gemini API*. Apri il file `app.py` e scrivi la tua chiave nella variabile d'ambiente `GEMINI_API_KEY`."})
+        return jsonify({"reply": "Chiave API Mancante. Configura GEMINI_API_KEY."})
     
     user_msg = data.get("message", "")
     context_data = data.get("context", {})
@@ -168,7 +165,7 @@ Oggi è il: {context_data.get('oggi', '')}"""
         else:
             return jsonify({"reply": f"Si è verificato un errore API: {r.status_code}"})
     except Exception as e:
-        return jsonify({"reply": f"Errore di connessione all'Avanguardia AI: {str(e)}"})
+        return jsonify({"reply": f"Errore di connessione: {str(e)}"})
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
