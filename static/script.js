@@ -680,6 +680,7 @@ function renderAgenda(agenda, filter) {
         const dateObj = parseDateIT(day);
         const isValid = !isNaN(dateObj.getTime());
         const dayName = isValid ? dateObj.toLocaleDateString('it-IT', { weekday:'long' }).replace(/^./, c => c.toUpperCase()) : day;
+        const dayFull = isValid ? dateObj.toLocaleDateString('it-IT', { day:'numeric', month:'long', year:'numeric' }) : day;
         const today   = new Date(); today.setHours(0,0,0,0);
         const isPast  = isValid && dateObj < today;
 
@@ -690,6 +691,7 @@ function renderAgenda(agenda, filter) {
             <div class="agenda-day-pill" style="${isPast ? 'opacity:.55' : ''}">
                 <i class="fa-regular fa-calendar"></i>${dayName}
             </div>
+            <span class="agenda-day-full">${dayFull}</span>
             <div class="agenda-day-line"></div>
             <span class="agenda-day-count">${items.length} evento${items.length > 1 ? 'i' : ''}</span>
         </div>
