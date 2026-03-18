@@ -379,5 +379,28 @@
   .col-ore { position: absolute; right: 16px; top: 18px; }
   .col-ore .ore-chip { padding: 6px 12px; font-size: 0.95rem; border-radius: 12px; font-weight: 900; }
 
-  .data-table th, .data-table td { font-size: 0.8rem; }
 }
+
+/* ─── THEME CUSTOMIZER (Global) ─── */
+.color-picker { border: 3px solid transparent; }
+.color-picker.active { 
+    border-color: var(--c-text) !important; 
+    transform: scale(1.1); 
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3); 
+}
+.theme-mode-btn { border: 1.5px solid var(--c-border); background: var(--c-surface-2); color: var(--c-muted); cursor: pointer; }
+.theme-mode-btn.active { 
+    border-color: var(--c-primary) !important; 
+    color: var(--c-primary) !important; 
+    background: var(--c-primary-l) !important; 
+}
+.switch-ui input:checked + .slider-ui { background-color: var(--c-primary) !important; }
+.switch-ui .slider-ui:before { 
+    content: ""; position: absolute; height: 20px; width: 20px; 
+    left: 4px; bottom: 4px; background-color: white; 
+    transition: .3s; border-radius: 50%; 
+}
+.switch-ui input:checked + .slider-ui:before { transform: translateX(24px); }
+
+.dynamic-preview-box { transition: all 0.3s ease; }
+.dp-dot { transition: background 0.4s ease; }

@@ -12,7 +12,9 @@ const State = {
     charts: {},
     dashRange: 'all',
     sortDir: 'date-desc',
-    theme: localStorage.getItem('edu-theme') || 'light',
+    theme: localStorage.getItem('edu-theme') || 'dark', // Defaulting to dark for premium feel
+    accentColor: localStorage.getItem('edu-accent') || '#2563eb',
+    isDynamicTheme: localStorage.getItem('edu-dynamic') === 'true',
 };
 
 // ────────────────────────────────────────────────────
@@ -80,8 +82,67 @@ function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('edu-theme', theme);
 
+    // Update settings buttons
+    if ($('btn-theme-dark')) {
+        $('btn-theme-dark').classList.toggle('active', theme === 'dark');
+        $('btn-theme-light').classList.toggle('active', theme === 'light');
+    }
+
     // Aggiorna colori Chart.js
     Chart.defaults.color = theme === 'dark' ? '#8b8b9e' : '#6b6b80';
+    
+    // Riapplica colore accent
+    applyAccentColor(State.accentColor);
+}
+
+function updateDynamicTheme() {
+    if (!State.isDynamicTheme || !State.data?.voti) return;
+    
+    const validi = State.data.voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    if (!validi.length) return;
+    
+    const media = validi.reduce((acc, v) => acc + parseVoto(v.voto), 0) / validi.length;
+    let color = '#2563eb'; // Default Blue
+    let msg = "Media neutra";
+    
+    if (media >= 8) { 
+        color = '#10b981'; // Emerald
+        msg = "Prestazioni eccellenti! 🌟";
+    } else if (media >= 7) { 
+        color = '#2563eb'; // Blue
+        msg = "Andamento molto buono 👍";
+    } else if (media >= 6) { 
+        color = '#f59e0b'; // Amber
+        msg = "Media sufficiente. Impegnati! 📈";
+    } else { 
+        color = '#ef4444'; // Red
+        msg = "Media insufficiente! 🆘";
+    }
+
+    State.accentColor = color;
+    document.documentElement.style.setProperty('--c-primary', color);
+    document.documentElement.style.setProperty('--c-primary-g', color);
+    document.documentElement.style.setProperty('--c-primary-l', color + '15');
+    
+    if ($('dynamic-status-txt')) {
+        $('dynamic-status-txt').textContent = `Media: ${media.toFixed(2)} - ${msg}`;
+        $('dynamic-dot').style.background = color;
+    }
+}
+
+function applyAccentColor(color) {
+    if (State.isDynamicTheme) {
+        updateDynamicTheme();
+        return;
+    }
+    State.accentColor = color;
+    document.documentElement.style.setProperty('--c-primary', color);
+    document.documentElement.style.setProperty('--c-primary-g', color);
+    document.documentElement.style.setProperty('--c-primary-l', color + '22'); 
+    localStorage.setItem('edu-accent', color);
+
+    // Update pickers active state
+    $$('.color-picker').forEach(p => p.classList.toggle('active', p.dataset.color === color));
 }
 applyTheme(State.theme);
 
@@ -96,6 +157,40 @@ const toggleTheme = () => {
         renderChartIfNeeded(current);
     }
 };
+
+function initThemeMenu() {
+    if (!$('view-personalizza')) return;
+
+    $('btn-theme-dark').onclick = () => applyTheme('dark');
+    $('btn-theme-light').onclick = () => applyTheme('light');
+
+    $$('.color-picker').forEach(p => {
+        p.onclick = () => {
+            if (State.isDynamicTheme) return; // Priorità al dinamico
+            applyAccentColor(p.dataset.color);
+        };
+    });
+
+    $('custom-color-input').oninput = (e) => {
+        if (State.isDynamicTheme) return;
+        applyAccentColor(e.target.value);
+    };
+
+    const dynToggle = $('dynamic-theme-toggle');
+    dynToggle.checked = State.isDynamicTheme;
+    dynToggle.onchange = (e) => {
+        State.isDynamicTheme = e.target.checked;
+        localStorage.setItem('edu-dynamic', State.isDynamicTheme);
+        if (State.isDynamicTheme) {
+            updateDynamicTheme();
+        } else {
+            applyAccentColor(localStorage.getItem('edu-accent') || '#2563eb');
+            if ($('dynamic-status-txt')) $('dynamic-status-txt').textContent = "Modalità Dinamica Disattivata";
+            if ($('dynamic-dot')) $('dynamic-dot').style.background = 'var(--c-muted)';
+        }
+    };
+}
+initThemeMenu();
 
 $('theme-toggle').addEventListener('click', toggleTheme);
 if ($('theme-toggle-mobile')) $('theme-toggle-mobile').addEventListener('click', toggleTheme);
@@ -122,6 +217,7 @@ const pageTitles = {
     assenze:   'Registro Assenze',
     note:      'Note Disciplinari',
     changelog: 'Diario Aggiornamenti',
+    personalizza: 'Personalizza Interfaccia',
 };
 
 function navigateTo(view) {
@@ -404,6 +500,8 @@ async function runSync(showUI = true) {
 // POPULATE ALL DATA
 // ────────────────────────────────────────────────────
 function populateAll(data) {
+    State.data = data;
+    updateDynamicTheme();
     if (data.utente) {
         if (data.utente.name) {
             $('user-display').textContent = data.utente.name;
