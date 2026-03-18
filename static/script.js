@@ -1692,7 +1692,7 @@ $('clear-search').addEventListener('click', () => {
 // ────────────────────────────────────────────────────
 // AI ASSISTANT CHAT
 // ────────────────────────────────────────────────────
-const aiFab = $('ai-fab');
+const aiBtnDesktop = $('ai-btn-desktop');
 const aiPanel = $('ai-chat-panel');
 const aiClose = $('ai-close-btn');
 const aiExpand = $('ai-expand-btn');
@@ -1705,7 +1705,7 @@ const openAiPanel = () => {
     setTimeout(() => aiInput.focus(), 300);
 };
 
-aiFab.addEventListener('click', openAiPanel);
+if (aiBtnDesktop) aiBtnDesktop.addEventListener('click', openAiPanel);
 
 const aiBtnMobile = $('ai-btn-mobile');
 if (aiBtnMobile) aiBtnMobile.addEventListener('click', openAiPanel);
@@ -1852,10 +1852,6 @@ function stopMarcoChaos() {
     
     // Re-populate data to fix text content
     if (State.data) populateAll(State.data);
-    
-    // Reset FAB
-    const fab = $('ai-fab');
-    if (fab) fab.style.transform = '';
 }
 if (marcoBtn) {
     marcoBtn.addEventListener('click', (e) => {

@@ -141,6 +141,7 @@
   .views-container { padding: 12px 14px calc(var(--bottom-h) + var(--safe-bottom) + 8px); }
   
   .tb-search-wrap { display: none; }
+  .tb-ai-desktop { display: none !important; }
   .tb-date { display: none; }
   .tb-title { font-size: 1.1rem; font-weight: 900; }
   .tb-menu-btn { width: 34px; height: 34px; border-radius: 8px; }
