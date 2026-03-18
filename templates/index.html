@@ -124,6 +124,9 @@
                 <a href="#" class="sb-link" data-view="note">
                     <i class="fa-solid fa-triangle-exclamation"></i><span>Note</span>
                 </a>
+                <a href="#" class="sb-link" data-view="notizie">
+                    <i class="fa-solid fa-envelope"></i><span>Notizie</span>
+                </a>
                 <span class="sb-section-label" style="margin-top:10px">Sistema</span>
                 <a href="#" class="sb-link" data-view="changelog">
                     <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>
@@ -461,6 +464,20 @@
                 <div class="note-grid" id="note-body"></div>
             </section>
 
+            <!-- ══════════════════════ NOTIZIE ══════════════════════ -->
+            <section class="view" id="view-notizie">
+                <div class="view-toolbar">
+                    <div class="select-wrap">
+                        <i class="fa-solid fa-filter"></i>
+                        <select id="filter-notizie" class="styled-select">
+                            <option value="all">Tutte le notizie</option>
+                            <option value="allegato">Con allegati</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="note-grid" id="notizie-body"></div>
+            </section>
+
             <!-- ══════════════════════ CHANGELOG ══════════════════════ -->
             <section class="view" id="view-changelog">
                 <div class="card" style="padding: 32px;">
@@ -701,6 +718,9 @@
             </a>
             <a href="#" class="mm-item" data-view="note">
                 <i class="fa-solid fa-triangle-exclamation"></i><span>Note</span>
+            </a>
+            <a href="#" class="mm-item" data-view="notizie">
+                <i class="fa-solid fa-envelope"></i><span>Notizie</span>
             </a>
             <a href="#" class="mm-item" data-view="changelog">
                 <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>

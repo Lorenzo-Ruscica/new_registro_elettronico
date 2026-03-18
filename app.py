@@ -26,6 +26,7 @@ def background_update(user, password):
                 "argomenti": api.get_argomenti_compiti(),
                 "assenze": api.get_assenze(),
                 "note": api.get_note(),
+                "notizie": api.get_notizie(),
                 "orario": api.get_orario(),
                 "corsi": api.get_corsi(),
                 "timestamp": time.time()
@@ -81,6 +82,7 @@ def get_all_data():
         "argomenti": api.get_argomenti_compiti(),
         "assenze": api.get_assenze(),
         "note": api.get_note(),
+        "notizie": api.get_notizie(),
         "orario": api.get_orario(),
         "corsi": api.get_corsi(),
         "timestamp": time.time()

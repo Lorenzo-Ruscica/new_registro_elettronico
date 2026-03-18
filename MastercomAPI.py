@@ -270,6 +270,58 @@ class MastercomAPI:
                 })
         return risultati
     
+    def get_notizie(self):
+        if not self.data_session: return []
+
+        files = {
+            'form_stato': (None, 'studente'),
+            'stato_principale': (None, 'messenger'),
+            'stato_secondario': (None, 'in_arrivo'),
+            'operazione': (None, ''),
+            'chat': (None, 'NO'),
+            'id_tread': (None, ''),
+            'id_messaggio': (None, ''),
+            'tipo_messaggio': (None, ''),
+            'current_user': (None, self.data_session["current_user"]),
+            'current_key': (None, self.data_session["current_key"]),
+            'from_app': (None, '1'),
+            'padding-bottom': (None, '15'),
+            'header': (None, 'SI')
+        }
+
+        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
+        soup = BeautifulSoup(res.text, 'html.parser')
+        notizie = []
+        
+        tabella = soup.find('table', id='tabella_messaggi')
+        if not tabella:
+            return []
+            
+        righe = tabella.find_all('tr', attrs={'data-idmess': True})
+        for r in righe:
+            tds = r.find_all('td')
+            if len(tds) >= 3:
+                divs = tds[1].find_all('div')
+                if len(divs) >= 2:
+                    mittente = divs[0].get_text(strip=True)
+                    oggetto = divs[1].get_text(separator=" ", strip=True)
+                    
+                    # Sometimes pre-pended by number of messages like "3 "
+                    import re
+                    oggetto = re.sub(r'^\d+\s+', '', oggetto)
+                    
+                    has_attachment = bool(tds[1].find('i', class_='fa-paperclip'))
+                    data_str = tds[2].get_text(strip=True)
+                    
+                    notizie.append({
+                        "id": r.get('data-idmess'),
+                        "mittente": mittente,
+                        "oggetto": oggetto,
+                        "data": data_str,
+                        "allegati": has_attachment
+                    })
+        return notizie
+
     def get_note(self):
         if not self.data_session: return []
 

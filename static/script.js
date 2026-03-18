@@ -538,6 +538,7 @@ function populateAll(data) {
     populateCompiti(data.argomenti);
     populateAssenze(data.assenze);
     populateNote(data.note);
+    populateNotizie(data.notizie);
     if (data.orario) populateOrario(data.orario);
     if (data.corsi) populateCorsi(data.corsi);
     
@@ -1285,6 +1286,52 @@ function populateNote(note) {
                 <div class="note-head">Nota / Annotazione</div>
                 <div class="note-text">"${n.contenuto}"</div>
             </div>
+        </div>`;
+    });
+}
+
+// ── NOTIZIE ─────────────────────────────────────────
+function populateNotizie(notizie) {
+    if (!notizie) notizie = [];
+    State.notizie = notizie;
+    renderNotizie(notizie);
+
+    $('filter-notizie')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === 'all') return renderNotizie(State.notizie);
+        if (val === 'allegato') return renderNotizie(State.notizie.filter(n => n.allegati));
+    });
+}
+
+function renderNotizie(lista) {
+    const cont = $('notizie-body');
+    if (!cont) return;
+    cont.innerHTML = '';
+    
+    if (!lista || lista.length === 0) {
+        cont.innerHTML = `
+        <div class="note-card" style="border-left-color:var(--c-muted);border-color:var(--c-surface-3)">
+            <i class='fa-solid fa-inbox' style="color:var(--c-muted)"></i>
+            <div>
+                <div class="note-head" style="color:var(--c-muted)">Nessuna notizia</div>
+                <div class="note-text" style="font-style:normal">Non hai messaggi o comunicazioni in arrivo.</div>
+            </div>
+        </div>`;
+        return;
+    }
+    
+    lista.forEach(n => {
+        cont.innerHTML += `
+        <div class="note-card" style="border-left-color:var(--c-primary); flex-direction:row; align-items:center;">
+            <i class='fa-solid fa-envelope' style="color:var(--c-primary);"></i>
+            <div style="flex:1">
+                <div class="note-head" style="margin-bottom: 4px; display:flex; justify-content:space-between;">
+                    <span>${n.mittente || 'Sconosciuto'}</span>
+                    <span style="font-size:0.8rem; font-weight:600; color:var(--c-muted)">${n.data}</span>
+                </div>
+                <div class="note-text" style="font-style:normal; font-weight:500; color:var(--c-text);">${n.oggetto}</div>
+            </div>
+            ${n.allegati ? `<i class="fa-solid fa-paperclip" style="color:var(--c-muted); font-size:1.2rem; margin-left:10px;" title="Contiene allegato"></i>` : ''}
         </div>`;
     });
 }
