@@ -748,10 +748,10 @@ function renderAgenda(agenda, filter) {
     cont.classList.add('agenda-by-day');
 
     const filtered = filter === 'all' ? agenda : agenda.filter(a => {
-        const t = a.tipo.toLowerCase();
-        if (filter === 'verifica') return t.includes('ver');
-        if (filter === 'compito')  return t.includes('compit') || t.includes('asseg');
-        return !t.includes('ver') && !t.includes('compit') && !t.includes('asseg');
+        const t = (a.tipo || '').toLowerCase();
+        if (filter === 'evento') return t.includes('event');
+        if (filter === 'annotazione') return t.includes('annot');
+        return false;
     });
 
     if (!filtered.length) {
