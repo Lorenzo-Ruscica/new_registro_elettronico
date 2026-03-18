@@ -171,9 +171,9 @@
                     <input type="text" id="global-search" placeholder="Cerca…" autocomplete="off">
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
+                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: var(--c-primary); color: #fff; width: 44px; height: 44px; border-radius: 14px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px var(--c-primary-l);"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="tb-user">
-                    <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                     <button class="tb-theme-btn" id="theme-toggle-mobile" title="Cambia tema"><i class="fa-solid fa-moon"></i></button>
                     <div class="tb-avatar" id="tb-avatar-mobile">S</div>
                     <button class="tb-logout-btn" id="logout-btn-mobile" title="Esci"><i class="fa-solid fa-sign-out-alt"></i></button>
@@ -220,10 +220,25 @@
                     </div>
                 </div>
                 
-                <!-- Recent Grades -->
                 <div class="card" style="margin-bottom: 24px;">
                     <div class="card-header"><h3>Ultimi Voti</h3><a href="#" class="sb-link-small" data-view="voti">Vedi tutti</a></div>
                     <div class="recent-voti-grid" id="dash-recent-voti"></div>
+                </div>
+
+                <!-- Riepilogo Materie (Spostato qui) -->
+                <div class="card" style="margin-bottom: 24px;">
+                    <div class="card-header">
+                        <div style="display:flex; align-items:center; gap:12px">
+                            <h3>Medie per Materia</h3>
+                            <div class="badge-accent" id="badge-materie-media-tot" style="background:var(--c-primary-l); color:var(--c-primary); padding:4px 12px; border-radius:20px; font-weight:800; font-size:0.9rem">Media Tot: 0.00</div>
+                        </div>
+                        <div class="chip-row">
+                            <button class="chip active" data-bars-range="all">Tutto l'anno</button>
+                            <button class="chip" data-bars-range="q1">1° Periodo</button>
+                            <button class="chip" data-bars-range="q2">2° Periodo</button>
+                        </div>
+                    </div>
+                    <div class="subject-bars" id="subject-bars"></div>
                 </div>
 
                 <!-- Charts + Prossimi Impegni -->
@@ -253,19 +268,7 @@
                     </div>
                 </div>
 
-                <!-- Riepilogo Materie (barre progresso) -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3>Medie per Materia</h3>
-                        <div class="chip-row">
-                            <button class="chip active" data-bars-range="all">Tutto l'anno</button>
-                            <button class="chip" data-bars-range="q1">1° Periodo</button>
-                            <button class="chip" data-bars-range="q2">2° Periodo</button>
-                        </div>
-                        <span class="card-badge" id="badge-materie">—</span>
-                    </div>
-                    <div class="subject-bars" id="subject-bars"></div>
-                </div>
+
             </section>
 
             <!-- ══════════════════════ VOTI ══════════════════════ -->
@@ -732,7 +735,7 @@
         <button id="ai-send-btn"><i class="fa-solid fa-paper-plane"></i></button>
     </div>
 </div>
-<button id="ai-fab" class="ai-fab"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+
 
 <!-- MOBILE SIDEBAR OVERLAY -->
 <div class="sidebar-overlay" id="sidebar-overlay"></div>

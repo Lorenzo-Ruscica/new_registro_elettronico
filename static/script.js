@@ -248,6 +248,18 @@ function navigateTo(view) {
         el.offsetHeight; // reflow
         el.style.animation = '';
     });
+
+    // Auto-scroll to Today OR Start in Compiti
+    if (view === 'compiti') {
+        setTimeout(() => {
+            const todayEl = document.getElementById('tl-today');
+            const container = $('views-container');
+            if (todayEl && container) {
+                const offset = todayEl.offsetTop - 100;
+                container.scrollTo({ top: offset, behavior: 'smooth' });
+            }
+        }, 500);
+    }
 }
 
 // Sidebar & Bottom Nav listeners
@@ -529,8 +541,7 @@ function populateAll(data) {
     if (data.orario) populateOrario(data.orario);
     if (data.corsi) populateCorsi(data.corsi);
     
-    // Mostra l'AI assistant solo dopo il caricamento dati
-    $('ai-fab').classList.add('visible');
+    if ($('ai-btn-mobile')) $('ai-btn-mobile').style.display = 'flex';
 }
 
 // ── DASHBOARD ──────────────────────────────────────
@@ -668,12 +679,26 @@ function populateDashboard(data) {
 
 function renderSubjectBars(voti) {
     const sbEl = $('subject-bars');
+    const mediaTotEl = $('badge-materie-media-tot');
     if (!sbEl) return;
     sbEl.innerHTML = '';
+    
     const materieMap = buildMaterieMap(voti);
     const entries = Object.entries(materieMap).sort((a,b) => b[1].media - a[1].media);
-    $('badge-materie').textContent = `${entries.length} materie`;
     
+    // Calcolo Media Totale weighted
+    const validi = voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    const mediaTot = validi.length > 0 
+        ? validi.reduce((acc, v) => acc + parseVoto(v.voto), 0) / validi.length
+        : 0;
+
+    if (mediaTotEl) {
+        mediaTotEl.textContent = `Media: ${mediaTot.toFixed(2)}`;
+        mediaTotEl.className = `badge-accent ${votoClass(mediaTot)}`;
+        mediaTotEl.style.color = 'white';
+        mediaTotEl.style.background = 'var(--c-' + votoClass(mediaTot) + ')';
+    }
+
     if (entries.length === 0) {
         sbEl.innerHTML = `<div style="text-align:center;padding:24px;color:var(--c-muted);font-weight:600">Nessun voto in questo periodo.</div>`;
         return;
@@ -924,6 +949,8 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
 
         const block = document.createElement('div');
         block.className = `tl-day-block${isToday ? ' is-today' : ''}`;
+        if (isToday) block.id = 'tl-today';
+        
         block.innerHTML = `
         <div class="tl-day-header">
             <div class="tl-day-dot">
@@ -931,8 +958,11 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
                 <span class="tl-dot-mon">${dayMon}</span>
             </div>
             <div class="tl-day-info">
-                <div class="tl-day-name">${dayFull}${isToday ? ' <span class="badge badge-today">OGGI</span>' : ''}</div>
-                <div class="tl-day-count">${dayItems.length} attività</div>
+                <div class="tl-day-name">
+                    ${dayFull}
+                    ${isToday ? '<span class="badge-today-pulse">OGGI</span>' : ''}
+                </div>
+                <div class="tl-day-count">${dayItems.length} attività registrate</div>
             </div>
         </div>
         <div class="tl-cards" id="tlcards-${day.replace(/\//g,'-')}"></div>`;
@@ -981,6 +1011,19 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
             cardsContainer.appendChild(card);
         });
     });
+
+    // Se siamo nella view compiti, scrolla ad OGGI dopo il rendering
+    const activeView = document.querySelector('.sb-link.is-active, .bn-item.is-active, .mm-item.is-active')?.dataset.view;
+    if (activeView === 'compiti') {
+        setTimeout(() => {
+            const todayEl = document.getElementById('tl-today');
+            const container = $('views-container');
+            if (todayEl && container) {
+                const offset = todayEl.offsetTop - 120;
+                container.scrollTo({ top: offset, behavior: 'smooth' });
+            }
+        }, 300);
+    }
 }
 
 // ── ASSENZE ─────────────────────────────────────────
@@ -1568,6 +1611,12 @@ function populateOrario(orarioData) {
     
     for (const item of reversed) {
         if (!item.giorno_tradotto) continue;
+        
+        // Rimuoviamo il blocco orario errato 08:15-09:10 (usiamo : come nello screenshot)
+        const tStart = item.ora_inizio_tradotta || '';
+        const tEnd = item.ora_fine_tradotta || '';
+        if (tStart.includes('8:15') && tEnd.includes('9:10')) continue;
+
         const key = item.giorno_tradotto + '_' + item.ora_inizio_tradotta;
         if (!seenSlots.has(key)) {
             seenSlots.add(key);
@@ -1790,7 +1839,6 @@ $('clear-search').addEventListener('click', () => {
 // ────────────────────────────────────────────────────
 // AI ASSISTANT CHAT
 // ────────────────────────────────────────────────────
-const aiFab = $('ai-fab');
 const aiPanel = $('ai-chat-panel');
 const aiClose = $('ai-close-btn');
 const aiExpand = $('ai-expand-btn');
@@ -1803,10 +1851,11 @@ const openAiPanel = () => {
     setTimeout(() => aiInput.focus(), 300);
 };
 
-aiFab.addEventListener('click', openAiPanel);
+const aiBtnMain = $('ai-btn-mobile');
+if (aiBtnMain) aiBtnMain.addEventListener('click', openAiPanel);
 
-const aiBtnMobile = $('ai-btn-mobile');
-if (aiBtnMobile) aiBtnMobile.addEventListener('click', openAiPanel);
+const aiFabAlternative = $('ai-fab');
+if (aiFabAlternative) aiFabAlternative.addEventListener('click', openAiPanel);
 
 aiClose.addEventListener('click', () => {
     aiPanel.classList.remove('active');
