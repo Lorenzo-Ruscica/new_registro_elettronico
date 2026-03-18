@@ -650,8 +650,10 @@ function renderAgenda(agenda, filter) {
     cont.classList.add('agenda-by-day');
 
     const filtered = filter === 'all' ? agenda : agenda.filter(a => {
-        const t = (a.tipo || '').toLowerCase();
-        return t.includes(filter);
+        const t = a.tipo.toLowerCase();
+        if (filter === 'verifica') return t.includes('ver');
+        if (filter === 'compito')  return t.includes('compit') || t.includes('asseg');
+        return !t.includes('ver') && !t.includes('compit') && !t.includes('asseg');
     });
 
     if (!filtered.length) {
@@ -1690,7 +1692,7 @@ $('clear-search').addEventListener('click', () => {
 // ────────────────────────────────────────────────────
 // AI ASSISTANT CHAT
 // ────────────────────────────────────────────────────
-const aiBtnDesktop = $('ai-btn-desktop');
+const aiFab = $('ai-fab');
 const aiPanel = $('ai-chat-panel');
 const aiClose = $('ai-close-btn');
 const aiExpand = $('ai-expand-btn');
@@ -1703,7 +1705,7 @@ const openAiPanel = () => {
     setTimeout(() => aiInput.focus(), 300);
 };
 
-if (aiBtnDesktop) aiBtnDesktop.addEventListener('click', openAiPanel);
+aiFab.addEventListener('click', openAiPanel);
 
 const aiBtnMobile = $('ai-btn-mobile');
 if (aiBtnMobile) aiBtnMobile.addEventListener('click', openAiPanel);
@@ -1850,6 +1852,10 @@ function stopMarcoChaos() {
     
     // Re-populate data to fix text content
     if (State.data) populateAll(State.data);
+    
+    // Reset FAB
+    const fab = $('ai-fab');
+    if (fab) fab.style.transform = '';
 }
 if (marcoBtn) {
     marcoBtn.addEventListener('click', (e) => {

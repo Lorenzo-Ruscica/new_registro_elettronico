@@ -78,12 +78,24 @@
 /* ================================================================
    AI ASSISTANT CHAT
 ================================================================ */
+.ai-fab {
+  position: fixed; bottom: calc(var(--safe-bottom) + 24px); right: 24px; width: 60px; height: 60px;
+  background: var(--c-primary); border-radius: 50%; color: #fff;
+  font-size: 1.5rem; display: none; align-items: center; justify-content: center;
+  box-shadow: var(--shadow-card); cursor: pointer; border: none;
+  transition: transform var(--t) var(--ease-spring), opacity 0.3s; z-index: 990;
+  opacity: 0;
+}
+.ai-fab.visible { display: flex; opacity: 1; }
+.ai-fab:hover { transform: scale(1.1); background: #1d4ed8; }
+.ai-fab:active { transform: scale(0.95); }
+
 .ai-chat-panel {
-  position: fixed; top: calc(var(--topbar-h) + var(--safe-top) + 12px); right: 32px; width: 360px; height: 500px; max-height: calc(100dvh - 120px);
+  position: fixed; bottom: calc(var(--safe-bottom) + 100px); right: 24px; width: 360px; height: 500px; max-height: calc(100dvh - 120px);
   background: var(--c-surface); border: 1px solid var(--c-border);
   box-shadow: var(--shadow-float); border-radius: var(--radius-m); display: flex; flex-direction: column;
-  z-index: 991; transform: translateY(-20px) scale(0.95); opacity: 0; pointer-events: none;
-  transform-origin: top right; transition: transform 0.35s var(--ease-spring), opacity 0.25s;
+  z-index: 991; transform: translateY(20px) scale(0.95); opacity: 0; pointer-events: none;
+  transform-origin: bottom right; transition: transform 0.35s var(--ease-spring), opacity 0.25s;
 }
 .ai-chat-panel.active { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
 
