@@ -684,16 +684,32 @@ function renderAgenda(agenda, filter) {
         const today   = new Date(); today.setHours(0,0,0,0);
         const isPast  = isValid && dateObj < today;
 
+        const countMap = {};
+        items.forEach(a => {
+            let t = (a.tipo || '').toLowerCase() === 'assegnazione' ? 'Compito' : (a.tipo || 'Evento');
+            t = t.toUpperCase();
+            countMap[t] = (countMap[t] || 0) + 1;
+        });
+        const countText = Object.entries(countMap).map(([t, c]) => {
+            if (c > 1) {
+                if (t.endsWith('CA')) return `${c} ${t.slice(0, -1)}HE`;
+                if (t.endsWith('A')) return `${c} ${t.slice(0, -1)}E`;
+                if (t.endsWith('O')) return `${c} ${t.slice(0, -1)}I`;
+                if (t.endsWith('E')) return `${c} ${t.slice(0, -1)}I`;
+                return `${c} ${t}`;
+            }
+            return `1 ${t}`;
+        }).join(', ');
+
         const block = document.createElement('div');
         block.className = 'agenda-day-block';
         block.innerHTML = `
         <div class="agenda-day-header">
             <div class="agenda-day-pill" style="${isPast ? 'opacity:.55' : ''}">
-                <i class="fa-regular fa-calendar"></i>${dayName}
+                <i class="fa-regular fa-calendar" style="margin-right:6px"></i>${dayName.toUpperCase()}
             </div>
-            <span class="agenda-day-full">${dayFull}</span>
             <div class="agenda-day-line"></div>
-            <span class="agenda-day-count">${items.length} evento${items.length > 1 ? 'i' : ''}</span>
+            <span class="agenda-day-count">${countText}</span>
         </div>
         <div class="agenda-day-grid" id="daygrid-${day.replace(/\//g,'-')}"></div>`;
 
@@ -703,14 +719,11 @@ function renderAgenda(agenda, filter) {
         items.forEach(a => {
             const isV   = /ver/i.test(a.tipo);
             const isC   = /compit|asseg/i.test(a.tipo);
-            const badge = isV ? 'badge-danger' : isC ? 'badge-warn' : 'badge-primary';
             const cls   = isV ? 'ag-verifica' : isC ? 'ag-compito' : 'ag-evento';
-            const tipoLabel = (a.tipo || '').toLowerCase() === 'assegnazione' ? 'Compito' : a.tipo;
             grid.innerHTML += `
             <div class="ag-card ${cls}" style="${isPast ? 'opacity:.6' : ''}">
                 <div class="ag-top">
                     <span class="ag-date"><i class='fa-regular fa-clock' style='margin-right:5px'></i>${a.orario || '—'}</span>
-                    <span class="badge ${badge}">${tipoLabel}</span>
                 </div>
                 <div class="ag-title">${a.titolo}</div>
                 <div class="ag-docente"><i class='fa-solid fa-chalkboard-user'></i>${a.docente || 'ND'}</div>
@@ -1168,18 +1181,10 @@ function renderChartIfNeeded(view) {
         });
     }
     if (view === 'voti') {
-        if (!State.charts.medie) renderMedieChart();
-        else {
-            requestAnimationFrame(() => { 
-                if (State.charts.medie) { State.charts.medie.resize(); State.charts.medie.update(); }
-            });
-        }
-        if (!State.charts.radar) renderRadarChart();
-        else {
-            requestAnimationFrame(() => { 
-                if (State.charts.radar) { State.charts.radar.resize(); State.charts.radar.update(); }
-            });
-        }
+        requestAnimationFrame(() => {
+            renderMedieChart();
+            renderRadarChart();
+        });
     }
 }
 
@@ -1189,13 +1194,19 @@ function renderDashChart() {
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
         .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
 
-    if (!votiValidi.length) return;
-
     if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
+
+    // Recreate the canvas to prevent Chart.js zero-width crashes when switching tabs (display: none)
+    let canvas = $('dashChart');
+    if (!canvas) return;
+    const innerWrap = canvas.parentElement;
+    const newCanvas = document.createElement('canvas');
+    newCanvas.id = 'dashChart';
+    innerWrap.replaceChild(newCanvas, canvas);
+    canvas = newCanvas;
 
     const r = State.dashRange || 'all';
     let slice = votiValidi;
-    
     if (r === 'q1') {
         slice = votiValidi.filter(v => {
             const m = parseDateIT(v.data).getMonth() + 1;
@@ -1207,18 +1218,27 @@ function renderDashChart() {
             return m >= 2 && m <= 8;
         });
     }
-    
-    if (slice.length === 0) return;
 
-    const canvas = $('dashChart');
-    if (!canvas) return;
+    if (innerWrap && innerWrap.classList.contains('chart-scroll-inner')) {
+        let parentW = innerWrap.parentElement.clientWidth;
+        if (parentW === 0) parentW = window.innerWidth - 64; // SPA safe fallback
+        const itemsToWidth = Math.max(slice.length, 3); // Assure at least some width
+        const minWidth = Math.max(parentW, itemsToWidth * 56);
+        innerWrap.style.minWidth = minWidth + 'px';
+        canvas.style.minWidth = ''; 
+    }
+
     const ctx = canvas.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 0, 260);
     grad.addColorStop(0, 'rgba(37,99,235,.35)');
     grad.addColorStop(1, 'rgba(37,99,235,.0)');
 
-    const labels = slice.map(v => formatDate(v.data));
-    const dataNums = slice.map(v => parseVoto(v.voto));
+    let labels = slice.map(v => formatDate(v.data));
+    let dataNums = slice.map(v => parseVoto(v.voto));
+    if (slice.length === 0) {
+        labels = ['Nessun voto nel periodo'];
+        dataNums = [null];
+    }
     
     State.charts.dash = new Chart(ctx, {
         type: 'line',
@@ -1247,8 +1267,22 @@ function renderDashChart() {
                 } 
             },
             scales: {
-                y: { min:2, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] } },
-                x: { grid:{ display:false }, ticks:{ maxRotation:45, minRotation:45 } }
+                y: { 
+                    min:2, max:10, 
+                    grid:{ color: gridColor() }, 
+                    border:{ dash:[4,4] }, 
+                    ticks: { color: '#8b8b9e', font: { size: 10 } } 
+                },
+                x: { 
+                    grid:{ display:false }, 
+                    ticks:{ 
+                        color: '#8b8b9e',
+                        font: { size: 10, weight: '700' },
+                        autoSkip: false,
+                        maxRotation: 0,
+                        padding: 12
+                    } 
+                }
             }
         }
     });
@@ -1285,8 +1319,29 @@ function renderMedieChart() {
     const medie   = entries.map(([,v]) => v.media.toFixed(2));
     const colors  = entries.map(([,v]) => v.media >= 6 ? '#2563eb' : '#ef4444');
 
-    const ctx = $('materieChart').getContext('2d');
-    if (State.charts.medie) State.charts.medie.destroy();
+    let canvas = $('materieChart');
+    if (!canvas) return;
+
+    if (State.charts.medie) { 
+        State.charts.medie.destroy(); 
+        State.charts.medie = null;
+        const parent = canvas.parentElement;
+        const newCanvas = document.createElement('canvas');
+        newCanvas.id = 'materieChart';
+        parent.replaceChild(newCanvas, canvas);
+        canvas = newCanvas;
+    }
+
+    const innerWrap = canvas.parentElement;
+    if (innerWrap && innerWrap.classList.contains('chart-scroll-inner')) {
+        let pWidth = innerWrap.parentElement.clientWidth;
+        if (pWidth === 0) pWidth = window.innerWidth - 64;
+        const itemsToWidth = Math.max(labels.length, 3);
+        const minWidth = Math.max(pWidth, itemsToWidth * 60);
+        innerWrap.style.minWidth = minWidth + 'px';
+        canvas.style.minWidth = '';
+    }
+    const ctx = canvas.getContext('2d');
     State.charts.medie = new Chart(ctx, {
         type: 'bar',
         data: { labels, datasets:[{ data: medie, backgroundColor: colors, borderRadius:8, barPercentage:.65 }] },
@@ -1297,7 +1352,13 @@ function renderMedieChart() {
                 y: { min:0, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] }, ticks: { color: '#8b8b9e', font: { size: 11 } } },
                 x: { 
                     grid:{ display:false },
-                    ticks: { color: '#8b8b9e', font: { size: 10 }, maxRotation: 40, minRotation: 40, autoSkip: false }
+                    ticks: { 
+                        color: '#8b8b9e', 
+                        font: { size: 9 }, 
+                        maxRotation: 0, 
+                        autoSkip: true,
+                        maxTicksLimit: window.innerWidth < 480 ? 6 : 12 
+                    }
                 }
             }
         }
@@ -1311,8 +1372,20 @@ function renderRadarChart() {
     const labels = entries.map(([k]) => truncate(k, 12));
     const medie  = entries.map(([,v]) => v.media);
 
-    const ctx = $('radarChart').getContext('2d');
-    if (State.charts.radar) State.charts.radar.destroy();
+    let canvas = $('radarChart');
+    if (!canvas) return;
+
+    if (State.charts.radar) {
+        State.charts.radar.destroy();
+        State.charts.radar = null;
+        const parent = canvas.parentElement;
+        const newCanvas = document.createElement('canvas');
+        newCanvas.id = 'radarChart';
+        parent.replaceChild(newCanvas, canvas);
+        canvas = newCanvas;
+    }
+
+    const ctx = canvas.getContext('2d');
     State.charts.radar = new Chart(ctx, {
         type: 'radar',
         data: {
@@ -1351,20 +1424,34 @@ $('filter-materia').addEventListener('change', e => {
 });
 
 $('sort-voti').addEventListener('click', function() {
-    State.sortDir = State.sortDir === 'date-desc' ? 'voto-desc' : 'date-desc';
+    if (!State.sortDir || State.sortDir === 'date-desc') {
+        State.sortDir = 'voto-asc';
+        this.innerHTML = '<i class="fa-solid fa-arrow-up-1-9"></i> Crescente';
+    } else if (State.sortDir === 'voto-asc') {
+        State.sortDir = 'voto-desc';
+        this.innerHTML = '<i class="fa-solid fa-arrow-down-9-1"></i> Decrescente';
+    } else {
+        State.sortDir = 'date-desc';
+        this.innerHTML = '<i class="fa-solid fa-calendar-days"></i> Per Data';
+    }
+
     const sorted = [...State.data.voti].sort((a,b) => {
         if (State.sortDir === 'voto-desc') {
             return (parseVoto(b.voto) || 0) - (parseVoto(a.voto) || 0);
+        } else if (State.sortDir === 'voto-asc') {
+            return (parseVoto(a.voto) || 0) - (parseVoto(b.voto) || 0);
         }
         return 0; // Mantieni ordine originale per 'date-desc' (già in ordine dal backend)
     });
+    
     const tbody = $('voti-body');
     tbody.style.opacity = '0';
     tbody.style.transition = 'opacity .25s';
-    setTimeout(() => { renderVotiTable(sorted); tbody.style.opacity = '1'; $('filter-materia').value = 'all'; }, 250);
-    this.innerHTML = State.sortDir === 'voto-desc'
-        ? '<i class="fa-solid fa-sort-amount-down"></i> Per voto'
-        : '<i class="fa-solid fa-sort"></i> Ordina';
+    setTimeout(() => { 
+        renderVotiTable(sorted); 
+        tbody.style.opacity = '1'; 
+        $('filter-materia').value = 'all'; 
+    }, 250);
 });
 
 // ────────────────────────────────────────────────────

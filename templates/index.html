@@ -234,7 +234,7 @@
                                 <button class="chip" data-range="q2">2° Periodo (Feb-Giu)</button>
                             </div>
                         </div>
-                        <div class="chart-wrap"><canvas id="dashChart"></canvas></div>
+                        <div class="chart-wrap"><div class="chart-scroll-inner"><canvas id="dashChart"></canvas></div></div>
                     </div>
                     <div class="card">
                         <div class="card-header"><h3>Prossimi Impegni</h3></div>
@@ -273,19 +273,18 @@
                         <select id="filter-materia" class="styled-select"><option value="all">Tutte le materie</option></select>
                     </div>
                     <div class="btn-group">
-                        <button class="btn-pill" id="sort-voti"><i class="fa-solid fa-sort-amount-down"></i> Ordina</button>
-                        <button class="btn-pill active" id="view-toggle-voti" data-mode="table"><i class="fa-solid fa-table-list"></i></button>
+                        <button class="btn-pill" id="sort-voti"><i class="fa-solid fa-sort"></i> Per Data</button>
                     </div>
                 </div>
 
                 <div class="voti-layout">
                     <div class="card chart-voti-card">
                         <div class="card-header"><h3>Media per Materia</h3></div>
-                        <div class="chart-wrap-tall"><canvas id="materieChart"></canvas></div>
+                        <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="materieChart"></canvas></div></div>
                     </div>
                     <div class="card radar-card">
                         <div class="card-header"><h3>Profilo Accademico</h3></div>
-                        <div class="chart-wrap-tall"><canvas id="radarChart"></canvas></div>
+                        <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="radarChart"></canvas></div></div>
                     </div>
                 </div>
 
@@ -464,8 +463,45 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.7.0 (Chaos & AI Interface)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.10.0 (Agenda & Logic Polish)</h3>
                             <span class="badge badge-primary">Ultima release</span>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Ottimizzazioni Logiche & Qualità di Vita</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Smart Agenda Headers:</strong> L'intestazione dei giorni in Agenda ora aggregate in modo dinamico e corretto, scrivendo "1 COMPITO" o "2 VERIFICHE" invece di un generico "EVENTO".</li>
+                            <li><strong>Pulizia Visiva:</strong> Rimozione del badge colorato ricorsivo interno alla card dell'Agenda, dato che il bordo trasmette già l'informazione del tipo di evento.</li>
+                            <li><strong>Triplo Ordinamento Voti:</strong> Riscritto il motore del pulsante "Ordina" nella vista Voti; ora agisce come uno switch ciclico per ordinare i voti al volo per (Data cronologica, Voto Crescente, Voto Decrescente).</li>
+                            <li><strong>Cleanup:</strong> Eliminato un tasto ridondante e non funzionante dalla toolbar dei voti.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.9.0 (Graph & Dashboard Engine)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Grafici Perfetti su Mobile</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Anti-Scale Engine (Chart.js):</strong> Tutti i grafici su mobile (Andamento Voti, Medie per Materia) ora mantengono nativamente le proporzioni corrette permettendo uno scrolling laterale fluido, senza "schiacciarsi" o sfocarsi verticalmente o orizzontalmente.</li>
+                            <li><strong>Risorse Assenze Fixate:</strong> Il testo "25%" indicante il limite assenze rischiava di compenetrarsi in header su dispositivi stretti: l'ho ancorato rigidamente *sotto* l'interfaccia.</li>
+                            <li><strong>Label Giustificate Messa in Riga:</strong> Il badge di fondo "Tutte giustificate" è stato ripristinato al normale flusso HTML per evitare spiacevoli sovrapposizioni visive di testo sulla card.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.8.0 (Mobile Tables Refactor)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">L'Esperienza Native su Mobile</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Voti Redesign:</strong> Dismesso l'impilamento forzato (Flex Column); la tabella su mobile posiziona intelligentemente e parallelamente le nature del voto, lasciando grande spazio alla Data ed alla Materia.</li>
+                            <li><strong>Voto Chip Giganti:</strong> Gli indicatori principali dei voti (i quadrati arrotondati contenenti il numero es. "6") non si rimpiccioliscono più microscopicamente a 32px, ristabiliti ai comodi "44px" originali migliorando nettamente la sensazione di Touch (UI/UX).</li>
+                            <li><strong>Assenze Re-Layout:</strong> Stessa formula per le assenze su telefono: gerarchia giorno/data ristabilita, etichette "Tipo" e "Stato" piazzate in linea ed ingrandite, con un chip delle ore marcato per immediata evidenza.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.7.0 (Chaos & AI Interface)</h3>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Interazione Utente & Modalità Chaos</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">

@@ -40,9 +40,10 @@
 
 /* ─── DASHBOARD GRID ─── */
 .dash-grid { display: grid; grid-template-columns: 1.8fr 1fr; gap: 24px; }
-.chart-wrap { padding: 24px; height: 300px; position: relative; }
-.chart-wrap canvas, .chart-wrap-tall canvas { width: 100% !important; height: 100% !important; }
-.chart-wrap-tall { padding: 24px; height: 340px; position: relative; }
+.chart-wrap { padding: 24px; height: 300px; position: relative; overflow-x: auto; overflow-y: hidden; }
+.chart-scroll-inner { position: relative; height: 100%; min-width: 100%; transition: min-width .3s; }
+.chart-wrap canvas, .chart-wrap-tall canvas { width: 100% !important; height: 100% !important; display: block; }
+.chart-wrap-tall { padding: 24px; height: 340px; position: relative; overflow-x: auto; overflow-y: hidden; }
 .event-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
 .ev-item { display: flex; align-items: flex-start; gap: 16px; padding: 18px 28px; border-bottom: 1px solid var(--c-surface-3); transition: background var(--t); }
 .ev-item:last-child { border-bottom: none; }
@@ -307,7 +308,7 @@
   .kpi-val { font-size: 1.45rem; letter-spacing: -1px; }
   .kpi-label { font-size: 0.75rem; margin-top: 4px; }
   .recent-voti-grid { padding: 12px 14px 16px; gap: 8px; }
-  .voto-chip { width: 32px !important; height: 32px !important; font-size: 0.85rem !important; border-radius: 9px !important; }
+  .voto-chip { width: 38px !important; height: 38px !important; font-size: 0.95rem !important; border-radius: 12px !important; }
   .rv-name { font-size: 0.72rem; }
   .ev-title { font-size: 0.85rem; }
   .sb-materia { flex: 0 0 95px; font-size: 0.78rem; }
@@ -322,52 +323,61 @@
   .card-header .sb-link-small { margin-top: 4px; }
   .chip { padding: 6px 12px; font-size: 0.72rem; white-space: nowrap; flex-shrink: 0; }
   
+  /* Assenze Dashboard & KPIs Overrides */
+  .arc-header { margin-bottom: 32px; }
+  .arc-bar-track { margin-bottom: 24px; }
+  .arc-bar-threshold::after { top: auto; bottom: -22px; font-size: 0.8rem; }
+  
   .akpi-card { 
-    padding: 12px; gap: 8px; flex-direction: column; align-items: flex-start; 
+    padding: 14px; gap: 10px; flex-direction: column; align-items: flex-start; justify-content: flex-start;
     border-radius: var(--radius-m); 
   }
-  .akpi-icon { width: 32px; height: 32px; font-size: 1rem; border-radius: 8px; }
-  .akpi-data strong { font-size: 1.4rem; margin-bottom: 0px; }
-  .akpi-data span { font-size: 0.65rem; white-space: nowrap; }
+  .akpi-icon { width: 36px; height: 36px; font-size: 1.1rem; border-radius: 10px; }
+  .akpi-data strong { font-size: 1.6rem; margin-bottom: 2px; }
+  .akpi-data span { font-size: 0.7rem; white-space: nowrap; font-weight: 800; }
   .akpi-sub { 
-    position: absolute; right: 8px; top: 10px; 
-    font-size: 0.6rem; padding: 2px 5px; 
+    position: static; margin-top: auto; 
+    font-size: 0.65rem; padding: 4px 8px; border-radius: 6px;
     background: var(--c-surface-3); opacity: 0.9;
   }
-  .akpi-card.ok .akpi-sub { top: auto; bottom: 8px; }
+  .akpi-card.ok .akpi-sub { top: auto; bottom: auto; }
 
-  /* Dashboard Chart Scrollable */
-  .chart-wrap { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 16px 4px; }
-  .chart-wrap canvas { min-width: 750px; height: 260px !important; }
+  /* Dashboard Chart Scrollable - Re-enabled as requested to prevent 'squashed' look */
+  .chart-wrap { padding: 12px 0 24px; -webkit-overflow-scrolling: touch; }
+  .chart-scroll-inner { height: 260px; padding: 0 16px; margin: 0 auto; }
+  .chart-wrap canvas { border-radius: var(--radius-m); }
   .kpi-sub:empty { display: none; }
 
   /* New Responsive Table Transformation */
   .data-table thead { display: none; }
-  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
+  .data-table, .data-table tbody, .data-table td { display: block; }
   .data-table tr { 
-    display: flex; flex-direction: column; position: relative;
-    padding: 18px 16px; border-bottom: 1px solid var(--c-border);
+    display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; position: relative;
+    padding: 16px 16px 18px; border-bottom: 1px solid var(--c-border);
   }
-  .data-table td { padding: 0; border: none; background: transparent !important; width: auto !important; }
-  
-  /* Shared columns */
-  .col-data { order: 1; font-size: 0.85rem !important; font-weight: 800; color: var(--c-text); }
+  .data-table td { padding: 0; border: none; background: transparent !important; }
   
   /* Grades columns */
-  .col-esito { order: 0; display: block !important; margin-bottom: 4px; }
-  .col-esito .badge { font-size: 0.6rem; padding: 3px 8px; }
-  .col-materia { order: 2; font-size: 1rem; font-weight: 700; color: var(--c-text); padding-right: 60px; line-height: 1.2; }
+  .col-tipo { order: 0; width: auto; margin-right: 6px; margin-bottom: 8px; }
+  .col-esito { order: 1; width: auto; margin-bottom: 8px; }
+  .col-tipo .badge, .col-esito .badge { font-size: 0.65rem; padding: 4px 10px; }
+  .col-data { order: 2; width: 100%; font-size: 0.85rem !important; font-weight: 700; color: var(--c-muted); margin-bottom: 4px; display: block !important; }
+  .col-materia { order: 3; width: 100%; font-size: 1.05rem; font-weight: 800; color: var(--c-text); padding-right: 65px; line-height: 1.3; }
   .col-voto { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 5; }
+  .col-voto .voto-chip { width: 44px !important; height: 44px !important; font-size: 1.1rem !important; border-radius: 14px !important; }
   
+  /* Shared or specific contextual rules */
+  tr[data-materia] .col-data { font-size: 0.85rem !important; color: var(--c-muted); margin-bottom: 4px; }
+  tr[data-cat] .col-data { font-size: 0.95rem !important; color: var(--c-text); margin-bottom: 8px; font-weight: 700; }
+
   /* Absences columns */
-  .col-giorno { order: 1; font-size: 0.72rem !important; color: var(--c-muted); margin-top: 2px; }
-  .col-tipo-pill { order: 3; margin-top: 10px; }
-  .col-tipo-pill .badge { font-size: 0.62rem; padding: 3px 8px; }
-  .col-ore { position: absolute; right: 16px; top: 16px; }
-  .col-ore .ore-chip { padding: 3px 8px; font-size: 0.7rem; }
-  .col-info { order: 4; margin-top: 4px; font-size: 0.8rem !important; color: var(--c-muted); }
-  .col-stato { order: 5; margin-top: 10px; }
-  .col-stato .badge { font-size: 0.65rem; padding: 4px 10px; }
+  .col-giorno { order: 1; width: 100%; font-size: 0.85rem !important; font-weight: 800; color: var(--c-primary); margin-bottom: 2px; display: block !important; text-transform: uppercase; letter-spacing: 0.5px; }
+  .col-info { order: 3; width: 100%; font-size: 1.15rem !important; font-weight: 800; color: var(--c-text); padding-right: 80px; margin-bottom: 12px; line-height: 1.3; }
+  .col-tipo-pill { order: 4; width: auto; margin-right: 8px; }
+  .col-stato { order: 5; width: auto; }
+  .col-tipo-pill .badge, .col-stato .badge { font-size: 0.75rem; padding: 6px 12px; border-radius: 10px; font-weight: 800; }
+  .col-ore { position: absolute; right: 16px; top: 18px; }
+  .col-ore .ore-chip { padding: 6px 12px; font-size: 0.95rem; border-radius: 12px; font-weight: 900; }
 
   .data-table th, .data-table td { font-size: 0.8rem; }
 }
