@@ -482,8 +482,33 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.11.0 (Notizie & Tweaks)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.13.0 (Mastercom API Core & Fallback AI)</h3>
                             <span class="badge badge-primary">Ultima release</span>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Stabilità Server & Resilienza</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Auto-Repair Mastercom:</strong> Eliminata la concorrenza tra Thread. Riscritto il cuore del backend per interrogare Mastercom in modo rigorosamente sequenziale, sconfiggendo i bug di corruzione chiave e i grafici vuoti.</li>
+                            <li><strong>Guardian API:</strong> Aggiunto un modulo "Safe Request" in grado di intercettare le desincronizzazioni e lanciare auto-login invisibili di salvataggio. Sessioni indistruttibili.</li>
+                            <li><strong>AI Auto-Discovery:</strong> Script Python adattivo che interroga a cascata gemini-2.5, 2.0 e 1.5 bypassando perennemente il famigerato errore Not Found 404 finché non trova un modello permesso alla tua chiave.</li>
+                            <li><strong>Conversione Voti:</strong> Algoritmo nativo di trasformazione per simboli voti pre-grafico (I voti come "7½"  e "8+" diventano float puliti, 7.5).</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.12.0 (AI Strategist Overhaul)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Dalla Chat all'Analisi Automatica Premium</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Addio Chat Universale:</strong> Rimossa la chat bot interattiva. Ora entra in campo la scheda "Analisi Tattica JSON" calibrata esclusivamente in base ai risultati personali dello studente.</li>
+                            <li><strong>Grafica Masterpiece:</strong> Nuovo elegante Overlay layer laterale composto da schede gerarchiche: Frase Motivazionale Iniziale (gradiente sfumato), Priorità Assoluta rossa, Aree Critiche e Strategia Didattica.</li>
+                            <li><strong>Visuals Intelligenti:</strong> Caricatore "Orb Pulse Aura" per l'attesa AI, ed UI Failure state a bottoni pronti a riconnettersi senza ricaricare la PWA.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.11.0 (Notizie & Tweaks)</h3>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Comunicazioni & Esperienza Utente</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
