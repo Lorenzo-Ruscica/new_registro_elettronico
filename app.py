@@ -14,31 +14,21 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
 
 GLOBAL_CACHE = {}
-UPDATE_LOCK = threading.Lock()
 CACHE_DURATION = 3600
 
-def background_update(user, password):
-    if not UPDATE_LOCK.acquire(blocking=False):
-        return
-        
-    try:
-        api = MastercomAPI(user, password)
-        if api.login():
-            data = {
-                "utente": api.data_session.get("user_info", {}),
-                "voti": api.prendi_voti(),
-                "agenda": api.get_agenda(),
-                "argomenti": api.get_argomenti_compiti(),
-                "assenze": api.get_assenze(),
-                "note": api.get_note(),
-                "notizie": api.get_notizie(),
-                "orario": api.get_orario(),
-                "corsi": api.get_corsi(),
-                "timestamp": time.time()
-            }
-            GLOBAL_CACHE[user] = data
-    finally:
-        UPDATE_LOCK.release()
+def fetch_data_sequential(api):
+    # Esegue in modo rigorosamente sequenziale per non invalidare la current_key
+    data = {"utente": api.data_session.get("user_info", {})}
+    data["voti"] = api.prendi_voti()
+    data["agenda"] = api.get_agenda()
+    data["argomenti"] = api.get_argomenti_compiti()
+    data["assenze"] = api.get_assenze()
+    data["note"] = api.get_note()
+    data["notizie"] = api.get_notizie()
+    data["orario"] = api.get_orario()
+    data["corsi"] = api.get_corsi()
+    data["timestamp"] = time.time()
+    return data
 
 @app.route("/")
 def index():
@@ -58,10 +48,9 @@ def login():
     if api.login():
         session['user'] = user
         session['password'] = password
-        threading.Thread(target=background_update, args=(user, password)).start()
         return jsonify({"success": True, "message": "Login effettuato!"})
     else:
-        return jsonify({"success": False, "message": "Credenziali non valide o login fallito."})
+        return jsonify({"success": False, "message": "Credenziali non valide o login fallito."}), 401
 
 @app.route("/api/data", methods=["GET"])
 def get_all_data():
@@ -69,30 +58,18 @@ def get_all_data():
         return jsonify({"error": "Non autorizzato"}), 401
 
     user = session['user']
+    password = session['password']
     
     if user in GLOBAL_CACHE:
         cached_data = GLOBAL_CACHE[user]
-        if time.time() - cached_data.get("timestamp", 0) > CACHE_DURATION:
-            threading.Thread(target=background_update, args=(user, session['password'])).start()
-        return jsonify(cached_data)
+        if time.time() - cached_data.get("timestamp", 0) <= CACHE_DURATION:
+            return jsonify(cached_data)
 
-    api = MastercomAPI(user, session['password'])
+    api = MastercomAPI(user, password)
     if not api.login():
         return jsonify({"error": "Sessione scaduta"}), 401
         
-    data = {
-        "utente": api.data_session.get("user_info", {}),
-        "voti": api.prendi_voti(),
-        "agenda": api.get_agenda(),
-        "argomenti": api.get_argomenti_compiti(),
-        "assenze": api.get_assenze(),
-        "note": api.get_note(),
-        "notizie": api.get_notizie(),
-        "orario": api.get_orario(),
-        "corsi": api.get_corsi(),
-        "timestamp": time.time()
-    }
-    
+    data = fetch_data_sequential(api)
     GLOBAL_CACHE[user] = data
     return jsonify(data)
 
