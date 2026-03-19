@@ -125,7 +125,6 @@ Compiti e Argomenti: {context_data.get('argomenti', [])}
 Oggi è il: {context_data.get('oggi', '')}
 """
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
     headers = {"Content-Type": "application/json"}
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
@@ -136,20 +135,30 @@ Oggi è il: {context_data.get('oggi', '')}
         }
     }
     
-    try:
-        r = requests.post(url, json=payload, headers=headers)
-        if r.status_code == 200:
-            resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
-            import json
-            try:
-                insights = json.loads(resp_txt)
-                return jsonify({"success": True, "insights": insights})
-            except:
-                return jsonify({"success": False, "error": "Formato risposta non valido dal server AI."})
-        else:
-            return jsonify({"success": False, "error": f"Errore API: {r.status_code}"})
-    except Exception as e:
-        return jsonify({"success": False, "error": f"Errore di connessione: {str(e)}"})
+    # Per combattere l'errore 404 (Modello non trovato), testiamo in ordine le versioni supportate e attive.
+    models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-latest", "gemini-pro"]
+    
+    for model_name in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        try:
+            r = requests.post(url, json=payload, headers=headers)
+            if r.status_code == 200:
+                resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
+                import json
+                try:
+                    insights = json.loads(resp_txt)
+                    return jsonify({"success": True, "insights": insights})
+                except:
+                    return jsonify({"success": False, "error": "Formato risposta non valido dal server AI."})
+            elif r.status_code == 404:
+                continue # Model non trovato, andiamo al prossimo
+            else:
+                return jsonify({"success": False, "error": f"Errore API ({model_name}): {r.status_code} - {r.text}"})
+        except Exception as e:
+            return jsonify({"success": False, "error": f"Errore di connessione: {str(e)}"})
+            
+    # Se il loop finisce significa che tutti hanno dato 404
+    return jsonify({"success": False, "error": "Errore API: 404 - Nessun modello Gemini trovato o supportato con questa chiave."})
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
