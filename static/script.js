@@ -1396,6 +1396,8 @@ function renderChartIfNeeded(view) {
     }
 }
 
+window.dashChartInstance = null;
+
 function renderDashChart() {
     if (!State.data?.voti) return;
 
@@ -1404,99 +1406,98 @@ function renderDashChart() {
     const innerWrap = canvas.parentElement;
     if (!innerWrap.offsetParent) return; // Non renderizzare se il tab è nascosto
 
-    if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
-
-    const newCanvas = document.createElement('canvas');
-    newCanvas.id = 'dashChart';
-    innerWrap.replaceChild(newCanvas, canvas);
-    canvas = newCanvas;
-
-    const votiValidi = [...State.data.voti]
-        .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
-        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
-
-    const r = State.dashRange || 'all';
-    let slice = votiValidi;
-    if (r === 'q1') {
-        slice = votiValidi.filter(v => {
-            const m = parseDateIT(v.data).getMonth() + 1;
-            return m >= 9 || m === 1;
-        });
-    } else if (r === 'q2') {
-        slice = votiValidi.filter(v => {
-            const m = parseDateIT(v.data).getMonth() + 1;
-            return m >= 2 && m <= 8;
-        });
-    }
-
-    if (innerWrap && innerWrap.classList.contains('chart-scroll-inner')) {
-        let parentW = innerWrap.parentElement.clientWidth;
-        if (parentW === 0) parentW = window.innerWidth - 64; // SPA safe fallback
-        const itemsToWidth = Math.max(slice.length, 3); // Assure at least some width
-        const minWidth = Math.max(parentW, itemsToWidth * 56);
-        innerWrap.style.minWidth = minWidth + 'px';
-        canvas.style.minWidth = ''; 
-    }
-
-    const ctx = canvas.getContext('2d');
-    const grad = ctx.createLinearGradient(0, 0, 0, 260);
-    grad.addColorStop(0, 'rgba(37,99,235,.35)');
-    grad.addColorStop(1, 'rgba(37,99,235,.0)');
-
-    let labels = slice.map(v => formatDate(v.data));
-    let dataNums = slice.map(v => parseVoto(v.voto));
-    if (slice.length === 0) {
-        labels = ['Nessun voto nel periodo'];
-        dataNums = [null];
+    if (window.dashChartInstance) { 
+        window.dashChartInstance.destroy(); 
+        window.dashChartInstance = null; 
     }
     
-    State.charts.dash = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels,
-            datasets: [{
-                data: dataNums, fill: true,
-                backgroundColor: grad, borderColor: '#2563eb',
-                borderWidth: 2.5, tension: .4, pointRadius: 4,
-                pointBackgroundColor: '#fff', pointBorderColor: '#2563eb',
-                pointHoverRadius: 7
-            }]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            plugins: { 
-                legend:{ display:false }, 
-                tooltip:{ 
-                    padding:12, cornerRadius:10,
-                    callbacks: {
-                        title: (ctx) => {
-                            const i = ctx[0].dataIndex;
-                            return slice[i].materia + ' - ' + formatDate(slice[i].data);
-                        }
-                    }
-                } 
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const validi = [...State.data.voti]
+        .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
+        .sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data));
+
+    if (!validi.length) return;
+
+    // Raggruppa per data
+    const map = {};
+    validi.forEach(v => {
+        if (!map[v.data]) map[v.data] = [];
+        map[v.data].push({ num: parseVoto(v.voto), v});
+    });
+
+    const entries = Object.entries(map);
+    const slice = entries.map(([d, arr]) => ({
+        data: d,
+        val: arr.reduce((acc, obj) => acc + obj.num, 0) / arr.length,
+        materia: arr[0].v.materia
+    })).slice(-15);
+
+    const labels = slice.map(x => x.data.substring(0,5));
+    let dataNums = slice.map(x => x.val);
+
+    const grad = ctx.createLinearGradient(0,0,0,400);
+    grad.addColorStop(0, 'rgba(37,99,235,0.4)');
+    grad.addColorStop(1, 'rgba(37,99,235,0)');
+
+    if (dataNums.length === 1) {
+        labels.unshift('');
+        dataNums.unshift(null);
+    }
+    
+    setTimeout(() => {
+        window.dashChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [{
+                    data: dataNums, fill: true,
+                    backgroundColor: grad, borderColor: '#2563eb',
+                    borderWidth: 2.5, tension: .4, pointRadius: 4,
+                    pointBackgroundColor: '#fff', pointBorderColor: '#2563eb',
+                    pointHoverRadius: 7
+                }]
             },
-            scales: {
-                y: { 
-                    min:2, max:10, 
-                    grid:{ color: gridColor() }, 
-                    border:{ dash:[4,4] }, 
-                    ticks: { color: '#8b8b9e', font: { size: 10 } } 
-                },
-                x: { 
-                    grid:{ display:false }, 
-                    ticks:{ 
-                        color: '#8b8b9e',
-                        font: { size: 10, weight: '700' },
-                        autoSkip: false,
-                        maxRotation: 0,
-                        padding: 12
+            options: {
+                animation: { duration: 0 },
+                responsive: true, maintainAspectRatio: false,
+                plugins: { 
+                    legend:{ display:false }, 
+                    tooltip:{ 
+                        padding:12, cornerRadius:10,
+                        callbacks: {
+                            title: (ctx) => {
+                                const i = ctx[0].dataIndex;
+                                return slice[i].materia + ' - ' + formatDate(slice[i].data);
+                            }
+                        }
                     } 
+                },
+                scales: {
+                    y: { 
+                        min:2, max:10, 
+                        grid:{ color: gridColor() }, 
+                        border:{ dash:[4,4] }, 
+                        ticks: { color: '#8b8b9e', font: { size: 10 } } 
+                    },
+                    x: { 
+                        grid:{ display:false }, 
+                        ticks:{ 
+                            color: '#8b8b9e',
+                            font: { size: 10, weight: '700' },
+                            autoSkip: false,
+                            maxRotation: 0,
+                            padding: 12
+                        } 
+                    }
                 }
             }
-        }
-    });
+        });
+    }, 20);
 }
+
+window.sparkChartInstance = null;
 
 function renderSparkChart() {
     if (!State.data?.voti) return;
@@ -1505,13 +1506,13 @@ function renderSparkChart() {
     if (!canvas) return;
     if (!canvas.offsetParent) return;
 
-    if (State.charts.spark) { State.charts.spark.destroy(); State.charts.spark = null; }
-
-    const parent = canvas.parentElement;
-    const newCanvas = document.createElement('canvas');
-    newCanvas.id = 'sparkMedia';
-    parent.replaceChild(newCanvas, canvas);
-    canvas = newCanvas;
+    if (window.sparkChartInstance) { 
+        window.sparkChartInstance.destroy(); 
+        window.sparkChartInstance = null; 
+    }
+    
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const validi = [...State.data.voti]
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
@@ -1519,17 +1520,21 @@ function renderSparkChart() {
     const nums = validi.map(v => parseVoto(v.voto)).slice(-8);
     
     if (!nums.length) return;
-    const ctx = canvas.getContext('2d');
-    State.charts.spark = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: nums.map((_,i) => i),
-            datasets: [{ data: nums, borderColor:'rgba(37,99,235,.6)', borderWidth:2, pointRadius:0, tension:.4 }]
-        },
-        options: { responsive:true, maintainAspectRatio:false, animation:false,
-            plugins:{legend:{display:false}}, scales:{x:{display:false},y:{display:false}} }
-    });
+    
+    setTimeout(() => {
+        window.sparkChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: nums.map((_,i) => i),
+                datasets: [{ data: nums, borderColor:'rgba(37,99,235,.6)', borderWidth:2, pointRadius:0, tension:.4 }]
+            },
+            options: { responsive:true, maintainAspectRatio:false, animation:{ duration: 0 },
+                plugins:{legend:{display:false}}, scales:{x:{display:false},y:{display:false}} }
+        });
+    }, 20);
 }
+
+window.materieChartInstance = null;
 
 function renderMedieChart() {
     let canvas = $('materieChart');
