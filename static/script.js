@@ -858,16 +858,23 @@ function renderAgenda(agenda, filter) {
 
 function parseDateIT(str) {
     if (!str) return new Date(NaN);
-    // DD/MM/YYYY
-    if (str.includes('/')) {
-        let [d, m, y] = str.split('/').map(Number);
+    
+    // Cerca pattern DD/MM o DD/MM/YYYY anche all'interno di stringhe (es. "Lunedì 24/02")
+    const m = str.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+    if (m) {
+        let d = parseInt(m[1], 10);
+        let mo = parseInt(m[2], 10);
+        let y = m[3] ? parseInt(m[3], 10) : new Date().getFullYear();
         if (y < 100) y += 2000;
-        return new Date(y, m - 1, d);
+        return new Date(y, mo - 1, d);
     }
+    
     // YYYY-MM-DD
     if (str.includes('-')) {
-        const [y, m, d] = str.split('-').map(Number);
-        return new Date(y, m - 1, d);
+        const parts = str.split('-');
+        if (parts.length === 3 && parts[0].length === 4) {
+            return new Date(parts[0], parts[1] - 1, parts[2]);
+        }
     }
     return new Date(str);
 }
@@ -936,37 +943,51 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
     // Carica dati completati da localStorage
     const doneSet = new Set(JSON.parse(localStorage.getItem('edu-done') || '[]'));
 
-    const now = new Date();
-    const todayStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+    const today = new Date();
+    today.setHours(0,0,0,0);
 
     sortedDays.forEach(day => {
         const dayItems = byDay[day];
         const dateObj = parseDateIT(day);
         const isValid = !isNaN(dateObj.getTime());
-        const dayNum  = isValid ? dateObj.getDate() : '?';
-        const dayMon  = isValid ? dateObj.toLocaleDateString('it-IT', { month:'short' }).toUpperCase() : '';
-        const dayFull = isValid ? dateObj.toLocaleDateString('it-IT', { weekday:'long' }).replace(/^./, c => c.toUpperCase()) : day;
-        const isToday = day === todayStr;
+        
+        let dayNum = '?';
+        let dayMonShort = '';
+        let dayWeekName = day;
+        let isToday = false;
+
+        if (isValid) {
+            dayNum = String(dateObj.getDate()).padStart(2, '0');
+            dayMonShort = dateObj.toLocaleDateString('it-IT', { month: 'short' }).toUpperCase();
+            dayWeekName = dateObj.toLocaleDateString('it-IT', { weekday: 'long' });
+            dayWeekName = dayWeekName.charAt(0).toUpperCase() + dayWeekName.slice(1);
+            
+            const cmp = new Date(dateObj);
+            cmp.setHours(0,0,0,0);
+            if (cmp.getTime() === today.getTime()) {
+                isToday = true;
+                dayWeekName = "Oggi, " + dayWeekName;
+            }
+        }
 
         const block = document.createElement('div');
         block.className = `tl-day-block${isToday ? ' is-today' : ''}`;
         if (isToday) block.id = 'tl-today';
         
         block.innerHTML = `
-        <div class="tl-day-header">
-            <div class="tl-day-dot">
-                <span class="tl-dot-num">${dayNum}</span>
-                <span class="tl-dot-mon">${dayMon}</span>
+        <div class="tl-day-header ${isToday ? 'tl-header-today' : ''}">
+            <div class="tl-date-box">
+                <span class="tl-date-num">${dayNum}</span>
+                <span class="tl-date-mon">${dayMonShort}</span>
             </div>
             <div class="tl-day-info">
-                <div class="tl-day-name">
-                    ${dayFull}
-                    ${isToday ? '<span class="badge-today-pulse">OGGI</span>' : ''}
+                <div class="tl-day-title">
+                    <span class="tl-weekday">${dayWeekName}</span>
                 </div>
-                <div class="tl-day-count">${dayItems.length} attività registrate</div>
+                <div class="tl-day-subtitle">${dayItems.length === 1 ? '1 attività in programma' : dayItems.length + ' attività in programma'}</div>
             </div>
         </div>
-        <div class="tl-cards" id="tlcards-${day.replace(/\//g,'-')}"></div>`;
+        <div class="tl-cards" id="tlcards-${day.replace(/[\/\s]/g,'-')}"></div>`;
 
         tl.appendChild(block);
         const cardsContainer = block.querySelector('.tl-cards');
@@ -1362,36 +1383,37 @@ function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,
 
 function renderChartIfNeeded(view) {
     if (view === 'dashboard') {
-        // Forziamo il redraw per assicurarci che sia visibile dopo il cambio sezione
-        requestAnimationFrame(() => {
+        setTimeout(() => {
             renderDashChart();
             renderSparkChart();
-        });
+        }, 80);
     }
     if (view === 'voti') {
-        requestAnimationFrame(() => {
+        setTimeout(() => {
             renderMedieChart();
             renderRadarChart();
-        });
+        }, 80);
     }
 }
 
 function renderDashChart() {
     if (!State.data?.voti) return;
-    const votiValidi = [...State.data.voti]
-        .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
-        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
 
-    if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
-
-    // Recreate the canvas to prevent Chart.js zero-width crashes when switching tabs (display: none)
     let canvas = $('dashChart');
     if (!canvas) return;
     const innerWrap = canvas.parentElement;
+    if (!innerWrap.offsetParent) return; // Non renderizzare se il tab è nascosto
+
+    if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
+
     const newCanvas = document.createElement('canvas');
     newCanvas.id = 'dashChart';
     innerWrap.replaceChild(newCanvas, canvas);
     canvas = newCanvas;
+
+    const votiValidi = [...State.data.voti]
+        .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
+        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
 
     const r = State.dashRange || 'all';
     let slice = votiValidi;
@@ -1478,7 +1500,18 @@ function renderDashChart() {
 
 function renderSparkChart() {
     if (!State.data?.voti) return;
+
+    let canvas = $('sparkMedia');
+    if (!canvas) return;
+    if (!canvas.offsetParent) return;
+
     if (State.charts.spark) { State.charts.spark.destroy(); State.charts.spark = null; }
+
+    const parent = canvas.parentElement;
+    const newCanvas = document.createElement('canvas');
+    newCanvas.id = 'sparkMedia';
+    parent.replaceChild(newCanvas, canvas);
+    canvas = newCanvas;
 
     const validi = [...State.data.voti]
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
@@ -1486,8 +1519,6 @@ function renderSparkChart() {
     const nums = validi.map(v => parseVoto(v.voto)).slice(-8);
     
     if (!nums.length) return;
-    const canvas = $('sparkMedia');
-    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     State.charts.spark = new Chart(ctx, {
         type: 'line',
@@ -1501,26 +1532,26 @@ function renderSparkChart() {
 }
 
 function renderMedieChart() {
+    let canvas = $('materieChart');
+    if (!canvas) return;
+    const innerWrap = canvas.parentElement;
+    if (!innerWrap.offsetParent) return;
+
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
     const labels  = entries.map(([k]) => truncate(k, 12));
     const medie   = entries.map(([,v]) => v.media.toFixed(2));
     const colors  = entries.map(([,v]) => v.media >= 6 ? '#2563eb' : '#ef4444');
 
-    let canvas = $('materieChart');
-    if (!canvas) return;
-
     if (State.charts.medie) { 
         State.charts.medie.destroy(); 
         State.charts.medie = null;
-        const parent = canvas.parentElement;
-        const newCanvas = document.createElement('canvas');
-        newCanvas.id = 'materieChart';
-        parent.replaceChild(newCanvas, canvas);
-        canvas = newCanvas;
     }
+    const newCanvas = document.createElement('canvas');
+    newCanvas.id = 'materieChart';
+    innerWrap.replaceChild(newCanvas, canvas);
+    canvas = newCanvas;
 
-    const innerWrap = canvas.parentElement;
     if (innerWrap && innerWrap.classList.contains('chart-scroll-inner')) {
         let pWidth = innerWrap.parentElement.clientWidth;
         if (pWidth === 0) pWidth = window.innerWidth - 64;
@@ -1554,24 +1585,25 @@ function renderMedieChart() {
 }
 
 function renderRadarChart() {
+    let canvas = $('radarChart');
+    if (!canvas) return;
+    const parent = canvas.parentElement;
+    if (!parent.offsetParent) return;
+
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).slice(0, 8); // max 8 assi
     if (entries.length < 2) return;
     const labels = entries.map(([k]) => truncate(k, 12));
     const medie  = entries.map(([,v]) => v.media);
 
-    let canvas = $('radarChart');
-    if (!canvas) return;
-
     if (State.charts.radar) {
         State.charts.radar.destroy();
         State.charts.radar = null;
-        const parent = canvas.parentElement;
-        const newCanvas = document.createElement('canvas');
-        newCanvas.id = 'radarChart';
-        parent.replaceChild(newCanvas, canvas);
-        canvas = newCanvas;
     }
+    const newCanvas = document.createElement('canvas');
+    newCanvas.id = 'radarChart';
+    parent.replaceChild(newCanvas, canvas);
+    canvas = newCanvas;
 
     const ctx = canvas.getContext('2d');
     State.charts.radar = new Chart(ctx, {
@@ -1884,18 +1916,23 @@ $('clear-search').addEventListener('click', () => {
 });
 
 // ────────────────────────────────────────────────────
-// AI ASSISTANT CHAT
+// AI INSIGHTS
 // ────────────────────────────────────────────────────
-const aiPanel = $('ai-chat-panel');
-const aiClose = $('ai-close-btn');
-const aiExpand = $('ai-expand-btn');
-const aiInput = $('ai-input');
-const aiSendBtn = $('ai-send-btn');
-const aiBody = $('ai-chat-body');
+const aiPanel = $('ai-insights-panel');
+const aiOverlay = $('ai-ins-overlay');
+const aiClose = $('ai-ins-close');
 
 const openAiPanel = () => {
     aiPanel.classList.add('active');
-    setTimeout(() => aiInput.focus(), 300);
+    aiOverlay.classList.add('active');
+    if (!$('ai-motivazione').textContent || $('ai-motivazione').textContent === '...') {
+        fetchAiInsights();
+    }
+};
+
+const closeAiPanel = () => {
+    aiPanel.classList.remove('active');
+    aiOverlay.classList.remove('active');
 };
 
 const aiBtnMain = $('ai-btn-mobile');
@@ -1904,36 +1941,17 @@ if (aiBtnMain) aiBtnMain.addEventListener('click', openAiPanel);
 const aiFabAlternative = $('ai-fab');
 if (aiFabAlternative) aiFabAlternative.addEventListener('click', openAiPanel);
 
-aiClose.addEventListener('click', () => {
-    aiPanel.classList.remove('active');
-    aiPanel.classList.remove('fullscreen');
-    aiExpand.innerHTML = '<i class="fa-solid fa-expand"></i>';
-});
+if(aiClose) aiClose.addEventListener('click', closeAiPanel);
+if(aiOverlay) aiOverlay.addEventListener('click', closeAiPanel);
+$('ai-ins-retry').addEventListener('click', fetchAiInsights);
+$('ai-ins-refresh').addEventListener('click', fetchAiInsights);
 
-aiExpand.addEventListener('click', () => {
-    aiPanel.classList.toggle('fullscreen');
-    if (aiPanel.classList.contains('fullscreen')) {
-        aiExpand.innerHTML = '<i class="fa-solid fa-compress"></i>';
-    } else {
-        aiExpand.innerHTML = '<i class="fa-solid fa-expand"></i>';
-    }
-});
-
-async function sendAiMessage() {
-    const text = aiInput.value.trim();
-    if (!text) return;
+async function fetchAiInsights() {
+    $('ai-ins-content').style.display = 'none';
+    $('ai-ins-error').style.display = 'none';
+    $('ai-ins-loader').style.display = 'flex';
     
-    // 1. Add User Message
-    addAiMessage(text, 'user');
-    aiInput.value = '';
-    
-    // 2. Add Loading Message
-    const loadId = 'ai-load-' + Date.now();
-    addAiMessage('<i class="fa-solid fa-circle-notch fa-spin"></i> Sto pensando...', 'bot', loadId);
-    aiBody.scrollTop = aiBody.scrollHeight;
-    
-    // 3. Prepare Context
-    // Per limitare i token (evitando errore 503), passiamo solo 5 elementi condensati
+    // Per limitare i token (evitando errore 503), passiamo solo un riassunto condensato
     const context = {
         nome: (State.data && State.data.utente) ? State.data.utente.name : 'Studente',
         voti: (State.data && State.data.voti) ? State.data.voti.slice(0, 15).map(v => `${v.materia}:${v.voto}`).join(',') : '',
@@ -1942,47 +1960,61 @@ async function sendAiMessage() {
         oggi: new Date().toLocaleDateString('it-IT')
     };
     
-    // 4. Send API Request
     try {
-        const res = await fetch('/api/chat', {
+        const res = await fetch('/api/insights', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: text, context: context })
+            body: JSON.stringify({ context: context })
         });
         const data = await res.json();
         
-        // Remove loading
-        const loader = $(loadId);
-        if (loader) loader.remove();
-        
-        // Add response
-        // Parse simple markdown: **bold**
-        let reply = data.reply || "Nessuna risposta dal server.";
-        reply = reply.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-        reply = reply.replace(/\n/g, "<br>");
-        
-        addAiMessage(reply, 'bot');
-        
+        if (data.success && data.insights) {
+            renderAiInsights(data.insights);
+            $('ai-ins-loader').style.display = 'none';
+            $('ai-ins-content').style.display = 'flex';
+        } else {
+            throw new Error(data.error || "Formato invalido.");
+        }
     } catch (err) {
-        const loader = $(loadId);
-        if (loader) loader.remove();
-        addAiMessage("❌ Errore di connessione al server AI.", 'err');
+        console.error(err);
+        $('ai-ins-loader').style.display = 'none';
+        $('ai-ins-error').style.display = 'block';
+        $('ai-ins-error-text').textContent = err.message || "Errore di connessione a EduTrack AI.";
     }
 }
 
-function addAiMessage(htmlContent, type, id = null) {
-    const msg = document.createElement('div');
-    msg.className = `ai-msg ai-${type}`;
-    if (id) msg.id = id;
-    msg.innerHTML = `<div class="ai-msg-content">${htmlContent}</div>`;
-    aiBody.appendChild(msg);
-    aiBody.scrollTop = aiBody.scrollHeight;
-}
+function renderAiInsights(insights) {
+    $('ai-motivazione').textContent = insights.motivazione || "Continua così, ogni passo è una vittoria!";
+    
+    // Priorita
+    const ulPriorita = $('ai-priorita');
+    ulPriorita.innerHTML = '';
+    if (insights.priorita && insights.priorita.length) {
+        insights.priorita.forEach(p => {
+            const li = document.createElement('li');
+            li.innerHTML = p;
+            ulPriorita.appendChild(li);
+        });
+    } else {
+        ulPriorita.innerHTML = '<li>Nessuna priorità urgente al momento!</li>';
+    }
 
-aiSendBtn.addEventListener('click', sendAiMessage);
-aiInput.addEventListener('keypress', e => {
-    if (e.key === 'Enter') sendAiMessage();
-});
+    // Focus
+    const ulFocus = $('ai-focus');
+    ulFocus.innerHTML = '';
+    if (insights.focus_materie && insights.focus_materie.length) {
+        insights.focus_materie.forEach(f => {
+            const li = document.createElement('li');
+            li.innerHTML = f;
+            ulFocus.appendChild(li);
+        });
+    } else {
+        ulFocus.innerHTML = '<li>Nessun punto critico rilevato.</li>';
+    }
+
+    // Consiglio
+    $('ai-consiglio').textContent = insights.consiglio_studio || "Mantieni una routine logica e organizzata.";
+}
 
 // ────────────────────────────────────────────────────
 // MARCO LA VALLE MODE (MEME)

@@ -134,9 +134,6 @@
                 <a href="#" class="sb-link" data-view="personalizza">
                     <i class="fa-solid fa-palette"></i><span>Personalizza</span>
                 </a>
-                <a href="#" class="sb-link" id="marco-mode-btn">
-                    <i class="fa-solid fa-ghost"></i><span>Marco Le Palle</span>
-                </a>
             </nav>
         </div>
 
@@ -174,7 +171,7 @@
                     <input type="text" id="global-search" placeholder="Cerca…" autocomplete="off">
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
-                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: var(--c-primary); color: #fff; width: 44px; height: 44px; border-radius: 14px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px var(--c-primary-l);"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: var(--c-primary); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px var(--c-primary-l); opacity: 0.65; font-size: 0.9rem;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="tb-user">
                     <button class="tb-theme-btn" id="theme-toggle-mobile" title="Cambia tema"><i class="fa-solid fa-moon"></i></button>
@@ -485,8 +482,20 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.10.0 (Agenda & Logic Polish)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.11.0 (Notizie & Tweaks)</h3>
                             <span class="badge badge-primary">Ultima release</span>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Comunicazioni & Esperienza Utente</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Notizie (Alpha):</strong> Inserimento iniziale della scheda Notizie per visualizzare le comunicazioni interne d'istituto.</li>
+                            <li><strong>UI Toolbar:</strong> Ridotta la dimensione e la visibilità del pulsante AI su mobile per non distrarre la navigazione generale.</li>
+                            <li><strong>Sorpresa Segreta:</strong> La modalità divertimento è stata nascosta... cerca tra i meandri del registro!</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.10.0 (Agenda & Logic Polish)</h3>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Ottimizzazioni Logiche & Qualità di Vita</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
@@ -620,6 +629,10 @@
                             <li>Integrazione Chart.js per monitoraggio progressi e Medie Materie.</li>
                         </ul>
                     </div>
+                    
+                    <div id="marco-mode-btn" style="text-align: center; margin-top: 50px; opacity: 0.05; cursor: pointer;">
+                        <i class="fa-solid fa-ghost" style="font-size: 2rem;"></i>
+                    </div>
                 </div>
             </section>
 
@@ -728,33 +741,66 @@
             <a href="#" class="mm-item" data-view="personalizza">
                 <i class="fa-solid fa-palette"></i><span>Personalizza</span>
             </a>
-            <a href="#" class="mm-item" id="marco-mode-btn-mobile">
-                <i class="fa-solid fa-ghost"></i><span>Marco Le Palle</span>
-            </a>
         </div>
     </div>
 
 </div><!-- /app-screen -->
 
-<!-- AI ASSISTANT CHAT -->
-<div id="ai-chat-panel" class="ai-chat-panel">
-    <div class="ai-header">
-        <div class="ai-title"><i class="fa-solid fa-robot"></i> EduTrack AI</div>
-        <div class="ai-header-actions">
-            <button id="ai-expand-btn" class="ai-hd-btn" title="Espandi/Riduci"><i class="fa-solid fa-expand"></i></button>
-            <button id="ai-close-btn" class="ai-hd-btn" title="Chiudi"><i class="fa-solid fa-xmark"></i></button>
+<!-- AI INSIGHTS PANEL -->
+<div id="ai-insights-panel" class="ai-insights-panel">
+    <div class="ai-ins-header">
+        <div class="ai-ins-title">
+            <div class="ai-sparkle-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+            <div>
+                <h3 style="font-size:1.15rem; font-weight:800; letter-spacing:-0.5px; line-height:1.2;">EduTrack AI</h3>
+                <span style="font-size:0.75rem; color:var(--c-muted); text-transform:uppercase; letter-spacing:0.5px; font-weight:700;">Analisi Strategica</span>
+            </div>
+        </div>
+        <div class="ai-ins-actions">
+            <button id="ai-ins-close" class="ai-ins-btn"><i class="fa-solid fa-xmark"></i></button>
         </div>
     </div>
-    <div id="ai-chat-body" class="ai-chat-body">
-        <div class="ai-msg ai-bot">
-            <div class="ai-msg-content">Ciao! Sono EduTrack AI 🤖. Posso aiutarti analizzando i tuoi voti, compiti e orari. Prova a chiedermi: "Come potrei migliorare a matematica?" o "Quanti compiti ho domani?".</div>
+
+    <div class="ai-ins-scroll">
+        <div id="ai-ins-loader" class="ai-ins-loader" style="display:flex;">
+            <div class="ai-orb-pulse"></div>
+            <p style="font-size:1.1rem; font-weight:800; color:var(--c-text);">Generazione in corso...</p>
+            <p style="font-size:0.85rem; color:var(--c-muted); font-weight:600; line-height:1.4;">EduTrack AI sta valutando rendimento, orari e agenda imminente per consigliarti al meglio.</p>
         </div>
-    </div>
-    <div class="ai-chat-input">
-        <input type="text" id="ai-input" placeholder="Scrivi un messaggio..." autocomplete="off">
-        <button id="ai-send-btn"><i class="fa-solid fa-paper-plane"></i></button>
+        
+        <div id="ai-ins-error" class="ai-card" style="display:none; border-left:4px solid var(--c-danger);">
+            <p style="color:var(--c-danger); font-size:0.95rem; font-weight:700;" id="ai-ins-error-text">Errore.</p>
+            <button id="ai-ins-retry" class="btn-pill" style="margin-top:12px; font-size:0.8rem; height: 32px;"><i class="fa-solid fa-rotate-right"></i> Riprova</button>
+        </div>
+
+        <div id="ai-ins-content" class="ai-ins-content" style="display:none;">
+            <div class="ai-card ai-motivational">
+                <i class="fa-solid fa-quote-left"></i>
+                <p id="ai-motivazione">...</p>
+            </div>
+
+            <div class="ai-card">
+                <div class="ai-card-head"><i class="fa-solid fa-fire" style="color:var(--c-danger);"></i> Priorità Assolute</div>
+                <ul id="ai-priorita" class="ai-list warning-list"></ul>
+            </div>
+
+            <div class="ai-card">
+                <div class="ai-card-head"><i class="fa-solid fa-crosshairs" style="color:var(--c-warn);"></i> Aree Critiche</div>
+                <ul id="ai-focus" class="ai-list info-list"></ul>
+            </div>
+
+            <div class="ai-card ai-advice">
+                <div class="ai-card-head"><i class="fa-solid fa-lightbulb" style="color:var(--c-ok);"></i> Strategia Consigliata</div>
+                <p id="ai-consiglio">...</p>
+            </div>
+            
+            <button id="ai-ins-refresh" class="btn-pill" style="width:100%; justify-content:center; margin-top:20px; font-size: 0.9rem;">
+                <i class="fa-solid fa-rotate-right"></i> Ricalcola Analisi
+            </button>
+        </div>
     </div>
 </div>
+<div id="ai-ins-overlay" class="ai-ins-overlay"></div>
 
 
 <!-- MOBILE SIDEBAR OVERLAY -->

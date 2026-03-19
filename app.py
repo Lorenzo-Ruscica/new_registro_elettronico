@@ -4,6 +4,9 @@ import os
 import requests
 import time
 import threading
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
@@ -115,36 +118,42 @@ def logout():
     session.clear()
     return jsonify({"success": True})
 
-@app.route("/api/chat", methods=["POST"])
-def chat():
+@app.route("/api/insights", methods=["POST"])
+def get_insights():
     data = request.json
     api_key = os.environ.get("GEMINI_API_KEY", "")
     
     if not api_key:
-        return jsonify({"reply": "Chiave API Mancante. Configura GEMINI_API_KEY."})
+        return jsonify({"success": False, "error": "Chiave API Mancante. Configura GEMINI_API_KEY per usare le funzioni AI."})
     
-    user_msg = data.get("message", "")
     context_data = data.get("context", {})
     
-    system_prompt = f"""Sei EduTrack AI, l'assitente virtuale personale di uno studente all'interno di un registro elettronico di ultima generazione.
-Devi rispondere alle domande dello studente in modo amichevole, diretto, motivante e molto conciso. Assolutamente NON USARE MAI le emoji nelle tue risposte.
-Sei in grado di leggere e analizzare il rendimento, i compiti e l'orario dello studente. Usa la formattazione markdown per evidenziare i concetti chiave.
-Non inventare se non trovi un dato.
+    system_prompt = f"""Sei EduTrack AI, l'analista scolastico avanzato di uno studente.
+Il tuo scopo è produrre un REPORT TATTICO per lo studente, basato sui suoi dati.
+NON usare markdown generale, DEVI restituire un oggetto JSON puro (senza blocchi ```json o altro), secondo questa esatta struttura:
+{{
+  "motivazione": "Frase di 15-20 parole sul rendimento generale o sullo stato attuale",
+  "priorita": ["Azione 1 (es. Studiare per la verifica di domani)", "Azione 2", "Azione 3"],
+  "focus_materie": ["Punto critico 1 (es. Hai 5 in Matematica, devi rimediare!)", "Punto critico 2"],
+  "consiglio_studio": "Un consiglio breve (max 30 parole) su come affrontare le materie o gestire il tempo"
+}}
+
 ECCO I DATI REALI DELLO STUDENTE ORA:
 Nome: {context_data.get('nome', 'Studente')}
 Voti: {context_data.get('voti', [])}
 Appuntamenti e Agenda: {context_data.get('agenda', [])}
 Compiti e Argomenti: {context_data.get('argomenti', [])}
-Oggi è il: {context_data.get('oggi', '')}"""
+Oggi è il: {context_data.get('oggi', '')}
+"""
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     headers = {"Content-Type": "application/json"}
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"parts": [{"text": user_msg}]}],
+        "contents": [{"parts": [{"text": "Genera l'analisi JSON dello studente."}]}],
         "generationConfig": {
             "temperature": 0.4,
-            "maxOutputTokens": 1000
+            "responseMimeType": "application/json"
         }
     }
     
@@ -152,11 +161,16 @@ Oggi è il: {context_data.get('oggi', '')}"""
         r = requests.post(url, json=payload, headers=headers)
         if r.status_code == 200:
             resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
-            return jsonify({"reply": resp_txt})
+            import json
+            try:
+                insights = json.loads(resp_txt)
+                return jsonify({"success": True, "insights": insights})
+            except:
+                return jsonify({"success": False, "error": "Formato risposta non valido dal server AI."})
         else:
-            return jsonify({"reply": f"Si è verificato un errore API: {r.status_code}"})
+            return jsonify({"success": False, "error": f"Errore API: {r.status_code}"})
     except Exception as e:
-        return jsonify({"reply": f"Errore di connessione: {str(e)}"})
+        return jsonify({"success": False, "error": f"Errore di connessione: {str(e)}"})
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
