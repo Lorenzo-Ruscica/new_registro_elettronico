@@ -29,7 +29,6 @@ def fetch_data_sequential(api):
     data["corsi"] = api.get_corsi()
     data["timestamp"] = time.time()
     return data
-
 @app.route("/")
 def index():
     return render_template("index.html")
