@@ -29,6 +29,11 @@
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
     <script defer src="/_vercel/insights/script.js"></script>
+    <style>
+        .admin-only { display: none !important; }
+        body.is-admin .admin-only { display: flex !important; }
+        body.is-admin .student-only { display: none !important; }
+    </style>
 </head>
 <body>
 
@@ -36,6 +41,7 @@
      LOGIN SCREEN
 ============================================================ -->
 <div id="login-screen" class="screen is-active">
+    <div id="btn-show-admin-login" style="position:fixed; top:20px; left:20px; width:12px; height:12px; background:var(--c-border); border-radius:50%; cursor:pointer; z-index:999; opacity:0; transition: opacity 0.3s;" onmouseover="this.style.opacity=0.3" onmouseout="this.style.opacity=0"></div>
     <div class="login-bg">
     </div>
     <div class="login-card reveal-card">
@@ -71,6 +77,19 @@
                 <span class="cta-text"><i class="fa-solid fa-arrow-right-to-bracket"></i> Accedi</span>
                 <span class="cta-loader" hidden><i class="fa-solid fa-circle-notch fa-spin"></i> Connessione...</span>
             </button>
+        </form>
+
+        <form id="admin-login-form" style="display:none; margin-top:20px;">
+            <div class="field-group">
+                <label class="field-label">User Admin</label>
+                <input type="text" id="admin-user" class="field-input" placeholder="Admin username">
+            </div>
+            <div class="field-group">
+                <label class="field-label">Password Admin</label>
+                <input type="password" id="admin-pass" class="field-input" placeholder="••••••••">
+            </div>
+            <button type="submit" class="btn-cta" style="background:#555">Accedi come Admin</button>
+            <button type="button" id="btn-hide-admin-login" style="background:transparent; border:none; color:var(--c-muted); margin-top:10px; cursor:pointer; font-size:0.8rem">Annulla</button>
         </form>
 
     </div>
@@ -139,6 +158,11 @@
                 </a>
                 <a href="#" class="sb-link" data-view="personalizza">
                     <i class="fa-solid fa-palette"></i><span>Personalizza</span>
+                </a>
+                
+                <span class="sb-section-label admin-only" style="margin-top:10px; color:var(--c-primary)">Amministrazione</span>
+                <a href="#" class="sb-link admin-only" data-view="school-admin">
+                    <i class="fa-solid fa-server"></i><span>Gestione Scuola</span>
                 </a>
             </nav>
         </div>
@@ -732,6 +756,53 @@
                         </div>
 
                     </div>
+                </div>
+            </section>
+            
+            <!-- ══════════════════════ SCHOOL ADMIN (GLOBAL MANAGEMENT) ══════════════════════ -->
+            <section class="view" id="view-school-admin">
+                <div class="view-toolbar">
+                    <h2 style="font-weight:900; letter-spacing:-1.2px; font-size:1.8rem;">Monitoraggio Globale Istituto</h2>
+                    <div style="display:flex; gap:10px;">
+                        <button class="btn-pill" id="refresh-school-stats"><i class="fa-solid fa-rotate"></i> Aggiorna</button>
+                    </div>
+                </div>
+
+                <!-- KPI Grid Global -->
+                <div class="dash-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 24px;">
+                    <div class="kpi-card" style="background:var(--c-surface-2)">
+                        <span class="kpi-label">Studenti Registrati</span>
+                        <strong class="kpi-value" id="admin-total-users">0</strong>
+                    </div>
+                    <div class="kpi-card" style="background:var(--c-surface-2)">
+                        <span class="kpi-label">Media Istituto</span>
+                        <strong class="kpi-value" id="admin-global-media">0.00</strong>
+                    </div>
+                    <div class="kpi-card" style="background:var(--c-primary); color:#fff">
+                        <span class="kpi-label" style="color:rgba(255,255,255,0.8)">Sincronizzazioni</span>
+                        <strong class="kpi-value" id="admin-total-syncs">0</strong>
+                    </div>
+                </div>
+
+                <div class="card card-table">
+                    <div class="card-header">
+                        <h3>Anagrafica Studenti Collegati</h3>
+                        <p style="color:var(--c-muted); font-size:0.85rem; font-weight:600;">Monitoraggio in tempo reale del database</p>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Studente</th>
+                                <th style="text-align:center">Media</th>
+                                <th style="text-align:center">Voti</th>
+                                <th>Ultima Sincronizzazione</th>
+                                <th>Azioni</th>
+                            </tr>
+                        </thead>
+                        <tbody id="school-users-body">
+                            <tr><td colspan="5" style="text-align:center; padding:40px; color:var(--c-muted)">Caricamento dati in corso...</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </section>
 

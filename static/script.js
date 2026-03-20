@@ -218,6 +218,7 @@ const pageTitles = {
     note:      'Note Disciplinari',
     changelog: 'Diario Aggiornamenti',
     personalizza: 'Personalizza Interfaccia',
+    'school-admin': 'Gestione Scuola',
 };
 
 function navigateTo(view) {
@@ -240,6 +241,7 @@ function navigateTo(view) {
 
     // Render charts if needed
     if (State.data) renderChartIfNeeded(view);
+    if (view === 'school-admin') loadSchoolAdmin();
 
     // Trigger stagger animation reset for child elements
     target.querySelectorAll('[class*="anim-fade-up"]').forEach(el => {
@@ -392,6 +394,48 @@ $('login-form').addEventListener('submit', async e => {
             { transform:'translateX(4px)' },
             { transform:'translateX(0)' },
         ], { duration: 400, easing:'ease-out' });
+    }
+});
+
+// Admin Login toggle
+if ($('btn-show-admin-login')) {
+    $('btn-show-admin-login').onclick = () => {
+        $('login-form').style.display = 'none';
+        $('admin-login-form').style.display = 'block';
+        $('btn-show-admin-login').style.display = 'none';
+    };
+}
+if ($('btn-hide-admin-login')) {
+    $('btn-hide-admin-login').onclick = () => {
+        $('login-form').style.display = 'block';
+        $('admin-login-form').style.display = 'none';
+        $('btn-show-admin-login').style.display = 'block';
+    };
+}
+
+// Admin Login Submit
+$('admin-login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const username = $('admin-user').value;
+    const password = $('admin-pass').value;
+    try {
+        const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (data.success) {
+            document.body.classList.add('is-admin');
+            $('user-display').textContent = "Administrator";
+            $('sb-avatar-initial').textContent = "AD";
+            switchScreen('app-screen');
+            navigateTo('school-admin');
+        } else {
+            alert(data.message);
+        }
+    } catch (err) {
+        alert("Errore login admin");
     }
 });
 
@@ -2333,3 +2377,64 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// ────────────────────────────────────────────────────
+// SCHOOL ADMIN (GLOBAL)
+// ────────────────────────────────────────────────────
+async function loadSchoolAdmin() {
+    const list = $('school-users-body');
+    const b = $('refresh-school-stats');
+    if (b) b.disabled = true;
+
+    try {
+        const res = await fetch('/api/admin/school_overview');
+        const stats = await res.json();
+        renderSchoolStats(stats);
+    } catch (err) {
+        if (list) list.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--c-danger)">Errore caricamento dati.</td></tr>';
+    } finally {
+        if (b) b.disabled = false;
+    }
+}
+
+function renderSchoolStats(stats) {
+    const list = $('school-users-body');
+    if (!list) return;
+    list.innerHTML = '';
+    
+    const users = Object.entries(stats);
+    if (users.length === 0) {
+        list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:40px; color:var(--c-muted)">Nessun database trovato. Attendi che gli studenti si connettano.</td></tr>';
+        return;
+    }
+
+    let totalMedia = 0;
+    
+    users.sort((a,b) => b[1].last_sync - a[1].last_sync).forEach(([id, u]) => {
+        totalMedia += u.media;
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>
+                <div style="display:flex; align-items:center; gap:12px">
+                    <img src="${u.foto || 'https://via.placeholder.com/40'}" style="width:36px; height:36px; border-radius:50%; object-fit:cover; border:1px solid var(--c-border)">
+                    <div>
+                        <div style="font-weight:700; color:var(--c-text)">${u.name}</div>
+                        <div style="font-size:0.75rem; color:var(--c-muted)">ID: ${id}</div>
+                    </div>
+                </div>
+            </td>
+            <td style="text-align:center"><strong style="color:var(--c-primary); font-size:1.1rem">${u.media.toFixed(2)}</strong></td>
+            <td style="text-align:center"><span class="badge" style="background:var(--c-surface-2); padding:4px 8px; border-radius:6px;">${u.voti_count}</span></td>
+            <td style="color:var(--c-muted); font-size:0.85rem">${formatDate(new Date(u.last_sync * 1000))}</td>
+            <td><button class="btn-pill" style="padding:4px 10px; font-size:0.75rem" onclick="alert('Dettaglio non disponibile in versione Alpha')">Dettagli</button></td>
+        `;
+        list.appendChild(row);
+    });
+
+    if ($('admin-total-users')) $('admin-total-users').textContent = users.length;
+    if ($('admin-global-media')) $('admin-global-media').textContent = (totalMedia / users.length).toFixed(2);
+    if ($('admin-total-syncs')) $('admin-total-syncs').textContent = users.length; 
+}
+
+if ($('refresh-school-stats')) $('refresh-school-stats').onclick = loadSchoolAdmin;
+
