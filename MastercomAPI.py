@@ -151,13 +151,41 @@ class MastercomAPI:
                     else:
                         valore = base_voto
             
+            # Ricerca eventuale descrizione/commento (di solito oltre il 3° div)
+            descrizione = ""
+            divs = riga.find_all('div')
+            if len(divs) > 3:
+                desc_parts = []
+                for d in divs[3:]:
+                    txt = d.get_text(" ", strip=True)
+                    if txt and "Il voto non fa media" not in txt:
+                        if txt.lower() not in ["scritto", "orale", "pratico", "grafico", "test", "interrogazione"]:
+                            desc_parts.append(txt)
+                descrizione = " | ".join(desc_parts)
+                
+            # Fallback se la descrizione è in uno span o i
+            if not descrizione:
+                extra_tags = riga.find_all(['i', 'small'])
+                if extra_tags:
+                    desc_parts = []
+                    for t in extra_tags:
+                        txt = t.get_text(strip=True)
+                        if txt and txt.lower() not in ["scritto", "orale", "pratico", "grafico", "test", "interrogazione"]:
+                            desc_parts.append(txt)
+                    descrizione = " | ".join(desc_parts)
+                
+            # Pulizia eventuale del tipo qualora sia incastrato ma non sia l'intera stringa
+            if descrizione and tipo and tipo.strip() != "—" and len(tipo.strip()) > 3:
+                descrizione = re.sub(rf"(?i)\b{re.escape(tipo.strip())}\b", "", descrizione).strip(' |')
+            
             risultati.append({
                 "materia": materia, 
                 "voto": voto, 
                 "valore": valore,
                 "data": data, 
                 "tipo": tipo, 
-                "peso_zero": peso_zero
+                "peso_zero": peso_zero,
+                "descrizione": descrizione
             })
         
         return risultati
@@ -321,6 +349,55 @@ class MastercomAPI:
                         "allegati": has_attachment
                     })
         return notizie
+
+    def leggi_notizia(self, id_messaggio):
+        extra = {
+            'stato_secondario': (None, ''),
+            'operazione': (None, 'leggi'),
+            'id_messaggio': (None, id_messaggio)
+        }
+        res = self._safe_request('messenger', extra_files=extra)
+        if not res: return {"error": "Network error", "html": "", "allegati": []}
+
+        soup = BeautifulSoup(res.text, 'html.parser')
+        
+        # Estrarre testo html dal <div class="corpo">
+        testo_div = soup.find('div', class_='corpo')
+        if not testo_div:
+            # Fallback
+            testo_div = soup.find(id='testo_messaggio')
+            if not testo_div:
+                testo_div = soup.find('div', class_=re.compile(r'contenuto|body|card-body'))
+            
+        if testo_div:
+            html_content = "".join([str(t) for t in testo_div.contents])
+        else:
+            html_content = soup.get_text(separator="<br>")
+
+        # Pulizia stringhe/script pericolosi
+        html_content = re.sub(r'<script.*?>.*?</script>', '', html_content, flags=re.DOTALL|re.IGNORECASE)
+
+        # Estrarre allegati leggendo i div.allegato e le chiamate downloadFile(id, app)
+        allegati = []
+        for all_div in soup.find_all('div', class_='allegato'):
+            onclick = all_div.get('onclick', '')
+            m = re.search(r"downloadFile\('([^']+)',\s*'([^']+)'\)", onclick)
+            if m:
+                id_file = m.group(1)
+                app_name = m.group(2)
+                td_name = all_div.find('td', colspan="2")
+                nome = td_name.get_text(strip=True) if td_name else f"Allegato {id_file}"
+                
+                # Questa API dovrà ricostruire la richiesta POST originaria o far scaricare il file.
+                allegati.append({
+                    "nome": nome,
+                    "url": f"/api/notizia/download?id_file={max(id_file, '')}&app={max(app_name, '')}"
+                })
+        
+        return {
+            "html": html_content.strip() or "Nessun testo presente in questo messaggio.",
+            "allegati": allegati
+        }
 
     def get_note(self):
         res = self._safe_request('note-disciplinari')

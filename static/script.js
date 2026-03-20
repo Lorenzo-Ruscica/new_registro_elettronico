@@ -570,9 +570,7 @@ function populateDashboard(data) {
     const recentVotiEl = $('dash-recent-voti');
     if (recentVotiEl) {
         recentVotiEl.innerHTML = '';
-        const recentVoti = [...data.voti]
-            .sort((a,b) => parseDateIT(b.data) - parseDateIT(a.data))
-            .slice(0, 4);
+        const recentVoti = [...data.voti].slice(0, 4);
         recentVoti.forEach(v => {
             const n = parseVoto(v.voto);
             const cls = votoClass(n);
@@ -751,10 +749,17 @@ function renderVotiTable(voti) {
             ? `${v.materia} <span class="badge badge-warn" style="margin-left:8px; font-size:0.6rem;">Non fa media</span>` 
             : v.materia;
             
+        const descrHTML = v.descrizione 
+            ? `<div style="font-size:0.8rem; color:var(--c-muted); margin-top:6px; font-weight:500; font-style:italic; line-height:1.3; max-width:80%;">${v.descrizione}</div>` 
+            : '';
+            
         tbody.innerHTML += `
         <tr data-materia="${v.materia}">
             <td class="col-data">${v.data}</td>
-            <td class="col-materia">${nomeMateria}</td>
+            <td class="col-materia">
+                <div>${nomeMateria}</div>
+                ${descrHTML}
+            </td>
             <td class="col-voto"><div class="voto-chip ${cls}">${v.voto}</div></td>
             <td class="col-tipo"><span class="badge badge-muted">${v.tipo || '—'}</span></td>
             <td class="col-esito">${esito}</td>
@@ -1342,19 +1347,77 @@ function renderNotizie(lista) {
     }
     
     lista.forEach(n => {
+        let attachIcon = n.allegati ? `<i class="fa-solid fa-paperclip" style="color:var(--c-muted); font-size:1.2rem; margin-left:15px;" title="Contiene allegato"></i>` : '';
         cont.innerHTML += `
-        <div class="note-card" style="border-left-color:var(--c-primary); flex-direction:row; align-items:center;">
-            <i class='fa-solid fa-envelope' style="color:var(--c-primary);"></i>
+        <div class="notizia-card" onclick="openNotizia('${n.id}')">
+            <i class='fa-solid fa-envelope'></i>
             <div style="flex:1">
-                <div class="note-head" style="margin-bottom: 4px; display:flex; justify-content:space-between;">
-                    <span>${n.mittente || 'Sconosciuto'}</span>
-                    <span style="font-size:0.8rem; font-weight:600; color:var(--c-muted)">${n.data}</span>
+                <div class="notizia-head">
+                    <span style="color:var(--c-primary);">${n.mittente || 'Segreteria'}</span>
+                    <span>${n.data}</span>
                 </div>
-                <div class="note-text" style="font-style:normal; font-weight:500; color:var(--c-text);">${n.oggetto}</div>
+                <div class="notizia-text">${n.oggetto}</div>
             </div>
-            ${n.allegati ? `<i class="fa-solid fa-paperclip" style="color:var(--c-muted); font-size:1.2rem; margin-left:10px;" title="Contiene allegato"></i>` : ''}
+            ${attachIcon}
         </div>`;
     });
+}
+
+function openNotizia(id) {
+    if (!id) return;
+    const btn = document.querySelector(`.notizia-card[onclick*="${id}"]`);
+    if(btn) { btn.style.pointerEvents = 'none'; btn.style.opacity = '0.6'; }
+    
+    fetch('/api/notizia/' + id)
+        .then(r => r.json())
+        .then(data => {
+            if(btn) { btn.style.pointerEvents = 'auto'; btn.style.opacity = '1'; }
+            if (data.error) return alert("Errore lettura notizia: " + data.error);
+            promptModalNotizia(data);
+        })
+        .catch(e => {
+            if(btn) { btn.style.pointerEvents = 'auto'; btn.style.opacity = '1'; }
+            alert("Errore di rete");
+        });
+}
+
+function promptModalNotizia(data) {
+    let overlay = document.getElementById('notizia-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'notizia-overlay';
+        overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(10px);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;";
+        document.body.appendChild(overlay);
+    }
+    
+    let btnHtml = '';
+    if (data.allegati && data.allegati.length > 0) {
+        data.allegati.forEach(a => {
+            btnHtml += `<a href="${a.url}" target="_blank" class="btn-pill" style="margin-top:15px; margin-right:10px; background:var(--c-primary); color:#fff; display:inline-flex; align-items:center; gap:8px"><i class="fa-solid fa-download"></i> Scarica ${a.nome}</a>`;
+        });
+    }
+
+    overlay.innerHTML = `
+        <div style="max-width:700px; width:100%; max-height:90vh; overflow-y:auto; position:relative; background:var(--c-surface); border-radius:var(--radius-l); padding:30px; box-shadow:0 10px 40px rgba(0,0,0,0.2);">
+            <div style="position:absolute; top:20px; right:20px; width:36px; height:36px; background:var(--c-surface-2); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.2rem; cursor:pointer; color:var(--c-text); transition:all 0.2s;" onclick="document.getElementById('notizia-overlay').style.display='none'">
+                <i class="fa-solid fa-xmark"></i>
+            </div>
+            
+            <div style="font-size:0.9rem; color:var(--c-primary); font-weight:800; text-transform:uppercase; margin-bottom:12px; display:flex; gap:10px; align-items:center;">
+                ${data.mittente || 'Comunicazione'}
+                <span style="color:var(--c-muted); font-size:0.8rem">${data.data || ''}</span>
+            </div>
+            
+            <h2 style="font-size:1.6rem; color:var(--c-text); font-weight:900; margin-bottom:20px; line-height:1.3;">${data.oggetto || 'Dettaglio Notizia'}</h2>
+            
+            <div style="font-size:1.05rem; line-height:1.6; color:var(--c-text); border-top: 1px dashed var(--c-border); padding-top:20px; word-break:break-word;">
+                ${data.html || 'Nessun contenuto rintracciabile.'}
+            </div>
+            
+            ${btnHtml ? `<div style="margin-top:30px; border-top:1px solid var(--c-border); padding-top:20px; display:flex; flex-wrap:wrap;">${btnHtml}</div>` : ''}
+        </div>
+    `;
+    overlay.style.display = 'flex';
 }
 
 // ── UTILITY: Medie per Materia ──────────────────────
@@ -2112,3 +2175,161 @@ function setupChartListeners() {
 }
 
 setupChartListeners();
+
+// ────────────────────────────────────────────────────
+// EDUTRACK WRAPPED (RECAP)
+// ────────────────────────────────────────────────────
+let recapInterval;
+let currentSlide = 0;
+const totalSlides = 4;
+const slideDuration = 4000;
+
+function initRecap() {
+    if (!State.data) return;
+    const d = State.data;
+
+    // Voti Stats
+    const voti = d.voti || [];
+    let bestVoto = 0;
+    let materieMap = {};
+
+    voti.forEach(v => {
+        if (!v.peso_zero && v.valore) {
+            if (v.valore > bestVoto) bestVoto = v.valore;
+            if (!materieMap[v.materia]) materieMap[v.materia] = { sum: 0, count: 0 };
+            materieMap[v.materia].sum += v.valore;
+            materieMap[v.materia].count++;
+        }
+    });
+
+    let bestMateria = "Nessuna";
+    let bestMediaStr = "0";
+    let highestMedia = 0;
+
+    for (let m in materieMap) {
+        if (materieMap[m].count > 0) {
+            let avg = materieMap[m].sum / materieMap[m].count;
+            if (avg > highestMedia) {
+                highestMedia = avg;
+                bestMateria = m;
+                bestMediaStr = avg.toFixed(2);
+            }
+        }
+    }
+
+    const domTotVoti = document.getElementById('recap-tot-voti');
+    if(domTotVoti) domTotVoti.textContent = voti.length;
+    
+    const domTopMat = document.getElementById('recap-top-materia');
+    if(domTopMat) domTopMat.textContent = bestMateria;
+    
+    const domTopMed = document.getElementById('recap-top-media');
+    if(domTopMed) domTopMed.textContent = bestMediaStr;
+    
+    const domMaxVot = document.getElementById('recap-max-voto');
+    if(domMaxVot) domMaxVot.textContent = bestVoto;
+
+    // Assenze Stats
+    const assenze = d.assenze || [];
+    const note = d.note || [];
+    
+    let giorniA = 0;
+    assenze.forEach(a => {
+        if (a.tipo && a.tipo.toLowerCase().includes("assenza")) giorniA++;
+    });
+
+    const domTotAss = document.getElementById('recap-tot-assenze');
+    if(domTotAss) domTotAss.textContent = giorniA;
+    
+    const domOrePerse = document.getElementById('recap-ore-perse');
+    if(domOrePerse) domOrePerse.textContent = giorniA * 6;
+    
+    const domTotNote = document.getElementById('recap-tot-note');
+    if(domTotNote) domTotNote.textContent = note.length;
+
+    // Setup frase finale
+    let frase = "Ricorda che la costanza è la chiave per il successo.";
+    if (highestMedia >= 8) frase = "Stai andando alla grande! Sei un'eccellenza.";
+    else if (highestMedia >= 6) frase = "Stai procedendo bene, continua a spingere!";
+    else if (highestMedia > 0) frase = "C'è ancora molto da fare, non mollare ora!";
+    
+    const domConc = document.getElementById('recap-conclusione');
+    if(domConc) domConc.textContent = frase;
+
+    // Start
+    const overlay = document.getElementById('recap-overlay');
+    if(overlay) overlay.classList.add('active');
+    showSlide(0);
+}
+
+function showSlide(index) {
+    currentSlide = index;
+    // hide all
+    for (let i = 0; i < totalSlides; i++) {
+        let slide = document.getElementById('recap-slide-' + i);
+        if(slide) slide.classList.remove('active');
+        let bar = document.getElementById('recap-bar-' + i);
+        if(bar) {
+            bar.style.width = '0%';
+            bar.style.transition = 'none';
+        }
+    }
+
+    let actSlide = document.getElementById('recap-slide-' + index);
+    if(actSlide) actSlide.classList.add('active');
+    
+    // Fill previous bars strictly
+    for (let i = 0; i < index; i++) {
+        let bar = document.getElementById('recap-bar-' + i);
+        if(bar) bar.style.width = '100%';
+    }
+
+    // Animate current indicator
+    setTimeout(() => {
+        const barItem = document.getElementById('recap-bar-' + index);
+        if(barItem) {
+            barItem.style.transition = `width ${slideDuration}ms linear`;
+            barItem.style.width = '100%';
+        }
+    }, 50);
+
+    clearInterval(recapInterval);
+    if (index < totalSlides - 1) {
+        recapInterval = setTimeout(() => {
+            showSlide(index + 1);
+        }, slideDuration);
+    }
+}
+
+function closeRecap() {
+    const overlay = document.getElementById('recap-overlay');
+    if(overlay) overlay.classList.remove('active');
+    clearInterval(recapInterval);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const btnClose = document.getElementById('recap-close');
+    if(btnClose) btnClose.addEventListener('click', closeRecap);
+
+    const btnRestart = document.getElementById('recap-restart');
+    if(btnRestart) btnRestart.addEventListener('click', () => showSlide(0));
+
+    const overlay = document.getElementById('recap-overlay');
+    if(overlay) {
+        overlay.addEventListener('click', (e) => {
+            if (e.target.closest('#recap-close') || e.target.closest('#recap-restart')) return;
+            if (currentSlide < totalSlides - 1) {
+                showSlide(currentSlide + 1);
+            } else {
+                closeRecap();
+            }
+        });
+    }
+
+    const recapBtnMobile = document.getElementById('recap-btn-mobile');
+    if(recapBtnMobile) {
+        recapBtnMobile.addEventListener('click', () => {
+            initRecap();
+        });
+    }
+});

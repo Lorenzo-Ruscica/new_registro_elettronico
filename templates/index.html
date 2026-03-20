@@ -66,7 +66,7 @@
                 <span class="cta-loader" hidden><i class="fa-solid fa-circle-notch fa-spin"></i> Connessione...</span>
             </button>
         </form>
-        <p class="login-note"><i class="fa-solid fa-shield-halved"></i> Connessione crittografata end-to-end</p>
+
     </div>
 </div>
 
@@ -171,6 +171,7 @@
                     <input type="text" id="global-search" placeholder="Cerca…" autocomplete="off">
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
+                <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Percorso" style="background: var(--c-surface-2); color: var(--c-text); width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--c-border); display: none !important; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px rgba(0,0,0,0.05); font-size: 0.9rem; margin-right: 8px;"><i class="fa-solid fa-film"></i></button>
                 <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: var(--c-primary); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px var(--c-primary-l); opacity: 0.65; font-size: 0.9rem;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="tb-user">
@@ -827,6 +828,51 @@
 </div>
 <div id="ai-ins-overlay" class="ai-ins-overlay"></div>
 
+<!-- EDUTRACK WRAPPED / RECAP OVERLAY -->
+<div id="recap-overlay" class="recap-overlay">
+    <div class="recap-close" id="recap-close"><i class="fa-solid fa-xmark"></i></div>
+    
+    <div class="recap-progress">
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-0"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-1"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-2"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-3"></div></div>
+    </div>
+
+    <!-- Slide 0 -->
+    <div class="recap-slide active" id="recap-slide-0">
+        <h1 class="recap-title" style="font-size: 3rem;">Il tuo<br><span style="color:var(--c-primary); font-size:3.5rem;">Percorso</span></h1>
+        <p class="recap-subtitle">Preparati a scoprire come sta andando il tuo anno scolastico.</p>
+        <div class="recap-hero-icon"><i class="fa-solid fa-rocket"></i></div>
+    </div>
+
+    <!-- Slide 1 -->
+    <div class="recap-slide" id="recap-slide-1">
+        <div class="recap-stat" id="recap-tot-voti">0</div>
+        <h2 class="recap-title">Voti Ricevuti</h2>
+        <p class="recap-subtitle">La materia in cui hai la media più alta è <strong id="recap-top-materia" style="color:var(--c-primary);">...</strong> con <strong id="recap-top-media">...</strong></p>
+        <div class="recap-voto-best"><i class="fa-solid fa-star"></i> Voto più alto: <span id="recap-max-voto">10</span></div>
+    </div>
+
+    <!-- Slide 2 -->
+    <div class="recap-slide" id="recap-slide-2">
+        <div class="recap-stat" id="recap-tot-assenze" style="color:var(--c-warn);">0</div>
+        <h2 class="recap-title">Giorni di Assenza</h2>
+        <p class="recap-subtitle">Hai saltato circa <strong id="recap-ore-perse">0</strong> ore di lezione.</p>
+        <div class="recap-note-box">
+            <i class="fa-solid fa-clipboard-list"></i>
+            <div>Hai collezionato <strong id="recap-tot-note">0</strong> note disciplinari.</div>
+        </div>
+    </div>
+
+    <!-- Slide 3 -->
+    <div class="recap-slide" id="recap-slide-3">
+        <div class="recap-hero-icon" style="color:var(--c-ok); font-size:5rem;"><i class="fa-solid fa-trophy"></i></div>
+        <h2 class="recap-title">Ben fatto!</h2>
+        <p class="recap-subtitle" id="recap-conclusione">Ricorda che la costanza è la chiave per il successo.</p>
+        <button id="recap-restart" class="btn-cta" style="width:auto; margin-top:30px; padding:12px 32px; border-radius:30px;"><i class="fa-solid fa-rotate-right"></i> Rivedi</button>
+    </div>
+</div>
 
 <!-- MOBILE SIDEBAR OVERLAY -->
 <div class="sidebar-overlay" id="sidebar-overlay"></div>

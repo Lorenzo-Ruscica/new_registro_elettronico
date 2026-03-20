@@ -160,5 +160,53 @@ Oggi è il: {context_data.get('oggi', '')}
     # Se il loop finisce significa che tutti hanno dato 404
     return jsonify({"success": False, "error": "Errore API: 404 - Nessun modello Gemini trovato o supportato con questa chiave."})
 
+@app.route('/api/notizia/<notizia_id>')
+def api_notizia(notizia_id):
+    if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401
+    
+    # Crea api on the fly ma non farci un full fetch, login() serve solo ad avere la session o si appoggia alla cache
+    api = MastercomAPI(session['user'], session['password'])
+    if not api.login(): return jsonify({"error":"Sessione Mastercom scaduta"}),401
+    
+    dati = api.leggi_notizia(notizia_id)
+    return jsonify(dati)
+
+@app.route('/api/notizia/download')
+def api_notizia_download():
+    from flask import Response, request
+    
+    id_file = request.args.get('id_file')
+    app_name = request.args.get('app', 'messenger')
+    
+    if 'user' not in session: return "Non autorizzato", 401
+    if not id_file: return "ID Allegato mancante", 400
+        
+    api = MastercomAPI(session['user'], session['password'])
+    if not api.login(): return "Sessione scaduta", 401
+    
+    # 1° Tentativo: GET su funzioni_comuni/download_documento.php
+    url_1 = f"https://agnelli-to.registroelettronico.com/mastercom/funzioni_comuni/download_documento.php?id_documento={id_file}&applicazione={app_name}"
+    res = api.session.get(url_1, stream=True)
+    
+    if not res.ok or res.headers.get('Content-Type', '').startswith('text/html'):
+        # 2° Tentativo: POST sul messenger con operazione=download
+        payload = {
+            'stato_principale': 'messenger',
+            'operazione': 'scarica_allegato',
+            'id_allegato': id_file
+        }
+        url_2 = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
+        res = api.session.post(url_2, data=payload, stream=True)
+    
+    if not res.ok: 
+        return "Errore nel download dell'allegato.", res.status_code
+    
+    headers = {
+        'Content-Type': res.headers.get('Content-Type', 'application/octet-stream'),
+        'Content-Disposition': res.headers.get('Content-Disposition', f'attachment; filename="allegato_{id_file}"')
+    }
+    
+    return Response(res.iter_content(chunk_size=1024), content_type=headers['Content-Type'], headers=headers)
+
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

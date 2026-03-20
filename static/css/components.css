@@ -212,3 +212,63 @@
   .btn-pill { width: 100%; justify-content: center; } /* full width buttons on mobile */
   .data-table th, .data-table td { padding: 14px 16px; font-size: .9rem; }
 }
+
+/* ================================================================
+   EDUTRACK WRAPPED (RECAP)
+================================================================ */
+.recap-overlay {
+  position: fixed; inset: 0; background: var(--c-bg); z-index: 9999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+  overflow: hidden; text-align: center; padding: 24px;
+  visibility: hidden;
+}
+.recap-overlay.active { opacity: 1; pointer-events: auto; visibility: visible; }
+
+.recap-close {
+  position: absolute; top: 24px; right: 24px; width: 44px; height: 44px;
+  background: var(--c-surface-2); border-radius: 50%; color: var(--c-text);
+  display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+  cursor: pointer; z-index: 100;
+}
+
+.recap-progress {
+  position: absolute; top: 24px; left: 24px; right: 80px; display: flex; gap: 8px; z-index: 100;
+}
+.recap-bar {
+  flex: 1; height: 4px; background: var(--c-surface-3); border-radius: 4px; overflow: hidden;
+}
+.recap-fill {
+  height: 100%; width: 0%; background: var(--c-primary);
+  transition: width 0.1s linear;
+}
+
+.recap-slide {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 32px;
+  opacity: 0; transform: scale(0.95) translateY(20px); transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  pointer-events: none;
+  visibility: hidden;
+}
+.recap-overlay.active .recap-slide.active {
+  opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; z-index: 10; visibility: visible;
+}
+
+.recap-title { font-size: 2.2rem; font-weight: 900; line-height: 1.1; margin-bottom: 16px; letter-spacing: -0.5px; }
+.recap-subtitle { font-size: 1.1rem; color: var(--c-muted); line-height: 1.5; max-width: 400px; font-weight: 600; margin: 0 auto;}
+.recap-stat { font-size: 5rem; font-weight: 900; color: var(--c-primary); line-height: 1; text-shadow: 0 10px 30px rgba(0,0,0,0.1); margin-bottom: 10px; }
+.recap-hero-icon { font-size: 6rem; color: var(--c-text); margin-bottom: 24px; animation: pulseFade 3s ease-in-out infinite; }
+@keyframes pulseFade { 0% { opacity: 0.8; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0.8; transform: translateY(0); } }
+
+.recap-voto-best {
+  margin-top: 24px; display: inline-flex; align-items: center; gap: 10px;
+  background: var(--c-surface-2); padding: 12px 24px; border-radius: 30px;
+  font-weight: 800; font-size: 1.2rem; color: var(--c-ok); border: 2px solid var(--c-ok-l);
+}
+
+.recap-note-box {
+  margin-top: 24px; display: flex; align-items: center; gap: 16px;
+  background: var(--c-surface-2); padding: 16px 24px; border-radius: var(--radius-m);
+  font-weight: 700; font-size: 1.1rem; color: var(--c-text); border-left: 4px solid var(--c-danger);
+}
+.recap-note-box i { font-size: 2rem; color: var(--c-danger); }
