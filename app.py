@@ -37,6 +37,14 @@ def index():
 def service_worker():
     return app.send_static_file('sw.js')
 
+@app.route('/robots.txt')
+def robots():
+    return app.send_static_file('robots.txt')
+
+@app.route('/sitemap.xml')
+def sitemap():
+    return app.send_static_file('sitemap.xml')
+
 @app.route("/api/login", methods=["POST"])
 def login():
     data = request.json
@@ -165,7 +173,7 @@ def api_notizia(notizia_id):
     
     # Crea api on the fly ma non farci un full fetch, login() serve solo ad avere la session o si appoggia alla cache
     api = MastercomAPI(session['user'], session['password'])
-    if not api.login(): return jsonify({"error":"Sessione Mastercom scaduta"}),401
+    if not api.login(): return jsonify({"error":"Sessione scolastica scaduta"}),401
     
     dati = api.leggi_notizia(notizia_id)
     return jsonify(dati)

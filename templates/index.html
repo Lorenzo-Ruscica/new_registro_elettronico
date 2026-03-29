@@ -8,7 +8,18 @@
     <meta name="apple-mobile-web-app-title" content="EduTrack">
     <meta name="application-name" content="EduTrack">
     <meta name="theme-color" content="#0a0a0f">
-    <title>EduTrack — Registro Elettronico</title>
+    <title>EduTrack — Registro Elettronico Istituto Internazionale Edoardo Agnelli</title>
+    <meta name="description" content="Accesso sicuro al Registro Elettronico dell'Istituto Internazionale Edoardo Agnelli di Torino. Consulta voti, agenda, assenze e compiti con facilità su EduTrack.">
+    <meta name="keywords" content="registro elettronico, edoardo agnelli torino, istituto internazionale edoardo agnelli, registro elettronico torino, edutrack agnelli, voti registro, scuola torino">
+    <meta name="author" content="EduTrack">
+    
+    <!-- Open Graph / Social Media -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="EduTrack — Registro Elettronico Istituto Edoardo Agnelli">
+    <meta property="og:description" content="La piattaforma moderna per gestire il tuo percorso scolastico all'Istituto Agnelli di Torino.">
+    <meta property="og:url" content="https://{{ request.host }}">
+    <meta property="og:image" content="{{ url_for('static', filename='icons/icon-512.png') }}">
+
     
     <!-- PWA Manifest & Icons -->
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
@@ -489,12 +500,12 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.13.0 (Mastercom API Core & Fallback AI)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.13.0 (API Core & Fallback AI)</h3>
                             <span class="badge badge-primary">Ultima release</span>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Stabilità Server & Resilienza</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
-                            <li><strong>Auto-Repair Mastercom:</strong> Eliminata la concorrenza tra Thread. Riscritto il cuore del backend per interrogare Mastercom in modo rigorosamente sequenziale, sconfiggendo i bug di corruzione chiave e i grafici vuoti.</li>
+                            <li><strong>Auto-Repair Sync:</strong> Eliminata la concorrenza tra Thread. Riscritto il cuore del backend per interrogare il database in modo rigorosamente sequenziale, sconfiggendo i bug di corruzione chiave e i grafici vuoti.</li>
                             <li><strong>Guardian API:</strong> Aggiunto un modulo "Safe Request" in grado di intercettare le desincronizzazioni e lanciare auto-login invisibili di salvataggio. Sessioni indistruttibili.</li>
                             <li><strong>AI Auto-Discovery:</strong> Script Python adattivo che interroga a cascata gemini-2.5, 2.0 e 1.5 bypassando perennemente il famigerato errore Not Found 404 finché non trova un modello permesso alla tua chiave.</li>
                             <li><strong>Conversione Voti:</strong> Algoritmo nativo di trasformazione per simboli voti pre-grafico (I voti come "7½"  e "8+" diventano float puliti, 7.5).</li>
@@ -654,7 +665,7 @@
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Primo Rilascio Base</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
-                            <li>Integrazione principale con backend Mastercom via web scraping Python.</li>
+                            <li>Integrazione principale con il database scolastico via web scraping Python.</li>
                             <li>Struttura dati: Voti, Agenda, Compiti, Note e Assenze.</li>
                             <li>Introdotte le macro-sezioni base e la logica di login col portale API.</li>
                             <li>Implementato il salvataggio automatico delle API Key nella local session così che l'app le ricordi a ogni avvio.</li>
