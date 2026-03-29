@@ -426,7 +426,7 @@ if ($('admin-login-form')) {
             if (data.success) {
                 document.body.classList.add('is-admin');
                 $('user-display').textContent = "Administrator";
-                $('user-school').textContent = "Pannello Globale";
+                if ($('user-school')) $('user-school').textContent = "Pannello Globale";
                 $('sb-avatar-initial').textContent = "AD";
                 
                 // Switch e navigation
