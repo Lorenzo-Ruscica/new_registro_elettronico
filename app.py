@@ -4,6 +4,8 @@ import os
 import requests
 import time
 import threading
+import json
+import re
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -15,6 +17,49 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_static
 
 GLOBAL_CACHE = {}
 CACHE_DURATION = 3600
+
+# Variabili per l'online su Vercel: /tmp/ rimane tra un riavvio e l'altro della funzione container se non ci sono troppi cold boot
+SCHOOL_REGISTRY_FILE = "/tmp/school_registry.json"
+
+def get_school_stats():
+    # Helper online DB: usa il file /tmp garantito da Vercel runtime
+    if not os.path.exists(SCHOOL_REGISTRY_FILE):
+        return {}
+    try:
+        with open(SCHOOL_REGISTRY_FILE, "r") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def update_school_user(username, data):
+    stats = get_school_stats()
+    
+    voti = data.get("voti", [])
+    voti_numerici = []
+    
+    for v in voti:
+        try:
+            val = str(v.get("voto", "")).replace(",", ".")
+            if not val or v.get("peso_zero"): continue
+            n = float(re.sub(r'[^0-9.]', '', val)) if any(c.isdigit() for c in val) else None
+            if n is not None: voti_numerici.append(n)
+        except: continue
+        
+    media = sum(voti_numerici)/len(voti_numerici) if voti_numerici else 0
+    
+    stats[username] = {
+        "name": data.get("utente", {}).get("name", username),
+        "media": round(media, 2),
+        "voti_count": len(voti_numerici),
+        "last_sync": time.time(),
+        "foto": data.get("utente", {}).get("foto")
+    }
+    
+    try:
+        with open(SCHOOL_REGISTRY_FILE, "w") as f:
+            json.dump(stats, f)
+    except Exception as e:
+        print(f"Errore scrittura Vercel /tmp DB: {e}")
 
 def fetch_data_sequential(api):
     # Esegue in modo rigorosamente sequenziale per non invalidare la current_key
@@ -78,7 +123,36 @@ def get_all_data():
         
     data = fetch_data_sequential(api)
     GLOBAL_CACHE[user] = data
+    
+    # Salva utente logindato online
+    try:
+        threading.Thread(target=update_school_user, args=(user, data), daemon=True).start()
+    except Exception:
+        # Fallback sincrono se thread non permessi su provider serverless specifici
+        update_school_user(user, data)
+        
     return jsonify(data)
+
+@app.route("/api/admin/login", methods=["POST"])
+def admin_login():
+    data = request.json
+    user = data.get("username")
+    password = data.get("password")
+    
+    if user == "admin" and password == "password_scuola_2024":
+        session['is_admin'] = True
+        session['user'] = "Admin"
+        return jsonify({"success": True, "message": "Benvenuto Admin!"})
+    
+    return jsonify({"success": False, "message": "Credenziali Admin errate."}), 401
+
+@app.route("/api/admin/school_overview", methods=["GET"])
+def get_school_overview():
+    if not session.get('is_admin'):
+        return jsonify({"error": "Accesso negato"}), 403
+        
+    stats = get_school_stats()
+    return jsonify(stats)
 
 @app.route("/api/corsi/toggle", methods=["POST"])
 def toggle_corso():

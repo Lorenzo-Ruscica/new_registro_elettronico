@@ -47,6 +47,9 @@
      LOGIN SCREEN
 ============================================================ -->
 <div id="login-screen" class="screen is-active">
+    <!-- Pulsante Admin invisibile in alto a sinistra -->
+    <div id="btn-show-admin-login" style="position:fixed; top:0; left:0; width:60px; height:60px; cursor:default; z-index:9999; opacity:0; background:transparent;"></div>
+
     <div class="login-bg">
     </div>
     <div class="login-card reveal-card">
@@ -82,6 +85,35 @@
                 <span class="cta-text"><i class="fa-solid fa-arrow-right-to-bracket"></i> Accedi</span>
                 <span class="cta-loader" hidden><i class="fa-solid fa-circle-notch fa-spin"></i> Connessione...</span>
             </button>
+        </form>
+
+        <form id="admin-login-form" autocomplete="off" style="display:none;">
+            <div style="margin-bottom:20px; text-align:center;">
+                <h3 style="font-size:1.4rem; font-weight:800; color:var(--c-primary);">Admin Console</h3>
+                <p style="color:var(--c-muted); font-size:0.85rem;">Accesso riservato EduTrack</p>
+            </div>
+            <div class="field-group">
+                <label class="field-label">User Admin</label>
+                <div class="field-wrap">
+                    <i class="fa-solid fa-user-shield field-ico"></i>
+                    <input type="text" id="admin-user" class="field-input" placeholder="Admin username">
+                </div>
+            </div>
+            <div class="field-group">
+                <label class="field-label">Password</label>
+                <div class="field-wrap">
+                    <i class="fa-solid fa-lock field-ico"></i>
+                    <input type="password" id="admin-pass" class="field-input" placeholder="••••••••">
+                </div>
+            </div>
+            <button type="submit" class="btn-cta" style="margin-top:24px;">
+                <span class="cta-text"><i class="fa-solid fa-shield-halved"></i> Accesso Sicuro</span>
+            </button>
+            <div style="text-align:center; margin-top:16px;">
+                <button type="button" id="btn-hide-admin-login" class="btn-pill" style="font-size:0.8rem; background:transparent; color:var(--c-muted);">
+                    <i class="fa-solid fa-arrow-left"></i> Torna a Studenti
+                </button>
+            </div>
         </form>
 
     </div>
@@ -746,6 +778,40 @@
                 </div>
             </section>
 
+            <!-- ══════════════════════ SCHOOL ADMIN (GLOBAL MANAGEMENT) ══════════════════════ -->
+            <section class="view" id="view-school-admin">
+                <div class="view-toolbar">
+                    <h2 style="font-weight:900; letter-spacing:-1.2px; font-size:1.8rem;">Monitoraggio Globale Istituto</h2>
+                    <button class="btn-pill" id="refresh-school-stats"><i class="fa-solid fa-rotate-right"></i> Aggiorna</button>
+                </div>
+
+                <div class="dash-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 24px;">
+                    <div class="kpi-card" style="border-top: 4px solid var(--c-primary); background:var(--c-surface-2)">
+                        <span class="kpi-label">Utenti Registrati</span>
+                        <strong class="kpi-value" id="school-users-count">0</strong>
+                    </div>
+                    <div class="kpi-card" style="border-top: 4px solid var(--c-ok); background:var(--c-surface-2)">
+                        <span class="kpi-label">Media Complessiva</span>
+                        <strong class="kpi-value" id="school-avg-global">0.00</strong>
+                    </div>
+                </div>
+
+                <div class="card card-table">
+                    <div class="card-header">
+                        <h3>Database Studenti Connessi</h3>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Studente/ID</th>
+                                <th>Media (Voti)</th>
+                                <th>Ultima Visualizzazione</th>
+                            </tr>
+                        </thead>
+                        <tbody id="school-users-body"></tbody>
+                    </table>
+                </div>
+            </section>
         </div><!-- /views-container -->
     </div><!-- /main-wrap -->
 
