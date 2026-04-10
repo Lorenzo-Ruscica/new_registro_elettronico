@@ -2391,9 +2391,32 @@ document.addEventListener('DOMContentLoaded', () => {
 // MONITORAGGIO MATERIE & RECUPERO
 // ============================================
 let monitVotiData = [];
+let rawMonitVoti = [];
 
 function populateMonitoraggio(voti) {
-    monitVotiData = voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    if(voti) rawMonitVoti = voti;
+    
+    const selPeriodo = $('monit-periodo-filter');
+    const periodo = selPeriodo ? selPeriodo.value : 'anno';
+    
+    const filteredVoti = rawMonitVoti.filter(v => {
+        if(periodo === 'anno') return true;
+        
+        let m = -1;
+        if(v.data) {
+            const parts = v.data.split('/');
+            if(parts.length >= 2) m = parseInt(parts[1], 10);
+        }
+        
+        if(m !== -1) {
+            if(periodo === '1') return m >= 9 || m === 1; // set-gen
+            if(periodo === '2') return m >= 2 && m <= 8; // feb-giu
+        }
+        return true;
+    });
+
+    monitVotiData = filteredVoti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    
     const sel = $('monit-materia');
     if (!sel) return;
     sel.innerHTML = '';
@@ -2401,14 +2424,82 @@ function populateMonitoraggio(voti) {
     
     if (materie.length === 0) {
         sel.innerHTML = '<option value="">Nessun dato</option>';
-        return;
+    } else {
+        materie.forEach(m => {
+            sel.innerHTML += `<option value="${m}">${m}</option>`;
+        });
     }
     
-    materie.forEach(m => {
-        sel.innerHTML += `<option value="${m}">${m}</option>`;
-    });
+    // Renderizza le insufficienze riepilogative automatiche
+    const insuffCont = $('monit-insuff-container');
+    if(insuffCont) {
+        insuffCont.innerHTML = '';
+        let hasInsufficienze = false;
+        
+        materie.forEach(m => {
+            const votiMateria = monitVotiData.filter(v => v.materia === m).map(v => parseVoto(v.voto));
+            if(votiMateria.length > 0) {
+                const avg = votiMateria.reduce((a, b) => a+b, 0) / votiMateria.length;
+                if(avg < 6) {
+                    hasInsufficienze = true;
+                    // Calcolo rec rapido.
+                    let target = 6.0;
+                    let numExtra = 1;
+                    let sum = votiMateria.reduce((a,b)=>a+b,0);
+                    let count = votiMateria.length;
+                    let neededSum = (target * (count + numExtra)) - sum;
+                    while (neededSum / numExtra > 10.0 && numExtra < 10) {
+                        numExtra++;
+                        neededSum = (target * (count + numExtra)) - sum;
+                    }
+                    
+                    let recTxt = `<span style="font-weight:700;">Serve:</span> ${neededSum.toFixed(2)}`;
+                    if(numExtra > 1) {
+                         const tens = numExtra - 1;
+                         const remainder = neededSum - (tens * 10);
+                         recTxt = `<span style="font-weight:700;">Servono:</span> ${tens} ✖ 10, 1 ✖ ${remainder.toFixed(2)}`;
+                    }
+
+                    // Crea la card della materia insufficiente e la rende cliccabile per compilare auto-selettore
+                    insuffCont.innerHTML += `
+                    <div class="card hover-fx" style="border:1px solid var(--c-danger); border-left:5px solid var(--c-danger); cursor:pointer;" onclick="gotoMonitoraggioMateria('${m.replace(/'/g, "\\'")}')">
+                        <div style="padding:16px;">
+                            <div style="font-size:0.8rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:8px; line-height:1.2; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">
+                                <i class="fa-solid fa-book" style="margin-right:6px;"></i> ${m}
+                            </div>
+                            <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:12px;">
+                                <strong style="font-size:2rem; font-weight:900; color:var(--c-danger); line-height:1;">${avg.toFixed(2)}</strong>
+                                <span style="font-size:0.8rem; font-weight:600; color:var(--c-muted); padding-bottom:4px;">su ${votiMateria.length} voti</span>
+                            </div>
+                            <div style="background:rgba(239, 68, 68, 0.1); color:var(--c-danger); border-radius:8px; padding:8px 12px; font-size:0.85rem;">
+                                ${recTxt}
+                            </div>
+                        </div>
+                    </div>
+                    `;
+                }
+            }
+        });
+        
+        if(!hasInsufficienze) {
+            insuffCont.innerHTML = `<div style="grid-column: 1 / -1; padding:24px; text-align:center; color:var(--c-muted); background:var(--c-surface-2); border-radius:12px; border:1px solid var(--c-border);"><i class="fa-solid fa-check-circle" style="color:var(--c-ok); font-size:2rem; margin-bottom:10px;"></i><br><b style="color:var(--c-text);">Ottimo lavoro!</b><br>Non hai nessuna insufficienza in questo periodo.</div>`;
+        }
+    }
     
     updateMonitoraggioCalcs();
+}
+
+function gotoMonitoraggioMateria(materia_name) {
+    const sel = $('monit-materia');
+    if(sel) {
+        sel.value = materia_name;
+        updateMonitoraggioCalcs();
+        $('monit-voto').scrollIntoView({behavior:'smooth', block:'center'});
+        
+        // Animazione highlight
+        sel.style.boxShadow = "0 0 0 4px rgba(37, 99, 235, 0.5)";
+        setTimeout(() => { sel.style.boxShadow = ""; }, 1000);
+    }
 }
 
 function updateMonitoraggioCalcs() {
@@ -2474,6 +2565,7 @@ function updateMonitoraggioCalcs() {
     }
 }
 
+if ($('monit-periodo-filter')) $('monit-periodo-filter').addEventListener('change', () => populateMonitoraggio());
 if ($('monit-materia')) $('monit-materia').addEventListener('change', updateMonitoraggioCalcs);
 if ($('monit-voto')) $('monit-voto').addEventListener('input', updateMonitoraggioCalcs);
 

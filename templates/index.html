@@ -824,10 +824,22 @@
                 </div>
                 
                 <div class="card" style="margin-bottom: 24px;">
-                    <div class="card-header">
-                        <h3>Gestione e Simulazione Voti</h3>
-                        <p style="color:var(--c-muted); font-size:0.85rem; font-weight:600;">Seleziona una materia per simulare un nuovo voto o calcolare come recuperare l'insufficienza.</p>
+                    <div class="card-header" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;">
+                        <div>
+                            <h3>Gestione e Simulazione Voti</h3>
+                            <p style="color:var(--c-muted); font-size:0.85rem; font-weight:600;">Seleziona una materia per simulare un nuovo voto o calcolare come recuperare l'insufficienza.</p>
+                        </div>
+                        <select id="monit-periodo-filter" class="styled-select" style="min-width:180px;">
+                            <option value="anno">Intero Anno</option>
+                            <option value="1">1° Quadrimestre (Set-Gen)</option>
+                            <option value="2">2° Quadrimestre (Feb-Giu)</option>
+                        </select>
                     </div>
+                </div>
+                
+                <h3 style="font-weight:900; margin-bottom:12px; margin-top:24px;"><i class="fa-solid fa-triangle-exclamation" style="color:var(--c-danger);"></i> Attenzione: Insufficienze Rilevate</h3>
+                <div id="monit-insuff-container" class="dash-grid" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 24px;">
+                    <!-- Qui verranno iniettate dinamicamente le materie insufficienti -->
                 </div>
 
                 <div class="dash-grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
