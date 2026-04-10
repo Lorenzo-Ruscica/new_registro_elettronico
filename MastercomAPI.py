@@ -35,7 +35,6 @@ class MastercomAPI:
             "login_ts": str(int(time.time())),
             "form_login": "true"
         }
-        
         res = self.session.post(self.url, data=payload)
         soup = BeautifulSoup(res.text, 'html.parser')
         
