@@ -586,6 +586,7 @@ function populateAll(data) {
 
     populateDashboard(data);
     populateVoti(data.voti);
+    populateMonitoraggio(data.voti);
     populateAgenda(data.agenda);
     populateCompiti(data.argomenti);
     populateAssenze(data.assenze);
@@ -2387,8 +2388,99 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ============================================
+// MONITORAGGIO MATERIE & RECUPERO
+// ============================================
+let monitVotiData = [];
+
+function populateMonitoraggio(voti) {
+    monitVotiData = voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    const sel = $('monit-materia');
+    if (!sel) return;
+    sel.innerHTML = '';
+    const materie = [...new Set(monitVotiData.map(v => v.materia))].sort();
+    
+    if (materie.length === 0) {
+        sel.innerHTML = '<option value="">Nessun dato</option>';
+        return;
+    }
+    
+    materie.forEach(m => {
+        sel.innerHTML += `<option value="${m}">${m}</option>`;
+    });
+    
+    updateMonitoraggioCalcs();
+}
+
+function updateMonitoraggioCalcs() {
+    const sel = $('monit-materia');
+    if (!sel || sel.value === "") return;
+    const materia = sel.value;
+    
+    const slider = $('monit-voto');
+    const sliderValStr = $('monit-voto-val');
+    const newGrade = parseFloat(slider.value);
+    sliderValStr.textContent = newGrade.toFixed(2);
+    
+    const votiMateria = monitVotiData.filter(v => v.materia === materia).map(v => parseVoto(v.voto));
+    const count = votiMateria.length;
+    const sum = votiMateria.reduce((a, b) => a + b, 0);
+    const currentAvg = count > 0 ? sum / count : 0;
+    
+    $('monit-media-now').textContent = count > 0 ? currentAvg.toFixed(2) : '--';
+    
+    const nextAvg = (sum + newGrade) / (count + 1);
+    $('monit-media-next').textContent = count > 0 ? nextAvg.toFixed(2) : newGrade.toFixed(2);
+    
+    if(nextAvg >= 6) $('monit-media-next').style.color = 'var(--c-ok)';
+    else $('monit-media-next').style.color = 'var(--c-danger)';
+    
+    const diff = $('monit-diff');
+    const delta = nextAvg - currentAvg;
+    if (count > 0 && delta !== 0) {
+        diff.textContent = (delta > 0 ? '+' : '') + delta.toFixed(2);
+        diff.style.color = delta > 0 ? 'var(--c-ok)' : 'var(--c-danger)';
+    } else {
+        diff.textContent = '';
+    }
+    
+    // Calcolo recupero
+    const recoveryCard = $('monit-recupero-card');
+    const resBox = $('monit-recupero-risultato');
+    
+    if (count > 0 && currentAvg < 6) {
+        recoveryCard.style.display = 'block';
+        
+        let target = 6.0;
+        let numExtra = 1;
+        let neededSum = (target * (count + numExtra)) - sum;
+        
+        while (neededSum / numExtra > 10.0 && numExtra < 10) {
+            numExtra++;
+            neededSum = (target * (count + numExtra)) - sum;
+        }
+        
+        if (numExtra === 1) {
+            resBox.innerHTML = `Ti basta prendere <b>${neededSum.toFixed(2)}</b> nella prossima valutazione per arrivare a 6.00.`;
+            resBox.style.color = 'var(--c-text)';
+        } else {
+            const tens = numExtra - 1;
+            const remainder = neededSum - (tens * 10);
+            resBox.innerHTML = `Serviranno <b>${numExtra}</b> voti per rimediare.<br>
+            Ad esempio: 
+            ${tens} voti col <b>10</b> e un ultimo voto da <b>${remainder.toFixed(2)}</b>. Dai che puoi farcela!`;
+        }
+    } else {
+         recoveryCard.style.display = 'none';
+    }
+}
+
+if ($('monit-materia')) $('monit-materia').addEventListener('change', updateMonitoraggioCalcs);
+if ($('monit-voto')) $('monit-voto').addEventListener('input', updateMonitoraggioCalcs);
+
+// ============================================
 // SCHOOL ADMIN DASHBOARD (MAPPING ONLINE DB)
 // ============================================
+
 async function loadSchoolAdmin() {
     try {
         const res = await fetch('/api/admin/school_overview');

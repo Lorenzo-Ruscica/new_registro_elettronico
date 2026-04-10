@@ -154,6 +154,9 @@
                 <a href="#" class="sb-link" data-view="voti">
                     <i class="fa-solid fa-star-half-stroke"></i><span>Voti</span>
                 </a>
+                <a href="#" class="sb-link" data-view="monitoraggio">
+                    <i class="fa-solid fa-calculator"></i><span>Monitoraggio</span>
+                </a>
                 <a href="#" class="sb-link" data-view="agenda">
                     <i class="fa-regular fa-calendar-days"></i><span>Agenda</span>
                 </a>
@@ -812,6 +815,62 @@
                     </table>
                 </div>
             </section>
+            <!-- ============================================================
+                 MONITORAGGIO MATERIE
+            ============================================================ -->
+            <section class="view" id="view-monitoraggio">
+                <div class="view-toolbar">
+                    <h2 style="font-weight:900; letter-spacing:-1px;">Monitoraggio Materie</h2>
+                </div>
+                
+                <div class="card" style="margin-bottom: 24px;">
+                    <div class="card-header">
+                        <h3>Gestione e Simulazione Voti</h3>
+                        <p style="color:var(--c-muted); font-size:0.85rem; font-weight:600;">Seleziona una materia per simulare un nuovo voto o calcolare come recuperare l'insufficienza.</p>
+                    </div>
+                </div>
+
+                <div class="dash-grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>1. Simulatore Media</h3>
+                        </div>
+                        <div style="padding: 16px;">
+                            <label style="display:block; font-size:0.8rem; font-weight:800; color:var(--c-muted); margin-bottom:8px; text-transform:uppercase;">Seleziona Materia</label>
+                            <select id="monit-materia" class="styled-select" style="width:100%; margin-bottom:20px;"></select>
+                            
+                            <label style="display:block; font-size:0.8rem; font-weight:800; color:var(--c-muted); margin-bottom:8px; text-transform:uppercase;">Voto da inserire</label>
+                            <div style="display:flex; gap:10px; align-items:center; margin-bottom: 20px;">
+                                <input type="range" id="monit-voto" min="2" max="10" step="0.25" value="6" style="flex:1; accent-color:var(--c-primary);">
+                                <strong id="monit-voto-val" style="width:35px; font-size:1.2rem; color:var(--c-primary); text-align:right;">6.00</strong>
+                            </div>
+                            
+                            <div style="background:var(--c-surface-2); padding:16px; border-radius:12px; border:1px solid var(--c-border);">
+                                <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.9rem;">
+                                    <span style="font-weight:600; color:var(--c-muted);">Media Attuale</span>
+                                    <span id="monit-media-now" style="font-weight:800;">--</span>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <span style="font-weight:600; color:var(--c-muted);">Nuova Media</span>
+                                    <span id="monit-media-next" style="font-weight:900; font-size:1.3rem; color:var(--c-primary)">--</span>
+                                </div>
+                                <div id="monit-diff" style="margin-top:8px; text-align:right; font-size:0.8rem; font-weight:800;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="card" id="monit-recupero-card" style="display:none; border-left: 4px solid var(--c-danger);">
+                        <div class="card-header">
+                            <h3 style="color:var(--c-danger);"><i class="fa-solid fa-triangle-exclamation"></i> Calcolatore Recupero</h3>
+                        </div>
+                        <div style="padding: 16px;">
+                            <p style="font-size: 0.9rem; margin-bottom: 16px;">La tua media è inferiore a 6.00. Scopri cosa ti serve per recuperare in base a quanti voti rimangono.</p>
+                            <div id="monit-recupero-risultato" style="background:var(--c-surface-2); padding:16px; border-radius:12px; font-weight:600; font-size:1rem;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </div><!-- /views-container -->
     </div><!-- /main-wrap -->
 
@@ -834,6 +893,9 @@
         <div class="more-menu-grid">
             <a href="#" class="mm-item" data-view="orario">
                 <i class="fa-solid fa-clock"></i><span>Orario</span>
+            </a>
+            <a href="#" class="mm-item" data-view="monitoraggio">
+                <i class="fa-solid fa-calculator"></i><span>Monitoraggio</span>
             </a>
             <a href="#" class="mm-item" data-view="corsi">
                 <i class="fa-solid fa-chalkboard-user"></i><span>Corsi</span>
