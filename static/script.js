@@ -2781,6 +2781,12 @@ function startBattle(friendData) {
     $('bslide-0').classList.add('active');
     
     startBattleParticles();
+    
+    // Auto-advance to the first round after 3.5 seconds
+    if (battleTimer) clearTimeout(battleTimer);
+    battleTimer = setTimeout(() => {
+        nextBattleSlide(1);
+    }, 3500);
 }
 
 let battleTimer = null;
