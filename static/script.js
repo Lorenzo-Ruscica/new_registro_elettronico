@@ -2828,22 +2828,17 @@ window.nextBattleSlide = function(idx) {
         
         setTimeout(() => {
             let t = $('b-win-media');
-            if (bd.me.media > bd.friend.media) { t.textContent = "Hai la media più alta! +1 🔥"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
-            else if (bd.me.media < bd.friend.media) { t.textContent = "Vince " + bd.friend.name + " +1 🥶"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Pareggio perfetto! ⚖️"; t.style.color = '#fff'; }
+            if (bd.me.media > bd.friend.media) { t.textContent = "Hai la media più alta! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.media < bd.friend.media) { t.textContent = "Vince " + bd.friend.name + " +1"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Pareggio perfetto!"; t.style.color = '#fff'; }
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
-    else if (idx === 2) {
-        $('b-lbl-fr2').textContent = truncate(bd.friend.name, 10);
-        animateValue($('b-my-count'), 0, bd.me.count, 1500);
-        animateValue($('b-fr-count'), 0, bd.friend.count, 1500);
-        
         setTimeout(() => {
             let t = $('b-win-count');
-            if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1 📚"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
-            else if (bd.me.count < bd.friend.count) { t.textContent = "Lavora di più! Punto a " + bd.friend.name + " 📉"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Stesso numero di voti! 🤝"; t.style.color = '#fff'; }
+            if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.count < bd.friend.count) { t.textContent = "Lavora di più! Punto a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Stesso numero di voti!"; t.style.color = '#fff'; }
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
@@ -2855,9 +2850,9 @@ window.nextBattleSlide = function(idx) {
         
         setTimeout(() => {
             let t = $('b-win-best');
-            if (bd.me.bestVal > bd.friend.bestVal) { t.textContent = "Picco più alto! +1 🚀"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
-            else if (bd.me.bestVal < bd.friend.bestVal) { t.textContent = "Miglior eccellenza a " + bd.friend.name + " ⭐"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Cervelloni alla pari! 🧠"; t.style.color = '#fff'; }
+            if (bd.me.bestVal > bd.friend.bestVal) { t.textContent = "Picco più alto! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.bestVal < bd.friend.bestVal) { t.textContent = "Miglior eccellenza a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Cervelloni alla pari!"; t.style.color = '#fff'; }
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
@@ -2899,16 +2894,16 @@ window.nextBattleSlide = function(idx) {
         const descEl = $('b-final-desc');
         
         if (bd.score.me > bd.score.friend) {
-            winEl.innerHTML = "🏆 HAI VINTO! 🏆";
+            winEl.innerHTML = "HAI VINTO!";
             winEl.style.color = '#fbbf24'; winEl.style.textShadow = '0 0 20px rgba(251, 191, 36, 0.5)';
             descEl.textContent = `Hai dominato per ${bd.score.me} a ${bd.score.friend}. Che fenomeno!`;
             createConfetti();
         } else if (bd.score.me < bd.score.friend) {
-            winEl.innerHTML = "☠️ SCONFITTA ☠️";
+            winEl.innerHTML = "SCONFITTA";
             winEl.style.color = '#ef4444'; winEl.style.textShadow = '0 0 20px rgba(239, 68, 68, 0.5)';
             descEl.textContent = `${bd.friend.name} ha vinto ${bd.score.friend} a ${bd.score.me}. Devi studiare di più!`;
         } else {
-            winEl.innerHTML = "🤝 PAREGGIO 🤝";
+            winEl.innerHTML = "PAREGGIO";
             winEl.style.color = '#60a5fa'; winEl.style.textShadow = '0 0 20px rgba(96, 165, 250, 0.5)';
             descEl.textContent = `Avete pareggiato ${bd.score.me} a ${bd.score.friend}. Siete sullo stesso livello!`;
             createConfetti();
@@ -2977,3 +2972,37 @@ function createConfetti() {
         }, 50);
     }
 }
+
+// Print Certificate Logic
+window.printCertificate = function() {
+    if (!battleData) return;
+    const bd = battleData;
+    
+    // Setup certificate DOM
+    $('cert-fr-name').textContent = bd.friend.name;
+    $('cert-score').textContent = `${bd.score.me} - ${bd.score.friend}`;
+    
+    const titleEl = $('cert-title');
+    const descEl = $('cert-desc');
+    const mediaEl = $('cert-media');
+    
+    if (bd.score.me > bd.score.friend) {
+        titleEl.textContent = "Attestato di Vittoria";
+        descEl.textContent = "Conferito per la supremazia accademica dimostrata nello scontro.";
+        mediaEl.textContent = bd.me.media.toFixed(2);
+    } else if (bd.score.me < bd.score.friend) {
+        titleEl.textContent = "Attestato di Sconfitta";
+        descEl.textContent = "Conferito come monito per impegnarsi di più negli studi futuri.";
+        mediaEl.textContent = bd.friend.media.toFixed(2);
+    } else {
+        titleEl.textContent = "Attestato di Pareggio";
+        descEl.textContent = "Conferito per l'equilibrio delle forze e il pari merito intellettuale.";
+        mediaEl.textContent = bd.me.media.toFixed(2);
+    }
+    
+    const d = new Date();
+    $('cert-date').textContent = d.toLocaleDateString('it-IT') + ' - EduTrack';
+    
+    // Trigger print
+    window.print();
+};

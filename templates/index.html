@@ -436,11 +436,36 @@
                     <div class="battle-slide" id="bslide-5">
                         <h3 class="bslide-subtitle">Risultato Finale</h3>
                         <h2 class="bslide-title b-final-anim" id="b-final-winner">Vinci Tu!</h2>
-                        <p id="b-final-desc" style="color: rgba(255,255,255,0.9); margin-bottom: 40px; font-size: 1.3rem; text-align: center; font-weight: 600;"></p>
+                        <p id="b-final-desc" style="color: rgba(255,255,255,0.9); margin-bottom: 20px; font-size: 1.3rem; text-align: center; font-weight: 600;"></p>
+                        
+                        <!-- Print Button -->
+                        <button class="btn-cta" style="margin-bottom: 16px; background: linear-gradient(135deg, #10b981, #059669);" onclick="printCertificate()"><i class="fa-solid fa-award"></i> Scarica Attestato</button>
+                        
                         <button class="btn-cta battle-next" onclick="closeBattle()"><i class="fa-solid fa-rotate-left"></i> Torna alla Home</button>
                     </div>
                 </div>
             </section>
+            
+            <!-- Hidden Certificate for Printing -->
+            <div id="certificate-print-area" style="display: none;">
+                <div class="cert-border">
+                    <h1 class="cert-title" id="cert-title">Attestato di Vittoria</h1>
+                    <div class="cert-subtitle">Scontro Accademico</div>
+                    <div class="cert-body">
+                        <p>Si certifica che</p>
+                        <h2 class="cert-name">TU</h2>
+                        <p>ha sfidato con onore</p>
+                        <h2 class="cert-name" id="cert-fr-name">Amico</h2>
+                    </div>
+                    <div class="cert-stats">
+                        <div class="cert-stat-box"><span>Punteggio</span><strong id="cert-score">0 - 0</strong></div>
+                        <div class="cert-stat-box"><span>Media Vincitore</span><strong id="cert-media">0.0</strong></div>
+                    </div>
+                    <p class="cert-footer" id="cert-desc"></p>
+                    <div class="cert-date" id="cert-date"></div>
+                </div>
+            </div>
+
 
             <!-- ══════════════════════ VOTI ══════════════════════ -->
             <section class="view" id="view-voti">

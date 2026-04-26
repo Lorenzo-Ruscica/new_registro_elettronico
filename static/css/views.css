@@ -514,18 +514,48 @@
 /* --- Story Elements --- */
 .battle-bg {
     position: absolute; inset: 0; z-index: -2;
-    background-size: cover; background-position: center;
-    transition: opacity 1s, transform 10s ease-in-out;
-    filter: brightness(0.7) contrast(1.2);
-    transform: scale(1.05);
+    background-size: 200% 200%;
+    transition: opacity 1s, background-image 1s ease-in-out;
 }
-.battle-bg.bg-intro { background-image: url('../img/battle_intro.png'); animation: slowPan 10s infinite alternate; }
-.battle-bg.bg-winner { background-image: url('../img/battle_winner.png'); animation: fastPulse 2s infinite alternate; }
+.battle-bg.bg-intro { 
+    background-image: linear-gradient(135deg, #0f172a, #1e1b4b, #0f172a); 
+    animation: slowPan 10s ease infinite; 
+}
+.battle-bg.bg-winner { 
+    background-image: linear-gradient(135deg, #172554, #1e1b4b, #312e81); 
+    animation: fastPulse 3s ease infinite; 
+}
 
 #battle-particles { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 
-@keyframes slowPan { from { transform: scale(1.05) translate(0, 0); } to { transform: scale(1.1) translate(-10px, -10px); } }
-@keyframes fastPulse { from { filter: brightness(0.6) contrast(1.2); } to { filter: brightness(1) contrast(1.5); } }
+@keyframes slowPan { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes fastPulse { 0% { background-position: 0% 50%; filter: brightness(1); } 50% { background-position: 100% 50%; filter: brightness(1.2); } 100% { background-position: 0% 50%; filter: brightness(1); } }
+
+/* --- Print Styles --- */
+@media print {
+    body * { visibility: hidden; }
+    #certificate-print-area, #certificate-print-area * { visibility: visible; }
+    #certificate-print-area {
+        display: flex !important;
+        position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+        align-items: center; justify-content: center;
+        background: white; color: black; padding: 20px;
+    }
+    .cert-border {
+        border: 10px double #1e1b4b; padding: 40px; text-align: center; width: 90%; max-width: 800px;
+        background: #f8fafc; border-radius: 10px;
+    }
+    .cert-title { font-size: 3rem; color: #1e1b4b; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 2px; }
+    .cert-subtitle { font-size: 1.2rem; color: #64748b; margin-bottom: 30px; letter-spacing: 4px; text-transform: uppercase; }
+    .cert-body { font-size: 1.5rem; margin-bottom: 40px; color: #334155; }
+    .cert-name { font-size: 2.5rem; color: #0f172a; margin: 10px 0; }
+    .cert-stats { display: flex; justify-content: center; gap: 40px; margin-bottom: 30px; }
+    .cert-stat-box { border: 2px solid #cbd5e1; padding: 15px 30px; border-radius: 8px; background: white; }
+    .cert-stat-box span { display: block; font-size: 0.9rem; color: #64748b; text-transform: uppercase; margin-bottom: 5px; }
+    .cert-stat-box strong { font-size: 1.8rem; color: #0f172a; }
+    .cert-footer { font-size: 1.2rem; font-style: italic; color: #475569; margin-bottom: 30px; }
+    .cert-date { font-size: 1rem; color: #94a3b8; border-top: 1px solid #cbd5e1; display: inline-block; padding-top: 10px; margin-top: 20px;}
+}
 
 .story-progress {
     position: absolute; top: 20px; left: 5%; right: 5%;
