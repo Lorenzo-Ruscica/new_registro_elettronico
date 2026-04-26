@@ -2834,6 +2834,11 @@ window.nextBattleSlide = function(idx) {
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
+    else if (idx === 2) {
+        $('b-lbl-fr2').textContent = truncate(bd.friend.name, 10);
+        animateValue($('b-my-count'), 0, bd.me.count, 1500);
+        animateValue($('b-fr-count'), 0, bd.friend.count, 1500);
+        
         setTimeout(() => {
             let t = $('b-win-count');
             if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
