@@ -2699,7 +2699,7 @@ if ($('btn-compare-code')) {
             const data = await res.json();
             
             if (data.success) {
-                renderCompareResult(data.data);
+                startBattle(data.data);
             } else {
                 errEl.textContent = data.error || 'Errore durante il confronto';
                 errEl.style.display = 'block';
@@ -2715,73 +2715,183 @@ if ($('btn-compare-code')) {
 }
 
 let compareChartInstance = null;
-function renderCompareResult(friendData) {
-    $('compare-result-card').style.display = 'block';
+let battleData = null; // Store data for slides
+
+function startBattle(friendData) {
+    // Hide inputs, show overlay
+    $('battle-overlay').style.display = 'flex';
     
     // My Data
     const myVoti = State.data.voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
     const myVotiNums = myVoti.map(v => parseVoto(v.voto));
     const myMedia = myVotiNums.length ? myVotiNums.reduce((a,b)=>a+b,0)/myVotiNums.length : 0;
-    
-    // Update KPI
-    $('comp-my-media').textContent = myMedia.toFixed(2);
-    $('comp-friend-name').textContent = friendData.name || 'Amico';
-    $('comp-friend-media').textContent = friendData.media_globale.toFixed(2);
-    
-    // Prepare Chart Data
     const myMaterieMap = buildMaterieMap(myVoti);
     
-    // Get all unique subjects between me and friend
-    const allSubjects = new Set([
-        ...Object.keys(myMaterieMap),
-        ...Object.keys(friendData.medie_materie)
-    ]);
-    
-    const labels = Array.from(allSubjects);
-    const myData = labels.map(sub => myMaterieMap[sub] ? myMaterieMap[sub].media : null);
-    const friendChartData = labels.map(sub => friendData.medie_materie[sub] || null);
+    let myBestSub = "Nessuna";
+    let myBestVal = 0;
+    for (const [mat, data] of Object.entries(myMaterieMap)) {
+        if (data.media > myBestVal) { myBestVal = data.media; myBestSub = mat; }
+    }
 
-    const ctx = $('compareRadarChart').getContext('2d');
-    if (compareChartInstance) compareChartInstance.destroy();
+    // Friend Data
+    const frMedia = friendData.media_globale;
+    const frName = friendData.name || 'Amico';
+    let frBestSub = "Nessuna";
+    let frBestVal = 0;
+    for (const [mat, val] of Object.entries(friendData.medie_materie)) {
+        if (val > frBestVal) { frBestVal = val; frBestSub = mat; }
+    }
     
-    compareChartInstance = new Chart(ctx, {
-        type: 'radar',
-        data: {
-            labels: labels.map(l => truncate(l, 12)),
-            datasets: [
-                {
-                    label: 'Tu',
-                    data: myData,
-                    backgroundColor: 'rgba(37, 99, 235, 0.2)',
-                    borderColor: '#2563eb',
-                    pointBackgroundColor: '#2563eb',
-                    borderWidth: 2
-                },
-                {
-                    label: friendData.name || 'Amico',
-                    data: friendChartData,
-                    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-                    borderColor: '#10b981',
-                    pointBackgroundColor: '#10b981',
-                    borderWidth: 2
-                }
-            ]
+    // Setup Battle Data
+    battleData = {
+        me: {
+            name: State.data.utente?.name || 'Tu',
+            init: (State.data.utente?.name || 'T')[0].toUpperCase(),
+            media: myMedia,
+            count: myVotiNums.length,
+            bestSub: myBestSub,
+            bestVal: myBestVal,
+            materie: myMaterieMap
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                r: {
-                    min: 0,
-                    max: 10,
-                    ticks: { stepSize: 2 }
-                }
-            }
-        }
-    });
+        friend: {
+            name: frName,
+            init: frName[0].toUpperCase(),
+            media: frMedia,
+            count: friendData.voti_count,
+            bestSub: frBestSub,
+            bestVal: frBestVal,
+            materie: friendData.medie_materie
+        },
+        score: { me: 0, friend: 0 }
+    };
     
-    // Scroll to result
-    setTimeout(() => {
-        $('compare-result-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 100);
+    // Setup Slide 0 (Intro)
+    $('b-my-av').textContent = battleData.me.init;
+    $('b-fr-av').textContent = battleData.friend.init;
+    $('b-fr-name').textContent = truncate(battleData.friend.name, 12);
+    
+    // Reset slides
+    document.querySelectorAll('.battle-slide').forEach(s => s.classList.remove('active'));
+    $('bslide-0').classList.add('active');
 }
+
+window.nextBattleSlide = function(idx) {
+    document.querySelectorAll('.battle-slide').forEach(s => s.classList.remove('active'));
+    const target = $('bslide-' + idx);
+    if (!target) return;
+    target.classList.add('active');
+    
+    const bd = battleData;
+    
+    if (idx === 1) {
+        // Round 1: Media
+        $('b-lbl-fr1').textContent = truncate(bd.friend.name, 10);
+        animateValue($('b-my-media'), 0, bd.me.media, 1000);
+        animateValue($('b-fr-media'), 0, bd.friend.media, 1000);
+        
+        setTimeout(() => {
+            let t = $('b-win-media');
+            if (bd.me.media > bd.friend.media) { t.textContent = "Hai la media più alta! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.media < bd.friend.media) { t.textContent = "Vince " + bd.friend.name + " +1"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Pareggio perfetto!"; t.style.color = '#fff'; }
+        }, 1100);
+    }
+    else if (idx === 2) {
+        // Round 2: Voti Count
+        $('b-lbl-fr2').textContent = truncate(bd.friend.name, 10);
+        animateValue($('b-my-count'), 0, bd.me.count, 1000);
+        animateValue($('b-fr-count'), 0, bd.friend.count, 1000);
+        
+        setTimeout(() => {
+            let t = $('b-win-count');
+            if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.count < bd.friend.count) { t.textContent = "Lavora di più! Punto a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Stesso numero di voti!"; t.style.color = '#fff'; }
+        }, 1100);
+    }
+    else if (idx === 3) {
+        // Round 3: Best Subject
+        $('b-my-best-sub').textContent = truncate(bd.me.bestSub, 15);
+        $('b-fr-best-sub').textContent = truncate(bd.friend.bestSub, 15);
+        animateValue($('b-my-best-val'), 0, bd.me.bestVal, 1000);
+        animateValue($('b-fr-best-val'), 0, bd.friend.bestVal, 1000);
+        
+        setTimeout(() => {
+            let t = $('b-win-best');
+            if (bd.me.bestVal > bd.friend.bestVal) { t.textContent = "Picco più alto! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.bestVal < bd.friend.bestVal) { t.textContent = "Miglior eccellenza a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Cervelloni alla pari!"; t.style.color = '#fff'; }
+        }, 1100);
+    }
+    else if (idx === 4) {
+        // Round 4: Radar
+        const allSubjects = new Set([
+            ...Object.keys(bd.me.materie),
+            ...Object.keys(bd.friend.materie)
+        ]);
+        const labels = Array.from(allSubjects);
+        const myData = labels.map(sub => bd.me.materie[sub] ? bd.me.materie[sub].media : null);
+        const frData = labels.map(sub => bd.friend.materie[sub] || null);
+
+        Chart.defaults.color = 'rgba(255,255,255,0.7)';
+        const ctx = $('battleRadarChart').getContext('2d');
+        if (compareChartInstance) compareChartInstance.destroy();
+        compareChartInstance = new Chart(ctx, {
+            type: 'radar',
+            data: {
+                labels: labels.map(l => truncate(l, 10)),
+                datasets: [
+                    { label: 'Tu', data: myData, backgroundColor: 'rgba(37, 99, 235, 0.4)', borderColor: '#60a5fa', pointBackgroundColor: '#60a5fa', borderWidth: 2 },
+                    { label: bd.friend.name, data: frData, backgroundColor: 'rgba(16, 185, 129, 0.4)', borderColor: '#34d399', pointBackgroundColor: '#34d399', borderWidth: 2 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        min: 0, max: 10, ticks: { stepSize: 2, color: 'rgba(255,255,255,0.5)', backdropColor: 'transparent' },
+                        grid: { color: 'rgba(255,255,255,0.1)' },
+                        angleLines: { color: 'rgba(255,255,255,0.1)' },
+                        pointLabels: { color: 'rgba(255,255,255,0.9)', font: { size: 10, weight: 'bold' } }
+                    }
+                },
+                plugins: { legend: { labels: { color: '#fff', font: { weight: 'bold' } } } }
+            }
+        });
+        
+        // Reset Chart defaults to normal after drawing (for other charts in app)
+        setTimeout(() => { Chart.defaults.color = State.theme === 'dark' ? '#8b8b9e' : '#6b6b80'; }, 100);
+    }
+    else if (idx === 5) {
+        // Final Result
+        const winEl = $('b-final-winner');
+        const descEl = $('b-final-desc');
+        
+        if (bd.score.me > bd.score.friend) {
+            winEl.textContent = "🏆 HAI VINTO!";
+            winEl.style.color = '#fbbf24';
+            winEl.style.textShadow = '0 0 20px rgba(251, 191, 36, 0.5)';
+            descEl.textContent = `Hai dominato per ${bd.score.me} a ${bd.score.friend}. Che fenomeno!`;
+        } else if (bd.score.me < bd.score.friend) {
+            winEl.textContent = "☠️ SCONFITTA";
+            winEl.style.color = '#ef4444';
+            winEl.style.textShadow = '0 0 20px rgba(239, 68, 68, 0.5)';
+            descEl.textContent = `${bd.friend.name} ha vinto ${bd.score.friend} a ${bd.score.me}. Devi studiare di più!`;
+        } else {
+            winEl.textContent = "🤝 PAREGGIO";
+            winEl.style.color = '#60a5fa';
+            winEl.style.textShadow = '0 0 20px rgba(96, 165, 250, 0.5)';
+            descEl.textContent = `Avete pareggiato ${bd.score.me} a ${bd.score.friend}. Siete sullo stesso livello!`;
+        }
+    }
+};
+
+window.closeBattle = function() {
+    $('battle-overlay').style.display = 'none';
+    if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
+    // Clean up texts
+    $('b-win-media').textContent = '';
+    $('b-win-count').textContent = '';
+    $('b-win-best').textContent = '';
+};
+

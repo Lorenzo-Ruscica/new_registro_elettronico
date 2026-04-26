@@ -351,22 +351,84 @@
                         <p id="compare-error" style="color: var(--c-danger); margin-top: 12px; font-weight: 600; display: none;"></p>
                     </div>
                 </div>
+                </div>
 
-                <div class="card" id="compare-result-card" style="display: none;">
-                    <div class="card-header">
-                        <h3>Risultato Confronto</h3>
-                    </div>
-                    <div class="dash-grid" style="margin-bottom: 24px;">
-                        <div class="kpi-card" style="text-align: center;">
-                            <div class="kpi-label">Tu</div>
-                            <strong class="kpi-val" id="comp-my-media" style="color: var(--c-primary);">0.00</strong>
+                <!-- ══════════════════════ BATTLE OVERLAY ══════════════════════ -->
+                <div id="battle-overlay" class="battle-overlay" style="display: none;">
+                    <div class="battle-slide" id="bslide-0">
+                        <h2 class="bslide-title" style="font-size: 2.5rem; text-align: center; color: white;">Sfida Accademica</h2>
+                        <div class="vs-container">
+                            <div class="vs-side me"><div class="vs-avatar" id="b-my-av">T</div><div class="vs-name">Tu</div></div>
+                            <div class="vs-badge">VS</div>
+                            <div class="vs-side friend"><div class="vs-avatar" id="b-fr-av">A</div><div class="vs-name" id="b-fr-name">Amico</div></div>
                         </div>
-                        <div class="kpi-card" style="text-align: center;">
-                            <div class="kpi-label" id="comp-friend-name">Amico</div>
-                            <strong class="kpi-val" id="comp-friend-media" style="color: var(--c-ok);">0.00</strong>
-                        </div>
+                        <button class="btn-cta battle-next" onclick="nextBattleSlide(1)">Inizia lo Scontro <i class="fa-solid fa-bolt"></i></button>
+                        <button class="btn-pill battle-close" onclick="closeBattle()"><i class="fa-solid fa-xmark"></i> Esci</button>
                     </div>
-                    <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="compareRadarChart"></canvas></div></div>
+
+                    <div class="battle-slide" id="bslide-1">
+                        <h3 class="bslide-subtitle">Round 1</h3>
+                        <h2 class="bslide-title">Media Globale</h2>
+                        <div class="battle-compare-row">
+                            <div class="b-stat me">
+                                <span class="b-stat-val" id="b-my-media">0.0</span>
+                                <span class="b-stat-label">Tu</span>
+                            </div>
+                            <div class="b-stat friend">
+                                <span class="b-stat-val" id="b-fr-media">0.0</span>
+                                <span class="b-stat-label" id="b-lbl-fr1">Amico</span>
+                            </div>
+                        </div>
+                        <div class="b-winner-text" id="b-win-media"></div>
+                        <button class="btn-cta battle-next" onclick="nextBattleSlide(2)">Prossimo Round <i class="fa-solid fa-arrow-right"></i></button>
+                    </div>
+
+                    <div class="battle-slide" id="bslide-2">
+                        <h3 class="bslide-subtitle">Round 2</h3>
+                        <h2 class="bslide-title">Quantità di Voti</h2>
+                        <div class="battle-compare-row">
+                            <div class="b-stat me">
+                                <span class="b-stat-val" id="b-my-count">0</span>
+                                <span class="b-stat-label">Tu</span>
+                            </div>
+                            <div class="b-stat friend">
+                                <span class="b-stat-val" id="b-fr-count">0</span>
+                                <span class="b-stat-label" id="b-lbl-fr2">Amico</span>
+                            </div>
+                        </div>
+                        <div class="b-winner-text" id="b-win-count"></div>
+                        <button class="btn-cta battle-next" onclick="nextBattleSlide(3)">Avanti <i class="fa-solid fa-arrow-right"></i></button>
+                    </div>
+
+                    <div class="battle-slide" id="bslide-3">
+                        <h3 class="bslide-subtitle">Round 3</h3>
+                        <h2 class="bslide-title">Materia Migliore</h2>
+                        <div class="battle-compare-row split">
+                            <div class="b-stat me">
+                                <span class="b-stat-subject" id="b-my-best-sub">Materia</span>
+                                <span class="b-stat-val" id="b-my-best-val">0.0</span>
+                            </div>
+                            <div class="b-stat friend">
+                                <span class="b-stat-subject" id="b-fr-best-sub">Materia</span>
+                                <span class="b-stat-val" id="b-fr-best-val">0.0</span>
+                            </div>
+                        </div>
+                        <div class="b-winner-text" id="b-win-best"></div>
+                        <button class="btn-cta battle-next" onclick="nextBattleSlide(4)">Lo Scontro Finale <i class="fa-solid fa-meteor"></i></button>
+                    </div>
+
+                    <div class="battle-slide" id="bslide-4">
+                        <h2 class="bslide-title">Scontro Diretto</h2>
+                        <div class="chart-wrap-tall" style="background: rgba(255,255,255,0.05); border-radius: 20px; padding: 16px; margin: 20px 0;"><canvas id="battleRadarChart"></canvas></div>
+                        <button class="btn-cta battle-next" onclick="nextBattleSlide(5)">Scopri il Vincitore <i class="fa-solid fa-trophy"></i></button>
+                    </div>
+
+                    <div class="battle-slide" id="bslide-5">
+                        <h3 class="bslide-subtitle">Risultato Finale</h3>
+                        <h2 class="bslide-title" id="b-final-winner" style="font-size: 3rem; color: #fbbf24; text-shadow: 0 0 20px rgba(251, 191, 36, 0.5); margin: 20px 0;">Vinci Tu!</h2>
+                        <p id="b-final-desc" style="color: rgba(255,255,255,0.8); margin-bottom: 30px; font-size: 1.2rem; text-align: center;">Hai dominato su più fronti.</p>
+                        <button class="btn-cta battle-next" onclick="closeBattle()">Torna alla Home</button>
+                    </div>
                 </div>
             </section>
 
