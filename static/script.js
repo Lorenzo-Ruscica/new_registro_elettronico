@@ -2772,63 +2772,91 @@ function startBattle(friendData) {
     
     // Reset slides
     document.querySelectorAll('.battle-slide').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.story-fill').forEach(f => {
+        f.style.transition = 'none'; f.style.width = '0%';
+    });
+    
+    const bg = $('battle-bg');
+    if (bg) bg.className = 'battle-bg bg-intro';
     $('bslide-0').classList.add('active');
+    
+    startBattleParticles();
 }
 
+let battleTimer = null;
+const STORY_DURATION = 5000;
+
 window.nextBattleSlide = function(idx) {
+    if (battleTimer) clearTimeout(battleTimer);
+
     document.querySelectorAll('.battle-slide').forEach(s => s.classList.remove('active'));
     const target = $('bslide-' + idx);
     if (!target) return;
     target.classList.add('active');
     
+    // Animate previous progress bars to full, current to growing
+    for (let i = 0; i <= 5; i++) {
+        const fill = $('sb-' + i);
+        if (!fill) continue;
+        if (i < idx) {
+            fill.style.transition = 'none'; fill.style.width = '100%';
+        } else if (i === idx) {
+            fill.style.transition = `width ${STORY_DURATION}ms linear`;
+            setTimeout(() => { fill.style.width = '100%'; }, 50);
+        } else {
+            fill.style.transition = 'none'; fill.style.width = '0%';
+        }
+    }
+
     const bd = battleData;
     
+    // Reset winner texts
+    if (idx === 1) $('b-win-media').textContent = '';
+    if (idx === 2) $('b-win-count').textContent = '';
+    if (idx === 3) $('b-win-best').textContent = '';
+    
     if (idx === 1) {
-        // Round 1: Media
         $('b-lbl-fr1').textContent = truncate(bd.friend.name, 10);
-        animateValue($('b-my-media'), 0, bd.me.media, 1000);
-        animateValue($('b-fr-media'), 0, bd.friend.media, 1000);
+        animateValue($('b-my-media'), 0, bd.me.media, 1500);
+        animateValue($('b-fr-media'), 0, bd.friend.media, 1500);
         
         setTimeout(() => {
             let t = $('b-win-media');
-            if (bd.me.media > bd.friend.media) { t.textContent = "Hai la media più alta! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
-            else if (bd.me.media < bd.friend.media) { t.textContent = "Vince " + bd.friend.name + " +1"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Pareggio perfetto!"; t.style.color = '#fff'; }
-        }, 1100);
+            if (bd.me.media > bd.friend.media) { t.textContent = "Hai la media più alta! +1 🔥"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.media < bd.friend.media) { t.textContent = "Vince " + bd.friend.name + " +1 🥶"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Pareggio perfetto! ⚖️"; t.style.color = '#fff'; }
+        }, 1600);
+        battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
     else if (idx === 2) {
-        // Round 2: Voti Count
         $('b-lbl-fr2').textContent = truncate(bd.friend.name, 10);
-        animateValue($('b-my-count'), 0, bd.me.count, 1000);
-        animateValue($('b-fr-count'), 0, bd.friend.count, 1000);
+        animateValue($('b-my-count'), 0, bd.me.count, 1500);
+        animateValue($('b-fr-count'), 0, bd.friend.count, 1500);
         
         setTimeout(() => {
             let t = $('b-win-count');
-            if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
-            else if (bd.me.count < bd.friend.count) { t.textContent = "Lavora di più! Punto a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Stesso numero di voti!"; t.style.color = '#fff'; }
-        }, 1100);
+            if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1 📚"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.count < bd.friend.count) { t.textContent = "Lavora di più! Punto a " + bd.friend.name + " 📉"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Stesso numero di voti! 🤝"; t.style.color = '#fff'; }
+        }, 1600);
+        battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
     else if (idx === 3) {
-        // Round 3: Best Subject
         $('b-my-best-sub').textContent = truncate(bd.me.bestSub, 15);
         $('b-fr-best-sub').textContent = truncate(bd.friend.bestSub, 15);
-        animateValue($('b-my-best-val'), 0, bd.me.bestVal, 1000);
-        animateValue($('b-fr-best-val'), 0, bd.friend.bestVal, 1000);
+        animateValue($('b-my-best-val'), 0, bd.me.bestVal, 1500);
+        animateValue($('b-fr-best-val'), 0, bd.friend.bestVal, 1500);
         
         setTimeout(() => {
             let t = $('b-win-best');
-            if (bd.me.bestVal > bd.friend.bestVal) { t.textContent = "Picco più alto! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
-            else if (bd.me.bestVal < bd.friend.bestVal) { t.textContent = "Miglior eccellenza a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Cervelloni alla pari!"; t.style.color = '#fff'; }
-        }, 1100);
+            if (bd.me.bestVal > bd.friend.bestVal) { t.textContent = "Picco più alto! +1 🚀"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.bestVal < bd.friend.bestVal) { t.textContent = "Miglior eccellenza a " + bd.friend.name + " ⭐"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Cervelloni alla pari! 🧠"; t.style.color = '#fff'; }
+        }, 1600);
+        battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
     else if (idx === 4) {
-        // Round 4: Radar
-        const allSubjects = new Set([
-            ...Object.keys(bd.me.materie),
-            ...Object.keys(bd.friend.materie)
-        ]);
+        const allSubjects = new Set([...Object.keys(bd.me.materie), ...Object.keys(bd.friend.materie)]);
         const labels = Array.from(allSubjects);
         const myData = labels.map(sub => bd.me.materie[sub] ? bd.me.materie[sub].media : null);
         const frData = labels.map(sub => bd.friend.materie[sub] || null);
@@ -2848,50 +2876,98 @@ window.nextBattleSlide = function(idx) {
             options: {
                 responsive: true, maintainAspectRatio: false,
                 scales: {
-                    r: {
-                        min: 0, max: 10, ticks: { stepSize: 2, color: 'rgba(255,255,255,0.5)', backdropColor: 'transparent' },
-                        grid: { color: 'rgba(255,255,255,0.1)' },
-                        angleLines: { color: 'rgba(255,255,255,0.1)' },
-                        pointLabels: { color: 'rgba(255,255,255,0.9)', font: { size: 10, weight: 'bold' } }
-                    }
+                    r: { min: 0, max: 10, ticks: { stepSize: 2, color: 'rgba(255,255,255,0.5)', backdropColor: 'transparent' }, grid: { color: 'rgba(255,255,255,0.1)' }, angleLines: { color: 'rgba(255,255,255,0.1)' }, pointLabels: { color: 'rgba(255,255,255,0.9)', font: { size: 10, weight: 'bold' } } }
                 },
                 plugins: { legend: { labels: { color: '#fff', font: { weight: 'bold' } } } }
             }
         });
-        
-        // Reset Chart defaults to normal after drawing (for other charts in app)
         setTimeout(() => { Chart.defaults.color = State.theme === 'dark' ? '#8b8b9e' : '#6b6b80'; }, 100);
+        
+        battleTimer = setTimeout(() => nextBattleSlide(idx + 1), 6000); // Give radar chart more time
     }
     else if (idx === 5) {
-        // Final Result
+        const bg = $('battle-bg');
+        if (bg) bg.className = 'battle-bg bg-winner'; // Change background
+        
         const winEl = $('b-final-winner');
         const descEl = $('b-final-desc');
         
         if (bd.score.me > bd.score.friend) {
-            winEl.textContent = "🏆 HAI VINTO!";
-            winEl.style.color = '#fbbf24';
-            winEl.style.textShadow = '0 0 20px rgba(251, 191, 36, 0.5)';
+            winEl.innerHTML = "🏆 HAI VINTO! 🏆";
+            winEl.style.color = '#fbbf24'; winEl.style.textShadow = '0 0 20px rgba(251, 191, 36, 0.5)';
             descEl.textContent = `Hai dominato per ${bd.score.me} a ${bd.score.friend}. Che fenomeno!`;
+            createConfetti();
         } else if (bd.score.me < bd.score.friend) {
-            winEl.textContent = "☠️ SCONFITTA";
-            winEl.style.color = '#ef4444';
-            winEl.style.textShadow = '0 0 20px rgba(239, 68, 68, 0.5)';
+            winEl.innerHTML = "☠️ SCONFITTA ☠️";
+            winEl.style.color = '#ef4444'; winEl.style.textShadow = '0 0 20px rgba(239, 68, 68, 0.5)';
             descEl.textContent = `${bd.friend.name} ha vinto ${bd.score.friend} a ${bd.score.me}. Devi studiare di più!`;
         } else {
-            winEl.textContent = "🤝 PAREGGIO";
-            winEl.style.color = '#60a5fa';
-            winEl.style.textShadow = '0 0 20px rgba(96, 165, 250, 0.5)';
+            winEl.innerHTML = "🤝 PAREGGIO 🤝";
+            winEl.style.color = '#60a5fa'; winEl.style.textShadow = '0 0 20px rgba(96, 165, 250, 0.5)';
             descEl.textContent = `Avete pareggiato ${bd.score.me} a ${bd.score.friend}. Siete sullo stesso livello!`;
+            createConfetti();
         }
     }
 };
 
 window.closeBattle = function() {
+    if (battleTimer) clearTimeout(battleTimer);
     $('battle-overlay').style.display = 'none';
     if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
     // Clean up texts
     $('b-win-media').textContent = '';
     $('b-win-count').textContent = '';
     $('b-win-best').textContent = '';
+    const parts = $('battle-particles');
+    if (parts) parts.innerHTML = ''; // clear particles
 };
 
+// --- Particles System for Battle ---
+let particlesInterval;
+function startBattleParticles() {
+    const container = $('battle-particles');
+    if (!container) return;
+    container.innerHTML = '';
+    if (particlesInterval) clearInterval(particlesInterval);
+    
+    // Spawn floating orbs
+    particlesInterval = setInterval(() => {
+        if ($('battle-overlay').style.display === 'none') { clearInterval(particlesInterval); return; }
+        const p = document.createElement('div');
+        p.style.position = 'absolute';
+        p.style.bottom = '-20px';
+        p.style.left = Math.random() * 100 + 'vw';
+        p.style.width = Math.random() * 10 + 5 + 'px';
+        p.style.height = p.style.width;
+        p.style.background = Math.random() > 0.5 ? 'rgba(96, 165, 250, 0.6)' : 'rgba(52, 211, 153, 0.6)';
+        p.style.borderRadius = '50%';
+        p.style.boxShadow = '0 0 10px currentColor';
+        p.style.transition = 'transform 4s linear, opacity 4s ease-out';
+        p.style.opacity = '1';
+        container.appendChild(p);
+        
+        setTimeout(() => {
+            p.style.transform = `translateY(-100vh) translateX(${(Math.random()-0.5)*100}px)`;
+            p.style.opacity = '0';
+        }, 50);
+        setTimeout(() => p.remove(), 4050);
+    }, 300);
+}
+
+function createConfetti() {
+    const container = $('battle-particles');
+    if (!container) return;
+    for (let i = 0; i < 100; i++) {
+        const c = document.createElement('div');
+        c.style.position = 'absolute';
+        c.style.top = '-10px';
+        c.style.left = Math.random() * 100 + 'vw';
+        c.style.width = '10px'; c.style.height = '20px';
+        c.style.background = `hsl(${Math.random() * 360}, 100%, 50%)`;
+        c.style.transition = `transform ${Math.random()*2 + 2}s cubic-bezier(0.25, 0.46, 0.45, 0.94)`;
+        container.appendChild(c);
+        setTimeout(() => {
+            c.style.transform = `translateY(100vh) rotate(${Math.random()*720}deg) translateX(${(Math.random()-0.5)*200}px)`;
+        }, 50);
+    }
+}
