@@ -154,6 +154,9 @@
                 <a href="#" class="sb-link" data-view="voti">
                     <i class="fa-solid fa-star-half-stroke"></i><span>Voti</span>
                 </a>
+                <a href="#" class="sb-link" data-view="confronta">
+                    <i class="fa-solid fa-users-viewfinder"></i><span>Confronta Voti</span>
+                </a>
                 <a href="#" class="sb-link" data-view="monitoraggio">
                     <i class="fa-solid fa-calculator"></i><span>Monitoraggio</span>
                 </a>
@@ -322,6 +325,49 @@
                 </div>
 
 
+            </section>
+
+            <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
+            <section class="view" id="view-confronta">
+                <div class="dash-grid" style="margin-bottom: 24px; grid-template-columns: 1fr 1fr;">
+                    <div class="card" style="text-align: center; padding: 32px;">
+                        <div style="font-size: 3rem; color: var(--c-primary); margin-bottom: 16px;"><i class="fa-solid fa-user-astronaut"></i></div>
+                        <h3 style="margin-bottom: 8px;">Il Tuo Codice Amico</h3>
+                        <p style="color: var(--c-muted); margin-bottom: 24px; font-size: 0.9rem;">Condividi questo codice con un tuo compagno per confrontare i voti in modo anonimo.</p>
+                        <div id="my-share-code" style="font-size: 2rem; font-weight: 900; letter-spacing: 4px; background: var(--c-surface-3); padding: 16px; border-radius: 12px; margin-bottom: 16px; user-select: all;">------</div>
+                        <button class="btn-cta" id="btn-generate-code" style="width: 100%;">Genera Nuovo Codice</button>
+                    </div>
+
+                    <div class="card" style="text-align: center; padding: 32px;">
+                        <div style="font-size: 3rem; color: var(--c-ok); margin-bottom: 16px;"><i class="fa-solid fa-handshake-angle"></i></div>
+                        <h3 style="margin-bottom: 8px;">Confronta Statistiche</h3>
+                        <p style="color: var(--c-muted); margin-bottom: 24px; font-size: 0.9rem;">Inserisci qui il codice di un tuo amico per vedere chi ha la media più alta!</p>
+                        
+                        <div class="field-wrap" style="margin-bottom: 16px;">
+                            <i class="fa-solid fa-key field-ico"></i>
+                            <input type="text" id="friend-code-input" class="field-input" placeholder="Es. A1B2C3" style="text-transform: uppercase; text-align: center; font-weight: bold; letter-spacing: 2px;">
+                        </div>
+                        <button class="btn-cta" id="btn-compare-code" style="width: 100%; background: var(--c-ok); color: white; border: none;"><i class="fa-solid fa-magnifying-glass-chart"></i> Confronta</button>
+                        <p id="compare-error" style="color: var(--c-danger); margin-top: 12px; font-weight: 600; display: none;"></p>
+                    </div>
+                </div>
+
+                <div class="card" id="compare-result-card" style="display: none;">
+                    <div class="card-header">
+                        <h3>Risultato Confronto</h3>
+                    </div>
+                    <div class="dash-grid" style="margin-bottom: 24px;">
+                        <div class="kpi-card" style="text-align: center;">
+                            <div class="kpi-label">Tu</div>
+                            <strong class="kpi-val" id="comp-my-media" style="color: var(--c-primary);">0.00</strong>
+                        </div>
+                        <div class="kpi-card" style="text-align: center;">
+                            <div class="kpi-label" id="comp-friend-name">Amico</div>
+                            <strong class="kpi-val" id="comp-friend-media" style="color: var(--c-ok);">0.00</strong>
+                        </div>
+                    </div>
+                    <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="compareRadarChart"></canvas></div></div>
+                </div>
             </section>
 
             <!-- ══════════════════════ VOTI ══════════════════════ -->

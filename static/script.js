@@ -218,6 +218,7 @@ const pageTitles = {
     note:      'Note Disciplinari',
     changelog: 'Diario Aggiornamenti',
     personalizza: 'Personalizza Interfaccia',
+    confronta: 'Confronta Voti',
 };
 
 function navigateTo(view) {
@@ -2653,3 +2654,134 @@ if ($('refresh-school-stats')) {
     };
 }
 
+// ────────────────────────────────────────────────────
+// CONFRONTA VOTI LOGIC
+// ────────────────────────────────────────────────────
+if ($('btn-generate-code')) {
+    $('btn-generate-code').addEventListener('click', async () => {
+        const btn = $('btn-generate-code');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Generazione...';
+        try {
+            const res = await fetch('/api/share/generate', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                $('my-share-code').textContent = data.code;
+            } else {
+                alert(data.error || 'Errore durante la generazione');
+            }
+        } catch (err) {
+            alert('Errore di connessione');
+        }
+        btn.disabled = false;
+        btn.innerHTML = 'Genera Nuovo Codice';
+    });
+}
+
+if ($('btn-compare-code')) {
+    $('btn-compare-code').addEventListener('click', async () => {
+        const input = $('friend-code-input').value.trim();
+        const errEl = $('compare-error');
+        const btn = $('btn-compare-code');
+        
+        errEl.style.display = 'none';
+        if (!input) {
+            errEl.textContent = 'Inserisci un codice valido.';
+            errEl.style.display = 'block';
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Ricerca...';
+        
+        try {
+            const res = await fetch(`/api/share/compare/${input}`);
+            const data = await res.json();
+            
+            if (data.success) {
+                renderCompareResult(data.data);
+            } else {
+                errEl.textContent = data.error || 'Errore durante il confronto';
+                errEl.style.display = 'block';
+            }
+        } catch (err) {
+            errEl.textContent = 'Errore di connessione.';
+            errEl.style.display = 'block';
+        }
+        
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-magnifying-glass-chart"></i> Confronta';
+    });
+}
+
+let compareChartInstance = null;
+function renderCompareResult(friendData) {
+    $('compare-result-card').style.display = 'block';
+    
+    // My Data
+    const myVoti = State.data.voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    const myVotiNums = myVoti.map(v => parseVoto(v.voto));
+    const myMedia = myVotiNums.length ? myVotiNums.reduce((a,b)=>a+b,0)/myVotiNums.length : 0;
+    
+    // Update KPI
+    $('comp-my-media').textContent = myMedia.toFixed(2);
+    $('comp-friend-name').textContent = friendData.name || 'Amico';
+    $('comp-friend-media').textContent = friendData.media_globale.toFixed(2);
+    
+    // Prepare Chart Data
+    const myMaterieMap = buildMaterieMap(myVoti);
+    
+    // Get all unique subjects between me and friend
+    const allSubjects = new Set([
+        ...Object.keys(myMaterieMap),
+        ...Object.keys(friendData.medie_materie)
+    ]);
+    
+    const labels = Array.from(allSubjects);
+    const myData = labels.map(sub => myMaterieMap[sub] ? myMaterieMap[sub].media : null);
+    const friendChartData = labels.map(sub => friendData.medie_materie[sub] || null);
+
+    const ctx = $('compareRadarChart').getContext('2d');
+    if (compareChartInstance) compareChartInstance.destroy();
+    
+    compareChartInstance = new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels: labels.map(l => truncate(l, 12)),
+            datasets: [
+                {
+                    label: 'Tu',
+                    data: myData,
+                    backgroundColor: 'rgba(37, 99, 235, 0.2)',
+                    borderColor: '#2563eb',
+                    pointBackgroundColor: '#2563eb',
+                    borderWidth: 2
+                },
+                {
+                    label: friendData.name || 'Amico',
+                    data: friendChartData,
+                    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                    borderColor: '#10b981',
+                    pointBackgroundColor: '#10b981',
+                    borderWidth: 2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                r: {
+                    min: 0,
+                    max: 10,
+                    ticks: { stepSize: 2 }
+                }
+            }
+        }
+    });
+    
+    // Scroll to result
+    setTimeout(() => {
+        $('compare-result-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 100);
+}

@@ -6,6 +6,8 @@ import time
 import threading
 import json
 import re
+import random
+import string
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -20,6 +22,9 @@ CACHE_DURATION = 3600
 
 # Variabili per l'online su Vercel: /tmp/ rimane tra un riavvio e l'altro della funzione container se non ci sono troppi cold boot
 SCHOOL_REGISTRY_FILE = "/tmp/school_registry.json"
+
+# Database temporaneo in RAM per i codici amico
+SHARE_DB = {}
 
 def get_school_stats():
     # Helper online DB: usa il file /tmp garantito da Vercel runtime
@@ -240,6 +245,61 @@ Oggi è il: {context_data.get('oggi', '')}
             
     # Se il loop finisce significa che tutti hanno dato 404
     return jsonify({"success": False, "error": "Errore API: 404 - Nessun modello Gemini trovato o supportato con questa chiave."})
+
+@app.route('/api/share/generate', methods=['POST'])
+def generate_share_code():
+    if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401
+    user = session['user']
+    if user not in GLOBAL_CACHE:
+        return jsonify({"error":"Dati non disponibili, fai prima la sincronizzazione"}),400
+    
+    existing_code = None
+    for code, data in SHARE_DB.items():
+        if data.get('username') == user:
+            existing_code = code
+            break
+            
+    if not existing_code:
+        chars = string.ascii_uppercase + string.digits
+        existing_code = ''.join(random.choice(chars) for _ in range(6))
+    
+    cached = GLOBAL_CACHE[user]
+    voti = cached.get("voti", [])
+    
+    materie = {}
+    for v in voti:
+        try:
+            val = str(v.get("voto", "")).replace(",", ".")
+            if not val or v.get("peso_zero"): continue
+            n = float(re.sub(r'[^0-9.]', '', val)) if any(c.isdigit() for c in val) else None
+            if n is not None:
+                mat = v.get("materia", "Sconosciuta")
+                if mat not in materie: materie[mat] = []
+                materie[mat].append(n)
+        except: continue
+        
+    medie_materie = {mat: round(sum(v)/len(v), 2) for mat, v in materie.items() if v}
+    all_voti = [v for lst in materie.values() for v in lst]
+    media_globale = round(sum(all_voti)/len(all_voti), 2) if all_voti else 0
+    
+    SHARE_DB[existing_code] = {
+        "username": user,
+        "name": cached.get("utente", {}).get("name", user),
+        "media_globale": media_globale,
+        "medie_materie": medie_materie,
+        "voti_count": len(all_voti)
+    }
+    
+    return jsonify({"success": True, "code": existing_code})
+
+@app.route('/api/share/compare/<code>', methods=['GET'])
+def compare_share_code(code):
+    if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401
+    code = code.upper()
+    if code not in SHARE_DB:
+        return jsonify({"success": False, "error": "Codice non trovato o scaduto."})
+        
+    return jsonify({"success": True, "data": SHARE_DB[code]})
 
 @app.route('/api/notizia/<notizia_id>')
 def api_notizia(notizia_id):
