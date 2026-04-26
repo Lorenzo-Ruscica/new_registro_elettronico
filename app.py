@@ -253,15 +253,16 @@ def generate_share_code():
     if user not in GLOBAL_CACHE:
         return jsonify({"error":"Dati non disponibili, fai prima la sincronizzazione"}),400
     
-    existing_code = None
+    # Rimuovi eventuali codici vecchi di questo utente per non intasare la memoria
+    codes_to_delete = []
     for code, data in SHARE_DB.items():
         if data.get('username') == user:
-            existing_code = code
-            break
+            codes_to_delete.append(code)
+    for c in codes_to_delete:
+        del SHARE_DB[c]
             
-    if not existing_code:
-        chars = string.ascii_uppercase + string.digits
-        existing_code = ''.join(random.choice(chars) for _ in range(6))
+    chars = string.ascii_uppercase + string.digits
+    new_code = ''.join(random.choice(chars) for _ in range(6))
     
     cached = GLOBAL_CACHE[user]
     voti = cached.get("voti", [])
@@ -282,7 +283,7 @@ def generate_share_code():
     all_voti = [v for lst in materie.values() for v in lst]
     media_globale = round(sum(all_voti)/len(all_voti), 2) if all_voti else 0
     
-    SHARE_DB[existing_code] = {
+    SHARE_DB[new_code] = {
         "username": user,
         "name": cached.get("utente", {}).get("name", user),
         "media_globale": media_globale,
@@ -290,7 +291,7 @@ def generate_share_code():
         "voti_count": len(all_voti)
     }
     
-    return jsonify({"success": True, "code": existing_code})
+    return jsonify({"success": True, "code": new_code})
 
 @app.route('/api/share/compare/<code>', methods=['GET'])
 def compare_share_code(code):
