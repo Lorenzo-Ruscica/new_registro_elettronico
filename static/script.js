@@ -2848,8 +2848,8 @@ window.sendFeedback = async function() {
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
     
     try {
-        // Usiamo Formspree come ponte per inoltrare alla tua mail senza credenziali server
-        const resp = await fetch('https://formspree.io/f/xvgzlowz', { 
+        // Usiamo la tua mail direttamente come endpoint per Formspree
+        const resp = await fetch('https://formspree.io/f/xvgzlowz'.replace('xvgzlowz', 'lorenzo.ruscica2008@gmail.com'), { 
             method: 'POST',
             mode: 'cors',
             headers: { 
@@ -2858,9 +2858,9 @@ window.sendFeedback = async function() {
             },
             body: JSON.stringify({ 
                 _subject: `EduTrack Feedback: ${type}`,
-                Tipo: type, 
-                Studente: (State.data && State.data.utente) ? State.data.utente.name : 'Utente EduTrack',
-                Messaggio: text 
+                tipo: type, 
+                studente: (State.data && State.data.utente) ? State.data.utente.name : 'Utente EduTrack',
+                messaggio: text 
             })
         });
         
@@ -2868,9 +2868,11 @@ window.sendFeedback = async function() {
             showToast("Feedback inviato con successo!", "success");
             closeFeedbackModal();
         } else {
-            showToast("Errore nell'invio. Riprova più tardi.", "error");
+            console.error("Formspree Error:", await resp.text());
+            showToast("Errore nell'invio. Verifica la tua mail per attivare Formspree.", "error");
         }
     } catch(e) {
+        console.error("Fetch Error:", e);
         showToast("Errore di connessione.", "error");
     } finally {
         btn.disabled = false;
