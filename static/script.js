@@ -91,6 +91,31 @@ function calculateAverage(votiArray) {
     return sumWeights > 0 ? sumWeighted / sumWeights : 0;
 }
 
+function triggerThanosSnap() {
+    const originalIcons = [];
+    const icons = document.querySelectorAll('i');
+    
+    // Suono o effetto aggiuntivo opzionale (visivo)
+    document.body.style.transition = 'filter 2s';
+    document.body.style.filter = 'sepia(0.5) hue-rotate(320deg)'; // Effetto "Infinito"
+
+    icons.forEach(icon => {
+        originalIcons.push({ el: icon, class: icon.className });
+        icon.className = 'fa-solid fa-hand-back-fist'; // Il guanto
+        icon.style.color = '#fbbf24'; // Oro
+        icon.style.textShadow = '0 0 15px rgba(251, 191, 36, 0.9)';
+    });
+
+    setTimeout(() => {
+        document.body.style.filter = '';
+        originalIcons.forEach(item => {
+            item.el.className = item.class;
+            item.el.style.color = '';
+            item.el.style.textShadow = '';
+        });
+    }, 30000);
+}
+
 // ────────────────────────────────────────────────────
 // THEME
 // ────────────────────────────────────────────────────
@@ -623,6 +648,11 @@ function populateDashboard(data) {
     const votiNums   = votiValidi.map(v => parseVoto(v.voto));
     const positivi = votiNums.filter(n => n >= 6).length;
     const negativi = votiNums.filter(n => n < 6).length;
+
+    // EVENTO THANOS: Perfettamente bilanciato...
+    if (positivi > 0 && positivi === negativi) {
+        triggerThanosSnap();
+    }
     const assenzeFull = data.assenze.filter(a => classifyAssenza(a) === 'assenza').length;
     const dagiust  = data.assenze.filter(a => !a.giustificata).length;
 
