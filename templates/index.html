@@ -18,14 +18,13 @@
     <meta property="og:title" content="EduTrack — Registro Elettronico Istituto Edoardo Agnelli">
     <meta property="og:description" content="La piattaforma moderna per gestire il tuo percorso scolastico all'Istituto Agnelli di Torino.">
     <meta property="og:url" content="https://{{ request.host }}">
-    <meta property="og:image" content="{{ url_for('static', filename='icons/icon-512.png') }}">
+    <meta property="og:image" content="{{ url_for('static', filename='icons/mia_icona.png') }}">
 
     
     <!-- PWA Manifest & Icons -->
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
-    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
-    <link rel="icon" type="image/png" sizes="512x512" href="{{ url_for('static', filename='icons/icon-512.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/mia_icona.png') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/mia_icona.png') }}">
     
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -286,13 +285,7 @@
                     </div>
                 </div>
 
-                <!-- Secondary Grid: Upcoming Homework -->
-                <div class="dash-grid" style="margin-bottom: 24px; grid-template-columns: 1fr;">
-                    <div class="card">
-                        <div class="card-header"><h3>Compiti Imminenti</h3><span class="card-badge" id="badge-compiti-imminenti">0</span></div>
-                        <ul class="event-list" id="dash-upcoming-compiti"></ul>
-                    </div>
-                </div>
+
 
 
             </section>
@@ -635,6 +628,16 @@
                             <option value="all">Tutte le notizie</option>
                             <option value="allegato">Con allegati</option>
                         </select>
+                    </div>
+                </div>
+
+                <div class="card" style="background: var(--c-surface-2); border-left: 4px solid var(--c-primary); margin-bottom: 24px; padding: 20px; display: flex; align-items: center; gap: 16px; border-radius: var(--radius-m);">
+                    <i class="fa-solid fa-screwdriver-wrench" style="color: var(--c-primary); font-size: 1.4rem;"></i>
+                    <div style="flex: 1;">
+                        <h4 style="margin: 0; font-weight: 800; font-size: 1rem; color:var(--c-text);">Notizie: Anteprima Limitata</h4>
+                        <p style="margin: 4px 0 0; font-size: 0.85rem; color: var(--c-muted); line-height: 1.4;">
+                            Questa sezione è attualmente <b>in costruzione</b>. Al momento è possibile visualizzare solo l'anteprima dei messaggi; le funzioni di lettura estesa e download allegati arriveranno nelle prossime versioni Beta.
+                        </p>
                     </div>
                 </div>
                 <div class="note-grid" id="notizie-body"></div>

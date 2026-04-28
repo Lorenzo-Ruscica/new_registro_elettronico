@@ -412,13 +412,19 @@ class MastercomAPI:
             return []
 
         soup = BeautifulSoup(res.text, 'html.parser')
-        note = []
+        note_set = set()
+        # Cerchiamo solo le card "foglia" (che non contengono altre card all'interno)
+        # per evitare che il testo venga duplicato prendendo sia il genitore che il figlio.
         elementi = soup.find_all('div', class_='card')
         for el in elementi:
-            testo = el.get_text(separator=" ", strip=True)
-            if testo and "Nessuna nota" not in testo:
-                note.append({"contenuto": testo})
-        return note
+            if not el.find('div', class_='card'):
+                testo = el.get_text(separator=" ", strip=True)
+                # Pulizia stringhe vuote o placeholder
+                if testo and len(testo) > 5 and "Nessuna nota" not in testo:
+                    note_set.add(testo)
+        
+        # Ritorna lista di dizionari unica
+        return [{"contenuto": t} for t in note_set]
 
     def get_orario(self):
         res = self._safe_request('orario')

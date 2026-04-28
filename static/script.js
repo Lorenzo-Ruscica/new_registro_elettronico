@@ -660,45 +660,7 @@ function populateDashboard(data) {
             </li>`;
         });
     }
-    // Upcoming Homework (Compiti Imminenti from Agenda)
-    const compitiEl = $('dash-upcoming-compiti');
-    if (compitiEl) {
-        compitiEl.innerHTML = '';
-        const today = new Date(); today.setHours(0,0,0,0);
-        const limit = new Date(today);
-        limit.setDate(today.getDate() + 2);
-        limit.setHours(23,59,59,999);
-        
-        // Use AGENDA for future deadlines
-        const upcoming = (data.agenda || [])
-            .filter(a => /compit|stud/i.test(a.tipo))
-            .filter(a => {
-                const d = parseDateIT(a.data);
-                return !isNaN(d.getTime()) && d >= today && d <= limit;
-            })
-            .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data))
-            .slice(0, 4);
-        
-        $('badge-compiti-imminenti').textContent = upcoming.length;
 
-        if (!upcoming.length) {
-            compitiEl.innerHTML = `<li class="ev-item"><div class="ev-body"><div class="ev-title" style="color:var(--c-muted)">Nessun compito nei prossimi 2 giorni</div></div></li>`;
-        } else {
-            upcoming.forEach(c => {
-                compitiEl.innerHTML += `
-                <li class="ev-item">
-                    <div class="ev-dot warn"></div>
-                    <div class="ev-body">
-                        <div class="ev-title">${truncate(c.titolo, 70)}</div>
-                        <div class="ev-meta">
-                            <span><i class='fa-regular fa-calendar'></i> ${c.data}</span>
-                            <span class="badge badge-muted">${c.tipo}</span>
-                        </div>
-                    </div>
-                </li>`;
-            });
-        }
-    }
 
     renderSubjectBars(data.voti);
 
