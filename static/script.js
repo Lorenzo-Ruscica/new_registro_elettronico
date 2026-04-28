@@ -2063,7 +2063,6 @@ function renderAiInsights(insights) {
 }
 
 // ────────────────────────────────────────────────────
-// MARCO LA VALLE MODE (MEME)
 // ────────────────────────────────────────────────────
 let marcoInterval = null;
 const marcoBtn = $('marco-mode-btn');
