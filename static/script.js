@@ -74,6 +74,23 @@ function animateValue(el, start, end, duration = 800) {
     requestAnimationFrame(step);
 }
 
+function calculateAverage(votiArray) {
+    const validi = votiArray.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    if (!validi.length) return 0;
+    
+    let sumWeighted = 0;
+    let sumWeights = 0;
+    
+    validi.forEach(v => {
+        const val = parseVoto(v.voto);
+        const p = v.peso !== undefined ? v.peso : 1.0;
+        sumWeighted += (val * p);
+        sumWeights += p;
+    });
+    
+    return sumWeights > 0 ? sumWeighted / sumWeights : 0;
+}
+
 // ────────────────────────────────────────────────────
 // THEME
 // ────────────────────────────────────────────────────
@@ -602,8 +619,8 @@ function populateAll(data) {
 // ── DASHBOARD ──────────────────────────────────────
 function populateDashboard(data) {
     const votiValidi = data.voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    const media = calculateAverage(data.voti);
     const votiNums   = votiValidi.map(v => parseVoto(v.voto));
-    const media    = votiNums.length ? (votiNums.reduce((a,b) => a+b,0) / votiNums.length) : 0;
     const positivi = votiNums.filter(n => n >= 6).length;
     const negativi = votiNums.filter(n => n < 6).length;
     const assenzeFull = data.assenze.filter(a => classifyAssenza(a) === 'assenza').length;
@@ -740,10 +757,7 @@ function renderSubjectBars(voti) {
     const entries = Object.entries(materieMap).sort((a,b) => b[1].media - a[1].media);
     
     // Calcolo Media Totale weighted
-    const validi = voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
-    const mediaTot = validi.length > 0 
-        ? validi.reduce((acc, v) => acc + parseVoto(v.voto), 0) / validi.length
-        : 0;
+    const mediaTot = calculateAverage(voti);
 
     if (mediaTotEl) {
         mediaTotEl.textContent = `Media: ${mediaTot.toFixed(2)}`;
@@ -801,7 +815,9 @@ function renderVotiTable(voti) {
             
         const nomeMateria = v.peso_zero 
             ? `${v.materia} <span class="badge badge-warn" style="margin-left:8px; font-size:0.6rem;">Non fa media</span>` 
-            : v.materia;
+            : (v.peso && v.peso < 0.99) 
+                ? `${v.materia} <span class="badge" style="margin-left:8px; font-size:0.6rem; background:rgba(255,255,255,0.05); border:1px solid var(--c-border); color:var(--c-muted);">Peso: ${Math.round(v.peso*100)}%</span>`
+                : v.materia;
             
         const descrHTML = v.descrizione 
             ? `<div style="font-size:0.8rem; color:var(--c-muted); margin-top:6px; font-weight:500; font-style:italic; line-height:1.3; max-width:80%;">${v.descrizione}</div>` 
@@ -1477,15 +1493,21 @@ function promptModalNotizia(data) {
 // ── UTILITY: Medie per Materia ──────────────────────
 function buildMaterieMap(voti) {
     const map = {};
+    // Raggruppa i voti per materia
     voti.forEach(v => {
         const n = parseVoto(v.voto);
         if (n === null || v.peso_zero) return;
-        if (!map[v.materia]) map[v.materia] = { sum:0, count:0, media:0, voti:[] };
-        map[v.materia].sum   += n;
-        map[v.materia].count += 1;
-        map[v.materia].voti.push(n);
+        if (!map[v.materia]) map[v.materia] = { voti: [] };
+        map[v.materia].voti.push(v);
     });
-    Object.keys(map).forEach(k => { map[k].media = map[k].sum / map[k].count; });
+    
+    // Calcola la media pesata per ogni materia
+    Object.keys(map).forEach(materia => {
+        const data = map[materia];
+        data.media = calculateAverage(data.voti);
+        data.count = data.voti.length;
+    });
+    
     return map;
 }
 
@@ -2438,20 +2460,23 @@ function populateMonitoraggio(voti) {
         let hasInsufficienze = false;
         
         materie.forEach(m => {
-            const votiMateria = monitVotiData.filter(v => v.materia === m).map(v => parseVoto(v.voto));
+            const votiMateria = monitVotiData.filter(v => v.materia === m);
             if(votiMateria.length > 0) {
-                const avg = votiMateria.reduce((a, b) => a+b, 0) / votiMateria.length;
+                const avg = calculateAverage(votiMateria);
                 if(avg < 6) {
                     hasInsufficienze = true;
-                    // Calcolo rec rapido.
+                    // Calcolo rec rapido (semplificato a peso 1.0 per semplicità, o potremmo migliorarlo)
                     let target = 6.0;
                     let numExtra = 1;
-                    let sum = votiMateria.reduce((a,b)=>a+b,0);
-                    let count = votiMateria.length;
-                    let neededSum = (target * (count + numExtra)) - sum;
+                    
+                    // sumWeighted = currentSum; targetMedia = (currentSum + x) / (currentWeights + 1)
+                    let sumWeighted = votiMateria.reduce((acc, v) => acc + (parseVoto(v.voto) * (v.peso || 1.0)), 0);
+                    let sumWeights = votiMateria.reduce((acc, v) => acc + (v.peso || 1.0), 0);
+                    
+                    let neededSum = (target * (sumWeights + 1)) - sumWeighted;
                     while (neededSum / numExtra > 10.0 && numExtra < 10) {
                         numExtra++;
-                        neededSum = (target * (count + numExtra)) - sum;
+                        neededSum = (target * (sumWeights + numExtra)) - sumWeighted;
                     }
                     
                     let recTxt = `<span style="font-weight:700;">Serve:</span> ${neededSum.toFixed(2)}`;
@@ -2482,6 +2507,9 @@ function populateMonitoraggio(voti) {
             }
         });
         
+        const title = $('monit-insuff-title');
+        if(title) title.style.display = hasInsufficienze ? 'block' : 'none';
+
         if(!hasInsufficienze) {
             insuffCont.innerHTML = `<div style="grid-column: 1 / -1; padding:24px; text-align:center; color:var(--c-muted); background:var(--c-surface-2); border-radius:12px; border:1px solid var(--c-border);"><i class="fa-solid fa-check-circle" style="color:var(--c-ok); font-size:2rem; margin-bottom:10px;"></i><br><b style="color:var(--c-text);">Ottimo lavoro!</b><br>Non hai nessuna insufficienza in questo periodo.</div>`;
         }

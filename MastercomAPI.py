@@ -172,17 +172,23 @@ class MastercomAPI:
                         if txt and txt.lower() not in ["scritto", "orale", "pratico", "grafico", "test", "interrogazione"]:
                             desc_parts.append(txt)
                     descrizione = " | ".join(desc_parts)
-                
             # Pulizia eventuale del tipo qualora sia incastrato ma non sia l'intera stringa
             if descrizione and tipo and tipo.strip() != "—" and len(tipo.strip()) > 3:
                 descrizione = re.sub(rf"(?i)\b{re.escape(tipo.strip())}\b", "", descrizione).strip(' |')
-            
+
+            # Estrazione Peso (es 20%, 50%...)
+            peso = 1.0
+            peso_match = re.search(r"(\d+)%", riga.text)
+            if peso_match:
+                peso = float(peso_match.group(1)) / 100.0
+
             risultati.append({
                 "materia": materia, 
                 "voto": voto, 
                 "valore": valore,
                 "data": data, 
                 "tipo": tipo, 
+                "peso": peso,
                 "peso_zero": peso_zero,
                 "descrizione": descrizione
             })
