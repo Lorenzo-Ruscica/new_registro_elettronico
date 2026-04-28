@@ -874,8 +874,6 @@ function renderAgenda(agenda, filter) {
 
 function parseDateIT(str) {
     if (!str) return new Date(NaN);
-    
-    // Cerca pattern DD/MM o DD/MM/YYYY anche all'interno di stringhe (es. "Lunedì 24/02")
     const m = str.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
     if (m) {
         let d = parseInt(m[1], 10);
@@ -884,8 +882,6 @@ function parseDateIT(str) {
         if (y < 100) y += 2000;
         return new Date(y, mo - 1, d);
     }
-    
-    // YYYY-MM-DD
     if (str.includes('-')) {
         const parts = str.split('-');
         if (parts.length === 3 && parts[0].length === 4) {
@@ -895,14 +891,13 @@ function parseDateIT(str) {
     return new Date(str);
 }
 
-// ── COMPITI — TIMELINE per DATA ────────────────────
+// ── COMPITI — FEED MODE ────────────────────
 let _allArgomenti = [];
 
 function populateCompiti(argomenti) {
     _allArgomenti = argomenti;
     renderTimeline(argomenti, 'all', 'all');
 
-    // Filter elements
     const selMateria = $('filter-materia-compiti');
     const btnAll     = $('filter-compiti-all');
     const btnCompiti = $('filter-compiti-compiti');
@@ -911,7 +906,6 @@ function populateCompiti(argomenti) {
     let currType = 'all';
     let currMat  = 'all';
 
-    // Populate materia dropdown
     selMateria.innerHTML = '<option value="all">Tutte le materie</option>';
     [...new Set(argomenti.map(a => a.materia))].sort().forEach(m => {
         selMateria.innerHTML += `<option value="${m}">${truncate(m, 22)}</option>`;
@@ -935,18 +929,19 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
     const tl = $('compiti-timeline');
     tl.innerHTML = '';
 
-    // Filtra
     let items = argomenti;
     if (filterType === 'compiti') items = items.filter(a =>  /asseg|compit/i.test(a.tipo));
     if (filterType === 'studio')  items = items.filter(a => !/asseg|compit/i.test(a.tipo));
     if (filterMateria !== 'all')  items = items.filter(a => a.materia === filterMateria);
 
     if (!items.length) {
-        tl.innerHTML = `<p style="color:var(--c-muted);padding:20px">Nessun elemento trovato.</p>`;
+        tl.innerHTML = `<div class="card" style="padding:40px; text-align:center; color:var(--c-muted);">
+            <i class="fa-solid fa-calendar-xmark" style="font-size:2rem; margin-bottom:12px; display:block; opacity:0.5;"></i>
+            Nessun argomento o compito trovato.
+        </div>`;
         return;
     }
 
-    // Raggruppa per data
     const byDay = {};
     items.forEach(a => {
         const k = a.data || 'Senza data';
@@ -954,99 +949,66 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
         byDay[k].push(a);
     });
 
-    const sortedDays = Object.keys(byDay).sort((a, b) => parseDateIT(b) - parseDateIT(a)); // più recenti prima
-
-    // Carica dati completati da localStorage
-    const doneSet = new Set(JSON.parse(localStorage.getItem('edu-done') || '[]'));
-
+    const sortedDays = Object.keys(byDay).sort((a, b) => parseDateIT(b) - parseDateIT(a));
     const today = new Date();
     today.setHours(0,0,0,0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
 
     sortedDays.forEach(day => {
         const dayItems = byDay[day];
         const dateObj = parseDateIT(day);
         const isValid = !isNaN(dateObj.getTime());
-        
-        let dayNum = '?';
-        let dayMonShort = '';
         let dayWeekName = day;
         let isToday = false;
+        let isTomorrow = false;
 
         if (isValid) {
-            dayNum = String(dateObj.getDate()).padStart(2, '0');
-            dayMonShort = dateObj.toLocaleDateString('it-IT', { month: 'short' }).toUpperCase();
-            dayWeekName = dateObj.toLocaleDateString('it-IT', { weekday: 'long' });
+            dayWeekName = dateObj.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
             dayWeekName = dayWeekName.charAt(0).toUpperCase() + dayWeekName.slice(1);
-            
             const cmp = new Date(dateObj);
             cmp.setHours(0,0,0,0);
+            
             if (cmp.getTime() === today.getTime()) {
                 isToday = true;
                 dayWeekName = "Oggi, " + dayWeekName;
+            } else if (cmp.getTime() === tomorrow.getTime()) {
+                isTomorrow = true;
+                dayWeekName = "Domani, " + dayWeekName;
             }
         }
 
         const block = document.createElement('div');
-        block.className = `tl-day-block${isToday ? ' is-today' : ''}`;
+        block.className = `feed-day-group${isToday ? ' is-today' : ''}${isTomorrow ? ' is-tomorrow' : ''}`;
         if (isToday) block.id = 'tl-today';
+        if (isTomorrow && !document.getElementById('tl-today')) block.id = 'tl-tomorrow'; // Fallback per scroll se non c'è oggi
+
         
         block.innerHTML = `
-        <div class="tl-day-header ${isToday ? 'tl-header-today' : ''}">
-            <div class="tl-date-box">
-                <span class="tl-date-num">${dayNum}</span>
-                <span class="tl-date-mon">${dayMonShort}</span>
-            </div>
-            <div class="tl-day-info">
-                <div class="tl-day-title">
-                    <span class="tl-weekday">${dayWeekName}</span>
-                </div>
-                <div class="tl-day-subtitle">${dayItems.length === 1 ? '1 attività in programma' : dayItems.length + ' attività in programma'}</div>
-            </div>
+        <div class="feed-day-header">
+            <h3>${dayWeekName}</h3>
+            <span class="feed-count">${dayItems.length} impegni</span>
         </div>
-        <div class="tl-cards" id="tlcards-${day.replace(/[\/\s]/g,'-')}"></div>`;
+        <div class="feed-items"></div>`;
 
         tl.appendChild(block);
-        const cardsContainer = block.querySelector('.tl-cards');
+        const cardsContainer = block.querySelector('.feed-items');
 
-        dayItems.forEach((c, idx) => {
+        dayItems.forEach((c) => {
             const isCompito = /asseg|compit/i.test(c.tipo);
-            const accentCls = isCompito ? 'compito' : 'studio';
-            const cardKey   = `${day}_${c.materia}_${idx}`;
-            const isDone    = doneSet.has(cardKey);
             const tipoLabel = (c.tipo || '').toLowerCase() === 'assegnazione' ? 'Compito' : c.tipo;
 
-            const card = document.createElement('div');
-            card.className = `tl-card${isDone ? ' done' : ''}${!isCompito ? ' studio' : ''}` ;
-            card.dataset.key = cardKey;
-            card.innerHTML = `
-            <div class="tl-card-accent ${accentCls}"></div>
-            <div class="tl-card-body">
-                <div class="tl-card-top">
-                    <span class="tl-card-subject">${c.materia}</span>
-                    <span class="badge ${isCompito ? 'badge-warn' : 'badge-ok'}">${tipoLabel}</span>
+            const item = document.createElement('div');
+            item.className = `feed-item ${isCompito ? 'it-compito' : 'it-argomento'}`;
+            item.innerHTML = `
+                <div class="feed-materia">${c.materia}</div>
+                <div class="feed-row">
+                    <div class="feed-badge">${tipoLabel}</div>
+                    <div class="feed-text">${c.contenuto}</div>
                 </div>
-                <div class="tl-card-desc">${c.contenuto}</div>
-            </div>
-            ${isCompito ? `<button class="tl-check-btn" title="Segna completato"><i class="fa-${isDone ? 'solid' : 'regular'} fa-circle-check"></i></button>` : ''}`;
-
-            if (isCompito) {
-                card.querySelector('.tl-check-btn').addEventListener('click', () => {
-                    card.classList.toggle('done');
-                    const nowDone = card.classList.contains('done');
-                    const ico = card.querySelector('.tl-check-btn i');
-                    ico.className = `fa-${nowDone ? 'solid' : 'regular'} fa-circle-check`;
-                    // Animazione
-                    card.animate(
-                        [{ transform:'scale(.96)' }, { transform:'scale(1)' }],
-                        { duration:250, easing:'cubic-bezier(.34,1.56,.64,1)' }
-                    );
-                    // Persisti in localStorage
-                    const ds = new Set(JSON.parse(localStorage.getItem('edu-done') || '[]'));
-                    nowDone ? ds.add(cardKey) : ds.delete(cardKey);
-                    localStorage.setItem('edu-done', JSON.stringify([...ds]));
-                });
-            }
-            cardsContainer.appendChild(card);
+                ${c.docente ? `<div class="feed-docente"><i class="fa-solid fa-user-tie"></i> ${c.docente}</div>` : ''}
+            `;
+            cardsContainer.appendChild(item);
         });
     });
 
