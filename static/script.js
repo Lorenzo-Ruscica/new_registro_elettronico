@@ -2858,7 +2858,7 @@ window.nextBattleSlide = function(idx) {
             let t = $('b-win-media');
             if (bd.me.media > bd.friend.media) { t.textContent = "Hai la media più alta! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
             else if (bd.me.media < bd.friend.media) { t.textContent = "Vince " + bd.friend.name + " +1"; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Pareggio perfetto!"; t.style.color = '#fff'; }
+            else { t.textContent = "Pareggio perfetto!"; t.style.color = 'var(--c-text)'; }
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
@@ -2871,7 +2871,7 @@ window.nextBattleSlide = function(idx) {
             let t = $('b-win-count');
             if (bd.me.count > bd.friend.count) { t.textContent = "Più voti presi! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
             else if (bd.me.count < bd.friend.count) { t.textContent = "Lavora di più! Punto a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Stesso numero di voti!"; t.style.color = '#fff'; }
+            else { t.textContent = "Stesso numero di voti!"; t.style.color = 'var(--c-text)'; }
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
@@ -2885,7 +2885,7 @@ window.nextBattleSlide = function(idx) {
             let t = $('b-win-best');
             if (bd.me.bestVal > bd.friend.bestVal) { t.textContent = "Picco più alto! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
             else if (bd.me.bestVal < bd.friend.bestVal) { t.textContent = "Miglior eccellenza a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
-            else { t.textContent = "Cervelloni alla pari!"; t.style.color = '#fff'; }
+            else { t.textContent = "Cervelloni alla pari!"; t.style.color = 'var(--c-text)'; }
         }, 1600);
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
@@ -2895,7 +2895,11 @@ window.nextBattleSlide = function(idx) {
         const myData = labels.map(sub => bd.me.materie[sub] ? bd.me.materie[sub].media : null);
         const frData = labels.map(sub => bd.friend.materie[sub] || null);
 
-        Chart.defaults.color = 'rgba(255,255,255,0.7)';
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        const txtColor = isLight ? '#1a1a25' : '#ededf0';
+        const mutColor = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)';
+
+        Chart.defaults.color = txtColor;
         const ctx = $('battleRadarChart').getContext('2d');
         if (compareChartInstance) compareChartInstance.destroy();
         compareChartInstance = new Chart(ctx, {
@@ -2903,16 +2907,16 @@ window.nextBattleSlide = function(idx) {
             data: {
                 labels: labels.map(l => truncate(l, 10)),
                 datasets: [
-                    { label: 'Tu', data: myData, backgroundColor: 'rgba(37, 99, 235, 0.4)', borderColor: '#60a5fa', pointBackgroundColor: '#60a5fa', borderWidth: 2 },
-                    { label: bd.friend.name, data: frData, backgroundColor: 'rgba(16, 185, 129, 0.4)', borderColor: '#34d399', pointBackgroundColor: '#34d399', borderWidth: 2 }
+                    { label: 'Tu', data: myData, backgroundColor: 'rgba(37, 99, 235, 0.25)', borderColor: '#2563eb', pointBackgroundColor: '#2563eb', borderWidth: 2 },
+                    { label: bd.friend.name, data: frData, backgroundColor: 'rgba(34, 197, 94, 0.25)', borderColor: '#22c55e', pointBackgroundColor: '#22c55e', borderWidth: 2 }
                 ]
             },
             options: {
                 responsive: true, maintainAspectRatio: false,
                 scales: {
-                    r: { min: 0, max: 10, ticks: { stepSize: 2, color: 'rgba(255,255,255,0.5)', backdropColor: 'transparent' }, grid: { color: 'rgba(255,255,255,0.1)' }, angleLines: { color: 'rgba(255,255,255,0.1)' }, pointLabels: { color: 'rgba(255,255,255,0.9)', font: { size: 10, weight: 'bold' } } }
+                    r: { min: 0, max: 10, ticks: { stepSize: 2, color: txtColor, backdropColor: 'transparent' }, grid: { color: mutColor }, angleLines: { color: mutColor }, pointLabels: { color: txtColor, font: { size: 10, weight: 'bold' } } }
                 },
-                plugins: { legend: { labels: { color: '#fff', font: { weight: 'bold' } } } }
+                plugins: { legend: { labels: { color: txtColor, font: { weight: 'bold' } } } }
             }
         });
         setTimeout(() => { Chart.defaults.color = State.theme === 'dark' ? '#8b8b9e' : '#6b6b80'; }, 100);
@@ -2928,16 +2932,16 @@ window.nextBattleSlide = function(idx) {
         
         if (bd.score.me > bd.score.friend) {
             winEl.innerHTML = "HAI VINTO!";
-            winEl.style.color = '#fbbf24'; winEl.style.textShadow = '0 0 20px rgba(251, 191, 36, 0.5)';
+            winEl.style.color = 'var(--c-ok)'; winEl.style.textShadow = '0 4px 15px var(--c-ok-l)';
             descEl.textContent = `Hai dominato per ${bd.score.me} a ${bd.score.friend}. Che fenomeno!`;
             createConfetti();
         } else if (bd.score.me < bd.score.friend) {
             winEl.innerHTML = "SCONFITTA";
-            winEl.style.color = '#ef4444'; winEl.style.textShadow = '0 0 20px rgba(239, 68, 68, 0.5)';
+            winEl.style.color = 'var(--c-danger)'; winEl.style.textShadow = '0 4px 15px var(--c-danger-l)';
             descEl.textContent = `${bd.friend.name} ha vinto ${bd.score.friend} a ${bd.score.me}. Devi studiare di più!`;
         } else {
             winEl.innerHTML = "PAREGGIO";
-            winEl.style.color = '#60a5fa'; winEl.style.textShadow = '0 0 20px rgba(96, 165, 250, 0.5)';
+            winEl.style.color = 'var(--c-primary)'; winEl.style.textShadow = '0 4px 15px var(--c-primary-l)';
             descEl.textContent = `Avete pareggiato ${bd.score.me} a ${bd.score.friend}. Siete sullo stesso livello!`;
             createConfetti();
         }
