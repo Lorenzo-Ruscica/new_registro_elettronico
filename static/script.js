@@ -1769,7 +1769,7 @@ function populateOrario(orarioData) {
     const reversed = [...orarioData].sort((a, b) => b.data_inizio - a.data_inizio);
     
     for (const item of reversed) {
-        if (!item.giorno_tradotto) continue;
+        if (!item.giorno_tradotto || item.giorno_tradotto === 'Sabato') continue;
         
         // Rimuoviamo il blocco orario errato 08:15-09:10 (usiamo : come nello screenshot)
         const tStart = item.ora_inizio_tradotta || '';
