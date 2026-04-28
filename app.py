@@ -199,6 +199,8 @@ def generate_share_code():
     
     cached = GLOBAL_CACHE[user]
     voti = cached.get("voti", [])
+    assenze = cached.get("assenze", [])
+    assenze_count = len(assenze)
     
     materie = {}
     for v in voti:
@@ -221,7 +223,8 @@ def generate_share_code():
         "name": cached.get("utente", {}).get("name", user),
         "media_globale": media_globale,
         "medie_materie": medie_materie,
-        "voti_count": len(all_voti)
+        "voti_count": len(all_voti),
+        "assenze_count": assenze_count
     }
     
     return jsonify({"success": True, "code": new_code})

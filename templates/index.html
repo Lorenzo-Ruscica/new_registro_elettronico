@@ -166,6 +166,9 @@
                 <a href="#" class="sb-link" data-view="personalizza">
                     <i class="fa-solid fa-palette"></i><span>Personalizza</span>
                 </a>
+                <a href="#" class="sb-link" data-view="feedback">
+                    <i class="fa-solid fa-comment-dots"></i><span>Feedback</span>
+                </a>
             </nav>
         </div>
 
@@ -301,23 +304,26 @@
             <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
             <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
             <section class="view" id="view-confronta">
-                <div class="dash-grid" id="confronta-inputs" style="margin-bottom: 24px;">
-                    <div class="card" style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 40px; justify-content: center;">
-                        <div style="font-size: 3.5rem; color: var(--c-primary); margin-bottom: 20px; filter: drop-shadow(0 4px 12px var(--c-primary-l));"><i class="fa-solid fa-qrcode"></i></div>
-                        <h3 style="margin-bottom: 12px; font-size: 1.4rem;">Il Tuo Codice</h3>
-                        <p style="color: var(--c-muted); margin-bottom: 30px; font-size: 0.95rem; max-width: 300px;">Condividi questo codice con un compagno per confrontare le vostre performance in modo anonimo.</p>
-                        <div id="my-share-code" style="font-size: 2.4rem; font-weight: 950; letter-spacing: 6px; background: var(--c-surface-2); padding: 20px 40px; border-radius: 16px; margin-bottom: 24px; border: 2px dashed var(--c-border); color: var(--c-text);">------</div>
+                <div class="dash-grid" id="confronta-inputs" style="margin-bottom: 24px; align-items: stretch;">
+                    <div class="card" style="display: flex; flex-direction: column; text-align: center; padding: 40px; justify-content: space-between; min-height: 480px;">
+                        <div>
+                            <div style="font-size: 3.5rem; color: var(--c-primary); margin-bottom: 20px; filter: drop-shadow(0 4px 12px var(--c-primary-l));"><i class="fa-solid fa-qrcode"></i></div>
+                            <h3 style="margin-bottom: 12px; font-size: 1.4rem;">Il Tuo Codice</h3>
+                            <p style="color: var(--c-muted); margin-bottom: 30px; font-size: 0.95rem; max-width: 300px; margin-left: auto; margin-right: auto;">Condividi questo codice con un compagno per confrontare le vostre performance in modo anonimo.</p>
+                        </div>
+                        <div id="my-share-code" style="font-size: 1.8rem; font-weight: 950; letter-spacing: 6px; background: var(--c-surface-2); height: 70px; display: flex; align-items: center; justify-content: center; border-radius: 16px; border: 2px dashed var(--c-border); color: var(--c-text); margin: 20px 0;">------</div>
                         <button class="btn-cta" id="btn-generate-code" style="width: 100%; border-radius: 50px;">Genera Codice</button>
                     </div>
 
-                    <div class="card" style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 40px; justify-content: center;">
-                        <div style="font-size: 3.5rem; color: var(--c-ok); margin-bottom: 20px; filter: drop-shadow(0 4px 12px var(--c-ok-l));"><i class="fa-solid fa-bolt"></i></div>
-                        <h3 style="margin-bottom: 12px; font-size: 1.4rem;">Inizia Sfida</h3>
-                        <p style="color: var(--c-muted); margin-bottom: 30px; font-size: 0.95rem; max-width: 300px;">Inserisci il codice di un amico per avviare il confronto statistico immediato.</p>
-                        
-                        <div class="field-wrap" style="margin-bottom: 24px; width: 100%;">
+                    <div class="card" style="display: flex; flex-direction: column; text-align: center; padding: 40px; justify-content: space-between; min-height: 480px;">
+                        <div>
+                            <div style="font-size: 3.5rem; color: var(--c-ok); margin-bottom: 20px; filter: drop-shadow(0 4px 12px var(--c-ok-l));"><i class="fa-solid fa-bolt"></i></div>
+                            <h3 style="margin-bottom: 12px; font-size: 1.4rem;">Inizia Sfida</h3>
+                            <p style="color: var(--c-muted); margin-bottom: 30px; font-size: 0.95rem; max-width: 300px; margin-left: auto; margin-right: auto;">Inserisci il codice di un amico per avviare il confronto statistico immediato.</p>
+                        </div>
+                        <div class="field-wrap" style="margin: 20px 0; width: 100%;">
                             <i class="fa-solid fa-hashtag field-ico"></i>
-                            <input type="text" id="friend-code-input" class="field-input" placeholder="A1B2C3" style="text-transform: uppercase; text-align: center; font-weight: 900; letter-spacing: 4px; font-size: 1.4rem; height: 60px;">
+                            <input type="text" id="friend-code-input" class="field-input" placeholder="Codice Amico" autocomplete="off" style="text-transform: uppercase; text-align: center; font-weight: 950; letter-spacing: 4px; font-size: 1.4rem; height: 70px;">
                         </div>
                         <button class="btn-cta" id="btn-compare-code" style="width: 100%; background: var(--c-ok); color: white; border-radius: 50px;"><i class="fa-solid fa-play"></i> Confronta Ora</button>
                         <p id="compare-error" style="color: var(--c-danger); margin-top: 16px; font-weight: 700; display: none;"></p>
@@ -329,12 +335,8 @@
                     
                     <div class="card" style="padding: 24px; position: relative; overflow: hidden; border-left: 6px solid var(--c-primary);">
                         <div class="story-progress-compact">
-                            <div class="story-bar"><div class="story-fill" id="sb-0"></div></div>
-                            <div class="story-bar"><div class="story-fill" id="sb-1"></div></div>
-                            <div class="story-bar"><div class="story-fill" id="sb-2"></div></div>
-                            <div class="story-bar"><div class="story-fill" id="sb-3"></div></div>
-                            <div class="story-bar"><div class="story-fill" id="sb-4"></div></div>
                             <div class="story-bar"><div class="story-fill" id="sb-5"></div></div>
+                            <div class="story-bar"><div class="story-fill" id="sb-6"></div></div>
                         </div>
                         <div style="display:flex; justify-content: space-between; align-items: center; margin-top: 20px;">
                             <h2 id="battle-status-title" style="font-weight: 900; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; color: var(--c-muted);">Confronto Statistico</h2>
@@ -415,6 +417,25 @@
                         </div>
 
                         <div class="battle-slide-native" id="bslide-4">
+                            <div class="card" style="padding:40px;">
+                                <h3 style="color:var(--c-primary); font-weight:900; text-transform:uppercase; font-size:0.8rem; letter-spacing:2px; margin-bottom:12px;">Round 4</h3>
+                                <h2 style="font-size:2rem; font-weight:950; margin-bottom:40px;">Assenze Totali</h2>
+                                <div class="comp-row">
+                                    <div class="comp-stat">
+                                        <div class="comp-val" id="b-my-assenze">0</div>
+                                        <div class="comp-label">Tue Assenze</div>
+                                    </div>
+                                    <div class="comp-divider"></div>
+                                    <div class="comp-stat">
+                                        <div class="comp-val" id="b-fr-assenze">0</div>
+                                        <div class="comp-label" id="b-lbl-fr3">Amico</div>
+                                    </div>
+                                </div>
+                                <div class="comp-winner" id="b-win-assenze"></div>
+                            </div>
+                        </div>
+
+                        <div class="battle-slide-native" id="bslide-5">
                             <div class="card" style="padding:32px;">
                                 <h2 style="font-size:1.6rem; font-weight:950; margin-bottom:24px; text-align:center;">Analisi Radar</h2>
                                 <div style="height:320px; position:relative;"><canvas id="battleRadarChart"></canvas></div>
@@ -422,7 +443,7 @@
                         </div>
 
                         <!-- Final Slide -->
-                        <div class="battle-slide-native" id="bslide-5">
+                        <div class="battle-slide-native" id="bslide-6">
                             <div class="card" style="padding:60px 20px; text-align:center;">
                                 <div id="final-trophy" style="font-size:4rem; margin-bottom:24px; color:var(--c-warn);"><i class="fa-solid fa-trophy"></i></div>
                                 <h1 style="font-size:3rem; font-weight:950; margin-bottom:16px; letter-spacing:-2px;" id="b-final-winner">Vittoria!</h1>
@@ -1164,16 +1185,47 @@
             <a href="#" class="mm-item" data-view="notizie">
                 <i class="fa-solid fa-envelope"></i><span>Notizie</span>
             </a>
+            <a href="#" class="mm-item" data-view="confronta">
+                <i class="fa-solid fa-users-viewfinder"></i><span>Confronta</span>
+            </a>
             <a href="#" class="mm-item" data-view="changelog">
                 <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>
             </a>
             <a href="#" class="mm-item" data-view="personalizza">
                 <i class="fa-solid fa-palette"></i><span>Personalizza</span>
             </a>
+            <a href="#" class="mm-item" data-view="feedback">
+                <i class="fa-solid fa-comment-dots"></i><span>Feedback</span>
+            </a>
         </div>
     </div>
 
 </div><!-- /app-screen -->
+
+<!-- FEEDBACK MODAL -->
+<div id="feedback-modal" class="modal-overlay" style="display:none; z-index: 11000;">
+    <div class="modal-content" style="max-width: 500px; padding: 40px;">
+        <h2 style="font-size: 1.8rem; font-weight: 950; margin-bottom: 12px;">Pensi che manchi qualcosa?</h2>
+        <p style="color: var(--c-muted); margin-bottom: 30px;">Segnala un bug o suggerisci una nuova funzione per EduTrack.</p>
+        
+        <div class="field-wrap" style="margin-bottom: 20px;">
+            <select id="feedback-type" class="field-input" style="height: 50px; font-weight: 700; width: 100%; border: none; background: transparent; padding: 0 15px;">
+                <option value="Bug">Problema Tecnico (Bug)</option>
+                <option value="Suggerimento">Suggerimento / Nuova Funzione</option>
+                <option value="Altro">Altro</option>
+            </select>
+        </div>
+
+        <div class="field-wrap" style="margin-bottom: 30px;">
+            <textarea id="feedback-text" class="field-input" placeholder="Descrivi qui il tuo feedback..." style="height: 150px; padding: 15px; font-weight: 600; resize: none;"></textarea>
+        </div>
+
+        <div style="display: flex; gap: 12px;">
+            <button class="btn-cta" id="btn-send-feedback" style="flex: 1; background: var(--c-primary); color: white;" onclick="sendFeedback()">Invia</button>
+            <button class="btn-cta" style="flex: 1; background: var(--c-surface-3); color: var(--c-text);" onclick="closeFeedbackModal()">Chiudi</button>
+        </div>
+    </div>
+</div>
 
 <!-- AI INSIGHTS PANEL -->
 <div id="ai-insights-panel" class="ai-insights-panel">

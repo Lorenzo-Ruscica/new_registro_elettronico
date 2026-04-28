@@ -656,3 +656,38 @@
 .ic-silver { color: #94a3b8; }
 .ic-bronze { color: #d97706; }
 
+/* Mobile Optimizations for Battle */
+@media screen and (max-width: 600px) {
+    .vs-row { gap: 16px; }
+    .vs-av-big { width: 80px; height: 80px; font-size: 2rem; }
+    .vs-circle { width: 40px; height: 40px; font-size: 0.8rem; }
+    .comp-val { font-size: 2.2rem; }
+    .comp-label { font-size: 0.75rem; }
+    .comp-subj { font-size: 0.85rem; }
+    .battle-overlay-simple .card { padding: 30px 15px !important; }
+    #confronta-inputs .card { min-height: auto !important; }
+    #battleRadarChart { height: 260px !important; }
+}
+
+/* Modals & Overlays */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeIn 0.3s ease;
+}
+.modal-content {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-xl);
+    width: 100%;
+    box-shadow: var(--shadow-float);
+    animation: slideUp 0.4s var(--ease-spring);
+}
+

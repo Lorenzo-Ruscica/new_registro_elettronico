@@ -320,6 +320,10 @@ $$('.sb-link, .bn-item, .mm-item, .sb-link-small').forEach(el => {
         if (el.classList.contains('mm-item')) {
             $('more-menu').classList.remove('is-active');
         }
+        if (el.dataset.view === 'feedback') {
+            openFeedbackModal();
+            return;
+        }
         if (el.dataset.view) navigateTo(el.dataset.view); 
     });
 });
@@ -2604,6 +2608,7 @@ function startBattle(friendData) {
             count: myVotiNums.length,
             bestSub: myBestSub,
             bestVal: myBestVal,
+            assenze: State.data.assenze ? State.data.assenze.length : 0,
             materie: myMaterieMap
         },
         friend: {
@@ -2613,6 +2618,7 @@ function startBattle(friendData) {
             count: friendData.voti_count,
             bestSub: frBestSub,
             bestVal: frBestVal,
+            assenze: friendData.assenze_count || 0,
             materie: friendData.medie_materie
         },
         score: { me: 0, friend: 0 }
@@ -2650,7 +2656,7 @@ window.nextBattleSlide = function(idx) {
     target.classList.add('active');
     
     // Progress bars logic
-    for (let i = 0; i <= 5; i++) {
+    for (let i = 0; i <= 6; i++) {
         const fill = $('sb-' + i);
         if (!fill) continue;
         if (i < idx) {
@@ -2706,6 +2712,19 @@ window.nextBattleSlide = function(idx) {
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
     }
     else if (idx === 4) {
+        $('b-lbl-fr3').textContent = bd.friend.name;
+        animateValue($('b-my-assenze'), 0, bd.me.assenze, 1000);
+        animateValue($('b-fr-assenze'), 0, bd.friend.assenze, 1000);
+        
+        setTimeout(() => {
+            let t = $('b-win-assenze');
+            if (bd.me.assenze < bd.friend.assenze) { t.textContent = "🏆 Meno assenze fatte! +1"; bd.score.me++; t.style.color = 'var(--c-primary)'; }
+            else if (bd.me.assenze > bd.friend.assenze) { t.textContent = "Punto a " + bd.friend.name; bd.score.friend++; t.style.color = 'var(--c-ok)'; }
+            else { t.textContent = "Ugualmente presenti!"; t.style.color = 'var(--c-text)'; }
+        }, 1100);
+        battleTimer = setTimeout(() => nextBattleSlide(idx + 1), STORY_DURATION);
+    }
+    else if (idx === 5) {
         const allSubjects = new Set([...Object.keys(bd.me.materie), ...Object.keys(bd.friend.materie)]);
         const labels = Array.from(allSubjects);
         const myData = labels.map(sub => bd.me.materie[sub] ? bd.me.materie[sub].media : null);
@@ -2735,7 +2754,7 @@ window.nextBattleSlide = function(idx) {
         });
         battleTimer = setTimeout(() => nextBattleSlide(idx + 1), 6000);
     }
-    else if (idx === 5) {
+    else if (idx === 6) {
         const winEl = $('b-final-winner');
         const descEl = $('b-final-desc');
         const trophy = $('final-trophy');
@@ -2801,5 +2820,60 @@ window.printCertificate = async function() {
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i class="fa-solid fa-download"></i> Scarica Attestato (.png)';
+    }
+};
+// Feedback Modal Functions
+window.openFeedbackModal = function() {
+    $('feedback-modal').style.display = 'flex';
+    $('feedback-text').value = '';
+    // If mobile menu is open, close it
+    if ($('more-menu')) $('more-menu').classList.remove('is-active');
+};
+
+window.closeFeedbackModal = function() {
+    $('feedback-modal').style.display = 'none';
+};
+
+window.sendFeedback = async function() {
+    const text = $('feedback-text').value.trim();
+    const type = $('feedback-type').value;
+    
+    if (!text) {
+        showToast("Inserisci un messaggio prima di inviare.", "error");
+        return;
+    }
+    
+    const btn = $('btn-send-feedback');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
+    
+    try {
+        // Usiamo Formspree come ponte per inoltrare alla tua mail senza credenziali server
+        const resp = await fetch('https://formspree.io/f/xvgzlowz', { 
+            method: 'POST',
+            mode: 'cors',
+            headers: { 
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ 
+                _subject: `EduTrack Feedback: ${type}`,
+                Tipo: type, 
+                Studente: (State.data && State.data.utente) ? State.data.utente.name : 'Utente EduTrack',
+                Messaggio: text 
+            })
+        });
+        
+        if (resp.ok) {
+            showToast("Feedback inviato con successo!", "success");
+            closeFeedbackModal();
+        } else {
+            showToast("Errore nell'invio. Riprova più tardi.", "error");
+        }
+    } catch(e) {
+        showToast("Errore di connessione.", "error");
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = 'Invia';
     }
 };
