@@ -447,11 +447,10 @@ $('login-form').addEventListener('submit', async e => {
 // SYNC / DATA FETCH
 // ────────────────────────────────────────────────────
 const syncSteps = [
-    [10,  'Connessione al server d\'istituto…'],
-    [30,  'Recupero voti e valutazioni…'],
-    [55,  'Scaricamento agenda e compiti…'],
-    [75,  'Analisi assenze e giustificazioni…'],
-    [90,  'Preparazione interfaccia…'],
+    [15,  'Connessione al server…'],
+    [40,  'Recupero dati…'],
+    [70,  'Scaricamento registri…'],
+    [90,  'Preparazione…'],
     [100, 'Completato!'],
 ];
 
@@ -467,7 +466,7 @@ async function runSync(showUI = true) {
             const [pct, txt] = syncSteps[stepIdx++];
             fill.style.width   = pct + '%';
             status.textContent = txt;
-        }, 500);
+        }, 200);
     }
 
     try {
@@ -509,7 +508,12 @@ async function runSync(showUI = true) {
             setTimeout(() => {
                 switchScreen('app-screen');
                 navigateTo('dashboard');
-            }, 500);
+            }, 200);
+        } else {
+            // Background sync completed: re-render charts for the currently visible view
+            const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
+            const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
+            renderChartIfNeeded(currentView);
         }
 
     } catch (err) {
@@ -1686,6 +1690,11 @@ $('filter-materia').addEventListener('change', e => {
     $$('#voti-body tr').forEach(r => {
         r.style.display = (val === 'all' || r.dataset.materia === val) ? '' : 'none';
     });
+    // Re-render charts after layout reflow from filtering rows
+    setTimeout(() => {
+        renderMedieChart();
+        renderRadarChart();
+    }, 100);
 });
 
 $('sort-voti').addEventListener('click', function() {
@@ -1715,7 +1724,10 @@ $('sort-voti').addEventListener('click', function() {
     setTimeout(() => { 
         renderVotiTable(sorted); 
         tbody.style.opacity = '1'; 
-        $('filter-materia').value = 'all'; 
+        $('filter-materia').value = 'all';
+        // Re-render charts after table reflow
+        renderMedieChart();
+        renderRadarChart();
     }, 250);
 });
 
@@ -2156,6 +2168,15 @@ function setupChartListeners() {
 }
 
 setupChartListeners();
+
+// Re-render charts when the user returns to the tab (fixes blank charts after tab suspend)
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && State.data) {
+        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
+        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
+        setTimeout(() => renderChartIfNeeded(currentView), 150);
+    }
+});
 
 // ────────────────────────────────────────────────────
 // EDUTRACK WRAPPED (RECAP)
