@@ -518,8 +518,7 @@ async function runSync(showUI = true) {
         if (err.message === 'Unauthorized') {
             switchScreen('login-screen');
         } else if (showUI) {
-            alert('Errore durante la sincronizzazione. Riprova.');
-            location.reload();
+            switchScreen('sync-error-screen');
         }
     }
 }
