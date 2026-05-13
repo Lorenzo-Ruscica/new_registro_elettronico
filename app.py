@@ -41,10 +41,18 @@ def init_leaderboard_db():
     with get_db() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS leaderboard (
-                user_hash   TEXT PRIMARY KEY,
+                user_hash    TEXT PRIMARY KEY,
                 display_name TEXT NOT NULL,
                 media        REAL NOT NULL,
                 submitted_at TEXT DEFAULT (datetime('now','localtime'))
+            )
+        """)
+        # Preferenze utente (consenso classifica) — salvate lato server
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_prefs (
+                user_hash  TEXT PRIMARY KEY,
+                lb_consent TEXT NOT NULL,
+                updated_at TEXT DEFAULT (datetime('now','localtime'))
             )
         """)
         conn.commit()
@@ -394,6 +402,43 @@ def leaderboard_opt_out():
         conn.execute("DELETE FROM leaderboard WHERE user_hash = ?", (user_hash,))
         conn.commit()
 
+    return jsonify({"success": True})
+
+
+@app.route('/api/leaderboard/consent', methods=['GET'])
+def leaderboard_consent_get():
+    """Restituisce la scelta di consenso salvata per questo utente."""
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT lb_consent FROM user_prefs WHERE user_hash = ?",
+            (user_hash,)
+        ).fetchone()
+    consent = row['lb_consent'] if row else None
+    return jsonify({"success": True, "consent": consent})
+
+
+@app.route('/api/leaderboard/consent', methods=['POST'])
+def leaderboard_consent_post():
+    """Salva la scelta di consenso (yes/no) per questo utente."""
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    body = request.json or {}
+    consent = body.get('consent')
+    if consent not in ('yes', 'no'):
+        return jsonify({"error": "Valore non valido"}), 400
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO user_prefs (user_hash, lb_consent)
+            VALUES (?, ?)
+            ON CONFLICT(user_hash) DO UPDATE SET
+                lb_consent = excluded.lb_consent,
+                updated_at = datetime('now','localtime')
+        """, (user_hash, consent))
+        conn.commit()
     return jsonify({"success": True})
 
 

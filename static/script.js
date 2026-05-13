@@ -2398,21 +2398,47 @@ function buildRanking(materieMap) {
 }
 
 // ── Main init — mostra prima il modale consenso classifica ──
-function initRecap() {
+async function initRecap() {
     if (!State.data) { alert('Sincronizza prima i dati!'); return; }
-    // Controlla se l'utente ha già scelto
-    const pref = localStorage.getItem('lb_consent');
+
+    // 1) Controlla prima la cache locale (veloce)
+    const localPref = localStorage.getItem('lb_consent');
+
+    // 2) Consulta sempre il server — è la fonte di verità cross-device
+    let serverPref = null;
+    try {
+        const res = await fetch('/api/leaderboard/consent');
+        if (res.ok) {
+            const json = await res.json();
+            serverPref = json.consent; // 'yes' | 'no' | null
+        }
+    } catch { /* offline: usa cache locale */ }
+
+    // 3) Sincronizza localStorage dalla risposta server
+    const pref = serverPref ?? localPref;
+    if (pref) localStorage.setItem('lb_consent', pref);
+
     if (pref === 'yes') {
-        // Partecipa già: invia aggiornamento silenzioso e avvia
         _submitLeaderboard(() => startRecapAfterConsent());
     } else if (pref === 'no') {
         startRecapAfterConsent();
     } else {
-        // Mostra modale
+        // Prima volta assoluta: mostra modale
         const overlay = document.getElementById('lb-consent-overlay');
         if (overlay) overlay.classList.add('active');
     }
 }
+
+// Helper: salva consenso sia su server che in localStorage
+function _saveConsent(value) {
+    localStorage.setItem('lb_consent', value);
+    fetch('/api/leaderboard/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ consent: value })
+    }).catch(() => {});
+}
+
 
 // Avvia il wrapped vero e proprio (dopo consenso risolto)
 function startRecapAfterConsent() {
@@ -2672,20 +2698,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const consentOverlay = document.getElementById('lb-consent-overlay');
 
     document.getElementById('lb-consent-yes')?.addEventListener('click', () => {
-        localStorage.setItem('lb_consent', 'yes');
+        _saveConsent('yes');
         consentOverlay?.classList.remove('active');
         _submitLeaderboard(() => startRecapAfterConsent());
     });
 
     document.getElementById('lb-consent-no')?.addEventListener('click', () => {
-        localStorage.setItem('lb_consent', 'no');
+        _saveConsent('no');
         consentOverlay?.classList.remove('active');
         startRecapAfterConsent();
     });
 
     // Pulsante "Partecipa ora" nella slide 9
     document.getElementById('lb-join-btn')?.addEventListener('click', () => {
-        localStorage.setItem('lb_consent', 'yes');
+        _saveConsent('yes');
         _submitLeaderboard(() => buildLeaderboard());
     });
 });
