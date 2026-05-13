@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}">
     
     <!-- Vercel Web Analytics -->
     <script>
@@ -131,7 +132,7 @@
     <!-- SIDEBAR (Tablet/Desktop) -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-top">
-            <div class="sb-brand">
+            <div class="sb-brand" id="sb-brand">
                 <span class="sb-logo"><i class="fa-solid fa-graduation-cap"></i></span>
                 <span class="sb-name">EduTrack</span>
             </div>
@@ -182,6 +183,9 @@
                 <a href="#" class="sb-link" data-view="feedback">
                     <i class="fa-solid fa-comment-dots"></i><span>Feedback</span>
                 </a>
+                <a href="#" class="sb-link sb-link-wrapped" onclick="initRecap(); return false;" style="background: linear-gradient(135deg, rgba(124,58,237,0.15), rgba(168,85,247,0.1)); border: 1px solid rgba(168,85,247,0.25); color: #a855f7; border-radius: 10px; margin: 2px 4px;">
+                    <i class="fa-solid fa-film"></i><span>Anno Wrapped 🎉</span>
+                </a>
             </nav>
         </div>
 
@@ -219,7 +223,7 @@
                     <input type="text" id="global-search" placeholder="Cerca…" autocomplete="off">
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
-                <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Percorso" style="background: var(--c-surface-2); color: var(--c-text); width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--c-border); display: none !important; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px rgba(0,0,0,0.05); font-size: 0.9rem; margin-right: 8px;"><i class="fa-solid fa-film"></i></button>
+                <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" style="background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px rgba(168,85,247,0.4); font-size: 0.9rem; margin-right: 8px;"><i class="fa-solid fa-film"></i></button>
                 <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: var(--c-primary); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px var(--c-primary-l); opacity: 0.65; font-size: 0.9rem;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="tb-user">
@@ -269,10 +273,30 @@
                     </div>
                 </div>
                 
+                <!-- EDUTRACK WRAPPED BANNER -->
+                <div class="wrapped-banner-card" id="wrapped-banner" onclick="initRecap()">
+                    <div class="wrapped-banner-bg"></div>
+                    <div class="wrapped-banner-orbs">
+                        <div class="wb-orb wb-orb-1"></div>
+                        <div class="wb-orb wb-orb-2"></div>
+                    </div>
+                    <div class="wrapped-banner-content">
+                        <div class="wrapped-banner-label"><i class="fa-solid fa-film"></i> NUOVO</div>
+                        <h3 class="wrapped-banner-title">Il tuo Anno Wrapped 🎉</h3>
+                        <p class="wrapped-banner-sub">Scopri voti, assenze, materie e molto altro nel tuo riepilogo personale dell'anno.</p>
+                        <div class="wrapped-banner-cta">Scopri ora <i class="fa-solid fa-arrow-right"></i></div>
+                    </div>
+                    <div class="wrapped-banner-preview">
+                        <div class="wb-stat-pill"><i class="fa-solid fa-star"></i> <span id="wb-media-preview">—</span></div>
+                        <div class="wb-stat-pill"><i class="fa-solid fa-user-xmark"></i> <span id="wb-assenze-preview">—</span></div>
+                    </div>
+                </div>
+
                 <div class="card" style="margin-bottom: 24px;">
                     <div class="card-header"><h3>Ultimi Voti</h3><a href="#" class="sb-link-small" data-view="voti">Vedi tutti</a></div>
                     <div class="recent-voti-grid" id="dash-recent-voti"></div>
                 </div>
+
 
                 <!-- Riepilogo Materie (Spostato qui) -->
                 <div class="card" style="margin-bottom: 24px;">
@@ -1299,46 +1323,253 @@
 <!-- EDUTRACK WRAPPED / RECAP OVERLAY -->
 <div id="recap-overlay" class="recap-overlay">
     <div class="recap-close" id="recap-close"><i class="fa-solid fa-xmark"></i></div>
-    
-    <div class="recap-progress">
+
+    <!-- Progress bars -->
+    <div class="recap-progress" id="recap-progress-bar">
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-0"></div></div>
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-1"></div></div>
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-2"></div></div>
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-3"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-4"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-5"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-6"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-7"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-8"></div></div>
+        <div class="recap-bar"><div class="recap-fill" id="recap-bar-9"></div></div>
     </div>
 
-    <!-- Slide 0 -->
+    <!-- Tap nav areas -->
+    <div class="recap-nav-prev" id="recap-nav-prev"></div>
+    <div class="recap-nav-next" id="recap-nav-next"></div>
+
+    <!-- Slide 0 — INTRO -->
     <div class="recap-slide active" id="recap-slide-0">
-        <h1 class="recap-title" style="font-size: 3rem;">Il tuo<br><span style="color:var(--c-primary); font-size:3.5rem;">Percorso</span></h1>
-        <p class="recap-subtitle">Preparati a scoprire come sta andando il tuo anno scolastico.</p>
-        <div class="recap-hero-icon"><i class="fa-solid fa-rocket"></i></div>
-    </div>
-
-    <!-- Slide 1 -->
-    <div class="recap-slide" id="recap-slide-1">
-        <div class="recap-stat" id="recap-tot-voti">0</div>
-        <h2 class="recap-title">Voti Ricevuti</h2>
-        <p class="recap-subtitle">La materia in cui hai la media più alta è <strong id="recap-top-materia" style="color:var(--c-primary);">...</strong> con <strong id="recap-top-media">...</strong></p>
-        <div class="recap-voto-best"><i class="fa-solid fa-star"></i> Voto più alto: <span id="recap-max-voto">10</span></div>
-    </div>
-
-    <!-- Slide 2 -->
-    <div class="recap-slide" id="recap-slide-2">
-        <div class="recap-stat" id="recap-tot-assenze" style="color:var(--c-warn);">0</div>
-        <h2 class="recap-title">Giorni di Assenza</h2>
-        <p class="recap-subtitle">Hai saltato circa <strong id="recap-ore-perse">0</strong> ore di lezione.</p>
-        <div class="recap-note-box">
-            <i class="fa-solid fa-clipboard-list"></i>
-            <div>Hai collezionato <strong id="recap-tot-note">0</strong> note disciplinari.</div>
+        <div class="recap-bg-gradient s0-grad"></div>
+        <div class="recap-orbs"><div class="recap-orb ro1"></div><div class="recap-orb ro2"></div><div class="recap-orb ro3"></div></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-graduation-cap"></i> EduTrack</div>
+            <h1 class="recap-mega-title">Il tuo<br><span class="recap-gradient-text">Anno Wrapped</span></h1>
+            <p class="recap-subtitle-big">Scopri tutto quello che hai vissuto quest'anno scolastico, in un colpo solo.</p>
+            <div class="recap-tap-hint"><i class="fa-solid fa-hand-pointer"></i> Tocca per continuare</div>
         </div>
     </div>
 
-    <!-- Slide 3 -->
+    <!-- Slide 1 — VOTI TOTALI -->
+    <div class="recap-slide" id="recap-slide-1">
+        <div class="recap-bg-gradient s1-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-star-half-stroke"></i> I tuoi voti</div>
+            <div class="recap-big-number animated-num" id="recap-tot-voti">0</div>
+            <h2 class="recap-slide-title">Voti ricevuti<br>quest'anno</h2>
+            <div class="recap-chip-row">
+                <div class="recap-chip green"><i class="fa-solid fa-arrow-trend-up"></i> <span id="recap-positivi">0</span> positivi</div>
+                <div class="recap-chip red"><i class="fa-solid fa-arrow-trend-down"></i> <span id="recap-negativi">0</span> negativi</div>
+            </div>
+            <p class="recap-fun-phrase" id="recap-phrase-voti">Sei un vero studente!</p>
+        </div>
+    </div>
+
+    <!-- Slide 2 — MEDIA GENERALE -->
+    <div class="recap-slide" id="recap-slide-2">
+        <div class="recap-bg-gradient s2-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-chart-line"></i> Media generale</div>
+            <div class="recap-media-circle">
+                <span class="recap-media-val" id="recap-media-glob">0.00</span>
+                <span class="recap-media-label">su 10</span>
+            </div>
+            <h2 class="recap-slide-title" id="recap-media-frase">Il tuo rendimento complessivo</h2>
+            <div class="recap-info-row">
+                <div class="recap-info-box"><span class="recap-info-val" id="recap-voto-max">—</span><span class="recap-info-lab">Voto più alto</span></div>
+                <div class="recap-info-box"><span class="recap-info-val" id="recap-voto-min">—</span><span class="recap-info-lab">Voto più basso</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 3 — MATERIA TOP -->
     <div class="recap-slide" id="recap-slide-3">
-        <div class="recap-hero-icon" style="color:var(--c-ok); font-size:5rem;"><i class="fa-solid fa-trophy"></i></div>
-        <h2 class="recap-title">Ben fatto!</h2>
-        <p class="recap-subtitle" id="recap-conclusione">Ricorda che la costanza è la chiave per il successo.</p>
-        <button id="recap-restart" class="btn-cta" style="width:auto; margin-top:30px; padding:12px 32px; border-radius:30px;"><i class="fa-solid fa-rotate-right"></i> Rivedi</button>
+        <div class="recap-bg-gradient s3-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-trophy"></i> La tua materia forte</div>
+            <div class="recap-subject-icon">🏆</div>
+            <div class="recap-subject-name" id="recap-top-materia">—</div>
+            <div class="recap-subject-media"><span id="recap-top-media">—</span><small>di media</small></div>
+            <p class="recap-fun-phrase" id="recap-phrase-top">Eccellente in questa materia!</p>
+            <div class="recap-worst-box">Da migliorare: <strong id="recap-worst-materia">—</strong> (<span id="recap-worst-media">—</span>)</div>
+            <div class="recap-excl-note"><i class="fa-solid fa-circle-info"></i> Escluse Ed. Fisica e Civica</div>
+        </div>
+    </div>
+
+    <!-- Slide 4 — ASSENZE -->
+    <div class="recap-slide" id="recap-slide-4">
+        <div class="recap-bg-gradient s4-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-user-xmark"></i> Le tue assenze</div>
+            <div class="recap-big-number animated-num orange" id="recap-tot-assenze">0</div>
+            <h2 class="recap-slide-title">Giorni di assenza</h2>
+            <div class="recap-chip-row">
+                <div class="recap-chip orange"><i class="fa-solid fa-clock-rotate-left"></i> <span id="recap-ritardi">0</span> ritardi</div>
+                <div class="recap-chip blue"><i class="fa-solid fa-right-from-bracket"></i> <span id="recap-uscite">0</span> uscite</div>
+            </div>
+            <div class="recap-ore-perse">Circa <strong id="recap-ore-perse">0</strong> ore di lezione mancate</div>
+            <p class="recap-fun-phrase" id="recap-phrase-assenze">Ogni lezione conta!</p>
+        </div>
+    </div>
+
+    <!-- Slide 5 — ARGOMENTI -->
+    <div class="recap-slide" id="recap-slide-5">
+        <div class="recap-bg-gradient s5-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-book-open"></i> Argomenti e compiti</div>
+            <div class="recap-big-number animated-num purple" id="recap-tot-argomenti">0</div>
+            <h2 class="recap-slide-title">Argomenti trattati<br>in classe</h2>
+            <div class="recap-compiti-box">
+                <div class="recap-compiti-item"><i class="fa-solid fa-pen"></i><div><strong id="recap-tot-compiti">0</strong><small>compiti assegnati</small></div></div>
+                <div class="recap-compiti-item"><i class="fa-solid fa-book"></i><div><strong id="recap-tot-studio">0</strong><small>attività di studio</small></div></div>
+            </div>
+            <p class="recap-fun-phrase" id="recap-phrase-argomenti">Una mente sempre al lavoro!</p>
+        </div>
+    </div>
+
+    <!-- Slide 6 — NOTE DISCIPLINARI -->
+    <div class="recap-slide" id="recap-slide-6">
+        <div class="recap-bg-gradient s6-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-triangle-exclamation"></i> Note disciplinari</div>
+            <div class="recap-big-number animated-num red" id="recap-tot-note">0</div>
+            <h2 class="recap-slide-title" id="recap-note-title">Note ricevute quest'anno</h2>
+            <p class="recap-fun-phrase" id="recap-phrase-note">Il comportamento fa parte del percorso!</p>
+        </div>
+    </div>
+
+    <!-- Slide 7 — CLASSIFICA MATERIE -->
+    <div class="recap-slide" id="recap-slide-7">
+        <div class="recap-bg-gradient s7-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-ranking-star"></i> Classifica materie</div>
+            <h2 class="recap-slide-title">Le tue top materie</h2>
+            <div class="recap-ranking-list" id="recap-ranking-materie"></div>
+        </div>
+    </div>
+
+    <!-- Slide 8 — CLASSIFICA SCOLASTICA -->
+    <div class="recap-slide" id="recap-slide-8">
+        <div class="recap-bg-gradient s9-grad"></div>
+        <div class="recap-content-center">
+            <div class="recap-eyebrow"><i class="fa-solid fa-medal"></i> Classifica Scolastica</div>
+            <h2 class="recap-slide-title">Dove sei nella scuola?</h2>
+
+            <!-- Posizione personale -->
+            <div class="lb-my-rank" id="lb-my-rank">
+                <div class="lb-rank-badge" id="lb-rank-badge">#—</div>
+                <div class="lb-rank-info">
+                    <div class="lb-rank-label">La tua posizione</div>
+                    <div class="lb-rank-media">Media: <strong id="lb-my-media">—</strong></div>
+                </div>
+                <div class="lb-rank-total" id="lb-rank-total">su — studenti</div>
+            </div>
+
+            <!-- Podio top 3 -->
+            <div class="lb-podium" id="lb-podium"></div>
+
+            <!-- Lista resto classifica -->
+            <div class="lb-list" id="lb-list"></div>
+
+            <!-- Se non partecipa -->
+            <div class="lb-no-part" id="lb-no-part" style="display:none;">
+                <i class="fa-solid fa-lock"></i>
+                <span>Non hai condiviso la tua media</span>
+                <button class="lb-join-btn" id="lb-join-btn"><i class="fa-solid fa-plus"></i> Partecipa ora</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 9 — FINALE -->
+    <div class="recap-slide" id="recap-slide-9">
+        <div class="recap-bg-gradient s8-grad"></div>
+        <div class="recap-confetti" id="recap-confetti"></div>
+        <div class="recap-content-center">
+            <div class="recap-finale-icon" id="recap-finale-icon">🎉</div>
+            <h1 class="recap-mega-title" id="recap-finale-title">Ottimo lavoro!</h1>
+            <p class="recap-subtitle-big" id="recap-conclusione">La costanza è la chiave per il successo. Continua così!</p>
+            <div class="recap-finale-stats">
+                <div class="recap-fs-item"><span class="recap-fs-val" id="recap-fs-voti">0</span><span class="recap-fs-lab">Voti</span></div>
+                <div class="recap-fs-item"><span class="recap-fs-val" id="recap-fs-media">0.0</span><span class="recap-fs-lab">Media</span></div>
+                <div class="recap-fs-item"><span class="recap-fs-val" id="recap-fs-materie">0</span><span class="recap-fs-lab">Materie</span></div>
+            </div>
+            <div class="recap-action-row">
+                <button id="recap-restart" class="recap-restart-btn"><i class="fa-solid fa-rotate-right"></i> Rivedi</button>
+                <button id="recap-share-btn" class="recap-share-btn"><i class="fa-solid fa-share-nodes"></i> Condividi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODALE CONSENSO CLASSIFICA -->
+<div class="lb-consent-overlay" id="lb-consent-overlay">
+    <div class="lb-consent-modal">
+        <div class="lb-consent-icon">🏆</div>
+        <h2 class="lb-consent-title">Classifica Scolastica</h2>
+        <p class="lb-consent-desc">
+            Vuoi partecipare alla classifica della tua scuola?<br>
+            Sarà salvata <strong>solo la tua media generale</strong> con il tuo nome di battesimo.
+            Potrai rimuoverti in qualsiasi momento.
+        </p>
+        <div class="lb-consent-privacy">
+            <i class="fa-solid fa-shield-halved"></i>
+            Nessun voto specifico, nessun dato sensibile — solo la media.
+        </div>
+        <div class="lb-consent-btns">
+            <button class="lb-consent-yes" id="lb-consent-yes"><i class="fa-solid fa-trophy"></i> Sì, partecipo!</button>
+            <button class="lb-consent-no" id="lb-consent-no"><i class="fa-solid fa-eye"></i> Solo guarda</button>
+        </div>
+    </div>
+</div>
+
+<!-- WRAPPED SHARE CARD (off-screen, rendered via html2canvas) -->
+<div id="wrapped-share-card" style="position:fixed; left:-9999px; top:0; width:400px; height:711px; pointer-events:none; z-index:-1;">
+    <div class="wsc-inner">
+        <div class="wsc-bg">
+            <div class="wsc-orb wsc-orb-1"></div>
+            <div class="wsc-orb wsc-orb-2"></div>
+            <div class="wsc-orb wsc-orb-3"></div>
+        </div>
+        <div class="wsc-logo"><i class="fa-solid fa-graduation-cap"></i> EduTrack</div>
+        <div class="wsc-year-label">Anno Wrapped 2025/2026</div>
+        <div class="wsc-hero-emoji" id="wsc-emoji">🎉</div>
+        <div class="wsc-name" id="wsc-name">Studente</div>
+
+        <div class="wsc-grid">
+            <div class="wsc-stat-card wsc-blue">
+                <div class="wsc-stat-icon">⭐</div>
+                <div class="wsc-stat-val" id="wsc-voti">0</div>
+                <div class="wsc-stat-lab">Voti ricevuti</div>
+            </div>
+            <div class="wsc-stat-card wsc-green">
+                <div class="wsc-stat-icon">📊</div>
+                <div class="wsc-stat-val" id="wsc-media">0.00</div>
+                <div class="wsc-stat-lab">Media generale</div>
+            </div>
+            <div class="wsc-stat-card wsc-orange">
+                <div class="wsc-stat-icon">🏃</div>
+                <div class="wsc-stat-val" id="wsc-assenze">0</div>
+                <div class="wsc-stat-lab">Assenze</div>
+            </div>
+            <div class="wsc-stat-card wsc-purple">
+                <div class="wsc-stat-icon">📚</div>
+                <div class="wsc-stat-val" id="wsc-argomenti">0</div>
+                <div class="wsc-stat-lab">Argomenti</div>
+            </div>
+        </div>
+
+        <div class="wsc-top-subject">
+            <div class="wsc-ts-label">🏆 Materia forte</div>
+            <div class="wsc-ts-name" id="wsc-top-mat">—</div>
+            <div class="wsc-ts-media" id="wsc-top-med">—</div>
+        </div>
+
+        <div class="wsc-phrase" id="wsc-phrase">Continua così!</div>
+        <div class="wsc-footer">EduTrack • Istituto Agnelli • Torino</div>
     </div>
 </div>
 

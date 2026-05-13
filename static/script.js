@@ -503,6 +503,7 @@ async function runSync(showUI = true) {
         }
 
         populateAll(data);
+        initWrappedVisibility();
 
         if (showUI) {
             setTimeout(() => {
@@ -538,6 +539,7 @@ async function runSync(showUI = true) {
         try {
             State.data = JSON.parse(cachedData);
             populateAll(State.data);
+            initWrappedVisibility();
             switchScreen('app-screen');
             navigateTo('dashboard');
             
@@ -2179,162 +2181,725 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ────────────────────────────────────────────────────
-// EDUTRACK WRAPPED (RECAP)
+// EDUTRACK WRAPPED — SPOTIFY STYLE
 // ────────────────────────────────────────────────────
 let recapInterval;
 let currentSlide = 0;
-const totalSlides = 4;
-const slideDuration = 4000;
+const TOTAL_SLIDES = 10;
+const SLIDE_DURATION = 5000; // ms per slide (auto-advance)
+let _recapLeaderboardData = null; // cache dati classifica
 
-function initRecap() {
-    if (!State.data) return;
-    const d = State.data;
+// ── Wrapped Season Logic ──
+const WRAPPED_SEASON = { startMonth: 6, startDay: 1, endMonth: 7, endDay: 31 };
 
-    // Voti Stats
-    const voti = d.voti || [];
-    let bestVoto = 0;
-    let materieMap = {};
+function isWrappedSeason() {
+    // 🔑 TRUCCO: sessionStorage flag attivato con 5 click sul logo
+    if (sessionStorage.getItem('wrapped_preview') === '1') return true;
+    // 🔑 TRUCCO: URL param ?wrapped (es. http://localhost:5000/?wrapped)
+    if (new URLSearchParams(location.search).has('wrapped')) return true;
 
-    voti.forEach(v => {
-        if (!v.peso_zero && v.valore) {
-            if (v.valore > bestVoto) bestVoto = v.valore;
-            if (!materieMap[v.materia]) materieMap[v.materia] = { sum: 0, count: 0 };
-            materieMap[v.materia].sum += v.valore;
-            materieMap[v.materia].count++;
-        }
-    });
+    const now = new Date();
+    const m = now.getMonth() + 1; // 1-indexed
+    const d = now.getDate();
+    const { startMonth: sm, startDay: sd, endMonth: em, endDay: ed } = WRAPPED_SEASON;
 
-    let bestMateria = "Nessuna";
-    let bestMediaStr = "0";
-    let highestMedia = 0;
-
-    for (let m in materieMap) {
-        if (materieMap[m].count > 0) {
-            let avg = materieMap[m].sum / materieMap[m].count;
-            if (avg > highestMedia) {
-                highestMedia = avg;
-                bestMateria = m;
-                bestMediaStr = avg.toFixed(2);
-            }
-        }
-    }
-
-    const domTotVoti = document.getElementById('recap-tot-voti');
-    if(domTotVoti) domTotVoti.textContent = voti.length;
-    
-    const domTopMat = document.getElementById('recap-top-materia');
-    if(domTopMat) domTopMat.textContent = bestMateria;
-    
-    const domTopMed = document.getElementById('recap-top-media');
-    if(domTopMed) domTopMed.textContent = bestMediaStr;
-    
-    const domMaxVot = document.getElementById('recap-max-voto');
-    if(domMaxVot) domMaxVot.textContent = bestVoto;
-
-    // Assenze Stats
-    const assenze = d.assenze || [];
-    const note = d.note || [];
-    
-    let giorniA = 0;
-    assenze.forEach(a => {
-        if (a.tipo && a.tipo.toLowerCase().includes("assenza")) giorniA++;
-    });
-
-    const domTotAss = document.getElementById('recap-tot-assenze');
-    if(domTotAss) domTotAss.textContent = giorniA;
-    
-    const domOrePerse = document.getElementById('recap-ore-perse');
-    if(domOrePerse) domOrePerse.textContent = giorniA * 6;
-    
-    const domTotNote = document.getElementById('recap-tot-note');
-    if(domTotNote) domTotNote.textContent = note.length;
-
-    // Setup frase finale
-    let frase = "Ricorda che la costanza è la chiave per il successo.";
-    if (highestMedia >= 8) frase = "Stai andando alla grande! Sei un'eccellenza.";
-    else if (highestMedia >= 6) frase = "Stai procedendo bene, continua a spingere!";
-    else if (highestMedia > 0) frase = "C'è ancora molto da fare, non mollare ora!";
-    
-    const domConc = document.getElementById('recap-conclusione');
-    if(domConc) domConc.textContent = frase;
-
-    // Start
-    const overlay = document.getElementById('recap-overlay');
-    if(overlay) overlay.classList.add('active');
-    showSlide(0);
+    const afterStart = m > sm || (m === sm && d >= sd);
+    const beforeEnd  = m < em || (m === em && d <= ed);
+    return afterStart && beforeEnd;
 }
 
-function showSlide(index) {
+function _daysUntilWrapped() {
+    const now = new Date();
+    const target = new Date(now.getFullYear(), WRAPPED_SEASON.startMonth - 1, WRAPPED_SEASON.startDay);
+    if (target <= now) return 0;
+    return Math.ceil((target - now) / 86400000);
+}
+
+function initWrappedVisibility() {
+    const season = isWrappedSeason();
+
+    // Elementi entry point del Wrapped
+    const banner   = document.getElementById('wrapped-banner');
+    const topbarBtn = document.getElementById('recap-btn-mobile');
+    const sidebarLink = document.querySelector('.sb-link-wrapped');
+
+    if (season) {
+        // Mostra tutti gli entry point
+        if (banner)     banner.style.display = '';
+        if (topbarBtn)  topbarBtn.style.display = 'flex';
+        if (sidebarLink) sidebarLink.style.display = '';
+    } else {
+        // Nascondi topbar e sidebar
+        if (topbarBtn)   topbarBtn.style.display = 'none';
+        if (sidebarLink) sidebarLink.style.display = 'none';
+
+        // Banner: mostra coming soon al posto del wrapped
+        if (banner) {
+            const days = _daysUntilWrapped();
+            const titleEl = banner.querySelector('.wrapped-banner-title');
+            const subEl   = banner.querySelector('.wrapped-banner-sub');
+            const ctaEl   = banner.querySelector('.wrapped-banner-cta');
+            if (titleEl) titleEl.textContent = 'Anno Wrapped in arrivo…';
+            if (subEl)   subEl.textContent = days > 0
+                ? `Disponibile tra ${days} giorn${days === 1 ? 'o' : 'i'} — il 1° giugno il tuo anno prenderà vita!`
+                : 'Disponibile dal 1° giugno!';
+            if (ctaEl)   ctaEl.innerHTML = '<i class="fa-solid fa-clock"></i> Prossimamente';
+            // Disabilita il click
+            banner.style.cursor = 'default';
+            banner.onclick = null;
+        }
+    }
+
+    // 🥚 EASTER EGG: 5 click rapidi sul logo sidebar → preview mode
+    const brand = document.getElementById('sb-brand');
+    if (brand) {
+        let clickCount = 0, clickTimer = null;
+        brand.addEventListener('click', () => {
+            clickCount++;
+            clearTimeout(clickTimer);
+            clickTimer = setTimeout(() => { clickCount = 0; }, 1500);
+            if (clickCount >= 5) {
+                clickCount = 0;
+                clearTimeout(clickTimer);
+                const active = sessionStorage.getItem('wrapped_preview') === '1';
+                if (active) {
+                    sessionStorage.removeItem('wrapped_preview');
+                    showToast('🔒 Wrapped preview disattivata');
+                } else {
+                    sessionStorage.setItem('wrapped_preview', '1');
+                    showToast('🎬 Wrapped preview attivata!');
+                }
+                setTimeout(() => location.reload(), 800);
+            }
+        });
+    }
+}
+
+
+// ── Frasi dinamiche ──
+const FRASI_VOTI = [
+    ["Stai praticamente scrivendo un libro di record! 📚", n => n > 60],
+    ["Più voti di una slot machine! 🎰", n => n > 40],
+    ["Sei stato molto valutato quest'anno!", n => n > 20],
+    ["Una bella collezione di voti!", n => true],
+];
+const FRASI_MEDIA = [
+    ["Sei un fuoriclasse assoluto! 🏆", m => m >= 8.5],
+    ["Rendimento da eccellenza! Vai avanti così 🌟", m => m >= 8],
+    ["Ottimo lavoro! Stai sopra la media 💪", m => m >= 7],
+    ["Nella norma, ma puoi fare di meglio! 📈", m => m >= 6],
+    ["Zona di pericolo! Dai il massimo 🔥", m => true],
+];
+const FRASI_TOP = [
+    ["Sei un vero maestro in questa materia! 🎓", _ => true],
+    ["Questa materia ti appartiene! 🌟", _ => true],
+    ["Il tuo punto di forza assoluto! ⚡", _ => true],
+];
+const FRASI_ASSENZE = [
+    ["Sempre in classe! Sei un esempio per tutti 🌟", n => n === 0],
+    ["Solo qualche assenza, ottima presenza! ✅", n => n <= 3],
+    ["Qualche giorno perso... ma sei ancora in gioco! 😅", n => n <= 10],
+    ["Stai testando il limite del 25%! ⚠️", n => n <= 20],
+    ["Attento! Troppo fuori dalla scuola! 🚨", n => true],
+];
+const FRASI_ARGOMENTI = [
+    ["Una mente inesauribile! 🧠", n => n > 150],
+    ["Hai assorbito tantissimi contenuti quest'anno! 📖", n => n > 80],
+    ["Bel lavoro, molti argomenti coperti! 💡", n => true],
+];
+const FRASI_NOTE = [
+    ["Zero note! Comportamento impeccabile 😇", n => n === 0],
+    ["Quasi senza note, bravo! 👍", n => n <= 2],
+    ["Qualche scivolata... ma niente di grave 😏", n => n <= 5],
+    ["Sei diventato famoso con i professori! 😂", n => true],
+];
+
+function getFrase(frasi, value) {
+    for (const [testo, cond] of frasi) {
+        if (cond(value)) return testo;
+    }
+    return frasi[frasi.length - 1][0];
+}
+
+// ── Count-up animation ──
+function animateCount(el, target, duration = 1200) {
+    if (!el) return;
+    const start = 0;
+    const startTime = performance.now();
+    const isFloat = String(target).includes('.');
+    function update(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const value = start + (target - start) * eased;
+        el.textContent = isFloat ? value.toFixed(2) : Math.round(value);
+        if (progress < 1) requestAnimationFrame(update);
+    }
+    requestAnimationFrame(update);
+}
+
+// ── Confetti ──
+function spawnConfetti() {
+    const container = document.getElementById('recap-confetti');
+    if (!container) return;
+    container.innerHTML = '';
+    const colors = ['#a855f7','#ec4899','#f59e0b','#22c55e','#3b82f6','#fff','#ef4444'];
+    for (let i = 0; i < 80; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti-piece';
+        el.style.cssText = `
+            left: ${Math.random() * 100}%;
+            width: ${4 + Math.random() * 8}px;
+            height: ${8 + Math.random() * 12}px;
+            background: ${colors[Math.floor(Math.random() * colors.length)]};
+            animation-duration: ${2 + Math.random() * 3}s;
+            animation-delay: ${Math.random() * 2}s;
+            border-radius: ${Math.random() > .5 ? '50%' : '2px'};
+            transform: rotate(${Math.random() * 360}deg);
+        `;
+        container.appendChild(el);
+    }
+}
+
+// ── Populate ranking slide ──
+function buildRanking(materieMap) {
+    const container = document.getElementById('recap-ranking-materie');
+    if (!container) return;
+    container.innerHTML = '';
+    const medals = [
+        { cls: 'gold',   emoji: '🥇' },
+        { cls: 'silver', emoji: '🥈' },
+        { cls: 'bronze', emoji: '🥉' },
+    ];
+    const sorted = Object.entries(materieMap)
+        .map(([name, data]) => ({ name, media: data.sum / data.count }))
+        .filter(m => !isNaN(m.media))
+        .sort((a, b) => b.media - a.media)
+        .slice(0, 6);
+    const max = sorted[0]?.media || 10;
+    sorted.forEach((m, i) => {
+        const medal = medals[i] || { cls: '', emoji: '📘' };
+        const pct = (m.media / max * 100).toFixed(0);
+        const delay = i * 80;
+        const item = document.createElement('div');
+        item.className = 'recap-rank-item';
+        item.style.animationDelay = delay + 'ms';
+        item.innerHTML = `
+            <span class="recap-rank-num ${medal.cls}">${i+1}</span>
+            <span class="recap-rank-emoji">${medal.emoji}</span>
+            <span class="recap-rank-name">${m.name}</span>
+            <div class="recap-rank-bar-wrap">
+                <span class="recap-rank-val">${m.media.toFixed(2)}</span>
+                <div class="recap-rank-bar"><div class="recap-rank-bar-fill" style="width:${pct}%"></div></div>
+            </div>
+        `;
+        container.appendChild(item);
+    });
+}
+
+// ── Main init — mostra prima il modale consenso classifica ──
+function initRecap() {
+    if (!State.data) { alert('Sincronizza prima i dati!'); return; }
+    // Controlla se l'utente ha già scelto
+    const pref = localStorage.getItem('lb_consent');
+    if (pref === 'yes') {
+        // Partecipa già: invia aggiornamento silenzioso e avvia
+        _submitLeaderboard(() => startRecapAfterConsent());
+    } else if (pref === 'no') {
+        startRecapAfterConsent();
+    } else {
+        // Mostra modale
+        const overlay = document.getElementById('lb-consent-overlay');
+        if (overlay) overlay.classList.add('active');
+    }
+}
+
+// Avvia il wrapped vero e proprio (dopo consenso risolto)
+function startRecapAfterConsent() {
+    const d = State.data;
+    const voti = d.voti || [];
+    const assenze = d.assenze || [];
+    const note = d.note || [];
+    const argomenti = d.argomenti || [];
+
+    // ── Calcola statistiche voti ──
+    let totalVoti = 0, positivi = 0, negativi = 0, maxVoto = 0, minVoto = 10;
+    let materieMap = {}; // { materia: { sum, count } }
+
+    voti.forEach(v => {
+        const val = parseVoto(v.voto);
+        if (val === null || v.peso_zero) return;
+        totalVoti++;
+        if (val >= 6) positivi++; else negativi++;
+        if (val > maxVoto) maxVoto = val;
+        if (val < minVoto) minVoto = val;
+        const mat = v.materia || 'Sconosciuta';
+        if (!materieMap[mat]) materieMap[mat] = { sum: 0, count: 0 };
+        materieMap[mat].sum += val;
+        materieMap[mat].count++;
+    });
+
+    // Media globale
+    const allVals = Object.values(materieMap);
+    const mediaGlob = allVals.length
+        ? allVals.reduce((acc, m) => acc + m.sum / m.count, 0) / allVals.length
+        : 0;
+
+    // Migliore e peggiore materia (escluse Ed. Fisica e Civica)
+    const MATERIE_ESCLUSE = ['educazione fisica', 'ed. fisica', 'ed.fisica', 'scienze motorie', 'civica', 'ed. civica', 'educazione civica', 'cittadinanza'];
+    const isEsclusa = (nome) => MATERIE_ESCLUSE.some(ex => nome.toLowerCase().includes(ex));
+    let bestMateria = '—', bestMedia = 0, worstMateria = '—', worstMedia = 11;
+    for (const [mat, data] of Object.entries(materieMap)) {
+        if (isEsclusa(mat)) continue; // Salta materie escluse
+        const avg = data.sum / data.count;
+        if (avg > bestMedia) { bestMedia = avg; bestMateria = mat; }
+        if (avg < worstMedia) { worstMedia = avg; worstMateria = mat; }
+    }
+
+    // ── Calcola assenze (usa classifyAssenza come nel resto dell'app) ──
+    let giorniA = 0, ritardi = 0, uscite = 0;
+    assenze.forEach(a => {
+        const cat = classifyAssenza(a);
+        if (cat === 'assenza') giorniA++;
+        else if (cat === 'ritardo') ritardi++;
+        else if (cat === 'uscita') uscite++;
+    });
+    const orePerse = giorniA * 6 + Math.round((ritardi + uscite) * 0.5);
+
+    // ── Argomenti / compiti ──
+    let totArgomenti = 0, totCompiti = 0, totStudio = 0;
+    argomenti.forEach(a => {
+        totArgomenti++;
+        const tipo = (a.tipo || '').toLowerCase();
+        if (tipo.includes('compito') || tipo.includes('assegnazione')) totCompiti++;
+        else totStudio++;
+    });
+
+    // ── Finale ──
+    let finaleIcon = '🎉', finaleTitolo = 'Ottimo lavoro!';
+    if (mediaGlob >= 8.5) { finaleIcon = '🏆'; finaleTitolo = 'Sei un campione!'; }
+    else if (mediaGlob >= 7) { finaleIcon = '⭐'; finaleTitolo = 'Grande anno!'; }
+    else if (mediaGlob >= 6) { finaleIcon = '👍'; finaleTitolo = 'Ce l\'hai fatta!'; }
+    else if (mediaGlob > 0) { finaleIcon = '💪'; finaleTitolo = 'Sei ancora in piedi!'; }
+
+    const fraseFinale = getFrase(FRASI_MEDIA, mediaGlob);
+
+    // ── Popola i DOM ──
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+    // Slide 1 – voti
+    set('recap-tot-voti', totalVoti);
+    set('recap-positivi', positivi);
+    set('recap-negativi', negativi);
+    set('recap-phrase-voti', getFrase(FRASI_VOTI, totalVoti));
+
+    // Slide 2 – media
+    set('recap-media-glob', mediaGlob.toFixed(2));
+    set('recap-voto-max', maxVoto || '—');
+    set('recap-voto-min', totalVoti > 0 ? minVoto : '—');
+    set('recap-media-frase', getFrase(FRASI_MEDIA, mediaGlob));
+
+    // Slide 3 – materia
+    set('recap-top-materia', bestMateria);
+    set('recap-top-media', bestMedia > 0 ? bestMedia.toFixed(2) : '—');
+    set('recap-phrase-top', getFrase(FRASI_TOP, bestMedia));
+    set('recap-worst-materia', worstMateria);
+    set('recap-worst-media', worstMedia < 11 ? worstMedia.toFixed(2) : '—');
+
+    // Slide 4 – assenze
+    set('recap-tot-assenze', giorniA);
+    set('recap-ritardi', ritardi);
+    set('recap-uscite', uscite);
+    set('recap-ore-perse', orePerse);
+    set('recap-phrase-assenze', getFrase(FRASI_ASSENZE, giorniA));
+
+    // Slide 5 – argomenti
+    set('recap-tot-argomenti', totArgomenti);
+    set('recap-tot-compiti', totCompiti);
+    set('recap-tot-studio', totStudio);
+    set('recap-phrase-argomenti', getFrase(FRASI_ARGOMENTI, totArgomenti));
+
+    // Slide 6 – note
+    set('recap-tot-note', note.length);
+    set('recap-note-title', note.length === 0 ? 'Zero note quest\'anno!' : 'Note ricevute quest\'anno');
+    set('recap-phrase-note', getFrase(FRASI_NOTE, note.length));
+
+    // Slide 7 – classifica
+    buildRanking(materieMap);
+
+    // Slide 8 – finale
+    set('recap-finale-icon', finaleIcon);
+    set('recap-finale-title', finaleTitolo);
+    set('recap-conclusione', fraseFinale);
+    set('recap-fs-voti', totalVoti);
+    set('recap-fs-media', mediaGlob.toFixed(2));
+    set('recap-fs-materie', Object.keys(materieMap).length);
+
+    // Aggiorna banner home
+    set('wb-media-preview', mediaGlob > 0 ? mediaGlob.toFixed(2) : '—');
+    set('wb-assenze-preview', giorniA + ' ass.');
+
+    // Avvia
+    const overlay = document.getElementById('recap-overlay');
+    if (overlay) overlay.classList.add('active');
+    document.body.style.overflow = 'hidden';
+    showRecapSlide(0);
+}
+
+function showRecapSlide(index) {
     currentSlide = index;
-    // hide all
-    for (let i = 0; i < totalSlides; i++) {
-        let slide = document.getElementById('recap-slide-' + i);
-        if(slide) slide.classList.remove('active');
-        let bar = document.getElementById('recap-bar-' + i);
-        if(bar) {
-            bar.style.width = '0%';
-            bar.style.transition = 'none';
-        }
+
+    // Reset all slides & bars
+    for (let i = 0; i < TOTAL_SLIDES; i++) {
+        const slide = document.getElementById('recap-slide-' + i);
+        if (slide) slide.classList.remove('active');
+        const bar = document.getElementById('recap-bar-' + i);
+        if (bar) { bar.style.transition = 'none'; bar.style.width = '0%'; }
     }
 
-    let actSlide = document.getElementById('recap-slide-' + index);
-    if(actSlide) actSlide.classList.add('active');
-    
-    // Fill previous bars strictly
+    // Activate current slide
+    const actSlide = document.getElementById('recap-slide-' + index);
+    if (actSlide) actSlide.classList.add('active');
+
+    // Fill past bars instantly
     for (let i = 0; i < index; i++) {
-        let bar = document.getElementById('recap-bar-' + i);
-        if(bar) bar.style.width = '100%';
+        const bar = document.getElementById('recap-bar-' + i);
+        if (bar) bar.style.width = '100%';
     }
 
-    // Animate current indicator
+    // Animate current bar
     setTimeout(() => {
-        const barItem = document.getElementById('recap-bar-' + index);
-        if(barItem) {
-            barItem.style.transition = `width ${slideDuration}ms linear`;
-            barItem.style.width = '100%';
+        const bar = document.getElementById('recap-bar-' + index);
+        if (bar) {
+            bar.style.transition = `width ${SLIDE_DURATION}ms linear`;
+            bar.style.width = '100%';
         }
-    }, 50);
+    }, 60);
 
-    clearInterval(recapInterval);
-    if (index < totalSlides - 1) {
-        recapInterval = setTimeout(() => {
-            showSlide(index + 1);
-        }, slideDuration);
+    // Count-up for big numbers
+    const numMap = {
+        1: ['recap-tot-voti'],
+        4: ['recap-tot-assenze'],
+        5: ['recap-tot-argomenti'],
+        6: ['recap-tot-note'],
+    };
+    if (numMap[index]) {
+        numMap[index].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                const target = parseInt(el.textContent) || 0;
+                el.textContent = '0';
+                setTimeout(() => animateCount(el, target), 200);
+            }
+        });
+    }
+    // Media circle count-up
+    if (index === 2) {
+        const el = document.getElementById('recap-media-glob');
+        if (el) {
+            const target = parseFloat(el.textContent) || 0;
+            el.textContent = '0.00';
+            setTimeout(() => animateCount(el, target, 1400), 300);
+        }
+    }
+    // Confetti on finale (slide 9)
+    if (index === 9) {
+        setTimeout(spawnConfetti, 400);
+    }
+    // Carica classifica quando si arriva alla slide 8
+    if (index === 8) {
+        buildLeaderboard();
+    }
+
+    // Auto-advance
+    clearTimeout(recapInterval);
+    if (index < TOTAL_SLIDES - 1) {
+        recapInterval = setTimeout(() => showRecapSlide(index + 1), SLIDE_DURATION);
     }
 }
 
 function closeRecap() {
     const overlay = document.getElementById('recap-overlay');
-    if(overlay) overlay.classList.remove('active');
-    clearInterval(recapInterval);
+    if (overlay) overlay.classList.remove('active');
+    clearTimeout(recapInterval);
+    document.body.style.overflow = '';
 }
 
+// ── Event Listeners ──
 document.addEventListener('DOMContentLoaded', () => {
     const btnClose = document.getElementById('recap-close');
-    if(btnClose) btnClose.addEventListener('click', closeRecap);
+    if (btnClose) btnClose.addEventListener('click', e => { e.stopPropagation(); closeRecap(); });
 
     const btnRestart = document.getElementById('recap-restart');
-    if(btnRestart) btnRestart.addEventListener('click', () => showSlide(0));
+    if (btnRestart) btnRestart.addEventListener('click', e => { e.stopPropagation(); showRecapSlide(0); });
 
-    const overlay = document.getElementById('recap-overlay');
-    if(overlay) {
-        overlay.addEventListener('click', (e) => {
-            if (e.target.closest('#recap-close') || e.target.closest('#recap-restart')) return;
-            if (currentSlide < totalSlides - 1) {
-                showSlide(currentSlide + 1);
-            } else {
-                closeRecap();
-            }
-        });
-    }
+    // Share button
+    const btnShare = document.getElementById('recap-share-btn');
+    if (btnShare) btnShare.addEventListener('click', e => { e.stopPropagation(); shareWrapped(); });
 
+    // Tap prev/next areas
+    const navPrev = document.getElementById('recap-nav-prev');
+    if (navPrev) navPrev.addEventListener('click', () => {
+        if (currentSlide > 0) showRecapSlide(currentSlide - 1);
+    });
+    const navNext = document.getElementById('recap-nav-next');
+    if (navNext) navNext.addEventListener('click', () => {
+        if (currentSlide < TOTAL_SLIDES - 1) showRecapSlide(currentSlide + 1);
+        else closeRecap();
+    });
+
+    // Mobile recap button in topbar
     const recapBtnMobile = document.getElementById('recap-btn-mobile');
-    if(recapBtnMobile) {
-        recapBtnMobile.addEventListener('click', () => {
-            initRecap();
-        });
-    }
+    if (recapBtnMobile) recapBtnMobile.addEventListener('click', () => initRecap());
+
+    // Keyboard nav
+    document.addEventListener('keydown', e => {
+        const overlay = document.getElementById('recap-overlay');
+        if (!overlay || !overlay.classList.contains('active')) return;
+        if (e.key === 'ArrowRight' || e.key === ' ') {
+            e.preventDefault();
+            if (currentSlide < TOTAL_SLIDES - 1) showRecapSlide(currentSlide + 1);
+            else closeRecap();
+        }
+        if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            if (currentSlide > 0) showRecapSlide(currentSlide - 1);
+        }
+        if (e.key === 'Escape') closeRecap();
+    });
+
+    // ── Consenso classifica ──
+    const consentOverlay = document.getElementById('lb-consent-overlay');
+
+    document.getElementById('lb-consent-yes')?.addEventListener('click', () => {
+        localStorage.setItem('lb_consent', 'yes');
+        consentOverlay?.classList.remove('active');
+        _submitLeaderboard(() => startRecapAfterConsent());
+    });
+
+    document.getElementById('lb-consent-no')?.addEventListener('click', () => {
+        localStorage.setItem('lb_consent', 'no');
+        consentOverlay?.classList.remove('active');
+        startRecapAfterConsent();
+    });
+
+    // Pulsante "Partecipa ora" nella slide 9
+    document.getElementById('lb-join-btn')?.addEventListener('click', () => {
+        localStorage.setItem('lb_consent', 'yes');
+        _submitLeaderboard(() => buildLeaderboard());
+    });
 });
+
+// ── Leaderboard helpers ──
+function _getDisplayName() {
+    // Prende il primo nome dalla sidebar o dai dati utente
+    const nameEl = document.getElementById('user-display');
+    const full = (nameEl?.textContent || State.data?.utente?.cognome_nome || 'Studente').trim();
+    // Prende solo il primo token (nome di battesimo)
+    return full.split(/[\s,]+/)[0] || 'Studente';
+}
+
+function _getMediaGlob() {
+    const el = document.getElementById('recap-fs-media');
+    return el ? parseFloat(el.textContent) || 0 : 0;
+}
+
+function _submitLeaderboard(callback) {
+    const media = _getMediaGlob();
+    const name  = _getDisplayName();
+    if (!media) { if (callback) callback(); return; }
+    fetch('/api/leaderboard/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ media, display_name: name })
+    }).catch(() => {}).finally(() => { if (callback) callback(); });
+}
+
+async function buildLeaderboard() {
+    const noPartEl    = document.getElementById('lb-no-part');
+    const myRankEl    = document.getElementById('lb-my-rank');
+    const podiumEl    = document.getElementById('lb-podium');
+    const listEl      = document.getElementById('lb-list');
+    const badgeEl     = document.getElementById('lb-rank-badge');
+    const myMediaEl   = document.getElementById('lb-my-media');
+    const totalEl     = document.getElementById('lb-rank-total');
+    const participated = localStorage.getItem('lb_consent') === 'yes';
+
+    try {
+        const res  = await fetch('/api/leaderboard');
+        const data = await res.json();
+        if (!data.success) throw new Error();
+
+        const entries = data.entries || [];
+        const myPos   = data.my_position;
+        const total   = data.total;
+
+        // ── Posizione personale ──
+        if (myPos) {
+            if (myRankEl) myRankEl.style.display = 'flex';
+            if (noPartEl) noPartEl.style.display  = 'none';
+            if (badgeEl)  badgeEl.textContent  = `#${myPos.rank}`;
+            if (myMediaEl) myMediaEl.textContent = myPos.media.toFixed(2);
+            if (totalEl)   totalEl.textContent  = `su ${total} student${total === 1 ? 'e' : 'i'}`;
+        } else {
+            if (myRankEl) myRankEl.style.display = 'none';
+            if (noPartEl) noPartEl.style.display  = participated ? 'none' : 'flex';
+        }
+
+        // ── Podio top 3 ──
+        if (podiumEl) {
+            podiumEl.innerHTML = '';
+            const medals = [{ cls:'p1', icon:'🥇' }, { cls:'p2', icon:'🥈' }, { cls:'p3', icon:'🥉' }];
+            // Ordine visivo: 2° - 1° - 3°
+            const podiumOrder = [1, 0, 2]; // indici in entries
+            podiumOrder.forEach(idx => {
+                const e = entries[idx];
+                if (!e) return;
+                const m = medals[idx];
+                const isMe = myPos && e.rank === myPos.rank;
+                const item = document.createElement('div');
+                item.className = 'lb-podium-item';
+                item.innerHTML = `
+                    <div class="lb-podium-name" title="${e.name}">${isMe ? '⭐ ' : ''}${e.name}</div>
+                    <div class="lb-podium-block ${m.cls}">
+                        <div class="lb-podium-medal">${m.icon}</div>
+                        <div class="lb-podium-media">${e.media.toFixed(2)}</div>
+                    </div>
+                `;
+                podiumEl.appendChild(item);
+            });
+        }
+
+        // ── Lista dal 4° in poi ──
+        if (listEl) {
+            listEl.innerHTML = '';
+            entries.slice(3).forEach(e => {
+                const isMe = myPos && e.rank === myPos.rank;
+                const li = document.createElement('div');
+                li.className = 'lb-list-item' + (isMe ? ' lb-is-me' : '');
+                li.innerHTML = `
+                    <span class="lb-list-rank">${e.rank}</span>
+                    <span class="lb-list-name">${isMe ? '⭐ ' : ''}${e.name}</span>
+                    <span class="lb-list-media">${e.media.toFixed(2)}</span>
+                `;
+                listEl.appendChild(li);
+            });
+        }
+
+    } catch {
+        if (podiumEl) podiumEl.innerHTML = '<div style="color:rgba(255,255,255,.4);font-size:.85rem">Nessun dato disponibile</div>';
+    }
+}
+
+async function shareWrapped() {
+    const btn = document.getElementById('recap-share-btn');
+    if (btn) { btn.classList.add('loading'); btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generando...'; }
+
+    try {
+        // Popola la share card con i dati correnti
+        const get = id => { const el = document.getElementById(id); return el ? el.textContent : '—'; };
+        const setW = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+        // Leggi nome studente dall'header della sidebar
+        const nameEl = document.getElementById('user-display');
+        const studentName = (nameEl && nameEl.textContent && nameEl.textContent !== 'Studente')
+            ? nameEl.textContent : (State.data?.nome || 'Studente');
+
+        setW('wsc-emoji',      get('recap-finale-icon'));
+        setW('wsc-name',       studentName);
+        setW('wsc-voti',       get('recap-fs-voti'));
+        setW('wsc-media',      get('recap-fs-media'));
+        setW('wsc-assenze',    get('recap-tot-assenze'));
+        setW('wsc-argomenti',  get('recap-tot-argomenti'));
+        setW('wsc-top-mat',    get('recap-top-materia'));
+        setW('wsc-top-med',    get('recap-top-media'));
+        setW('wsc-phrase',     get('recap-conclusione'));
+
+        // Rende la card temporaneamente visibile per html2canvas
+        const card = document.getElementById('wrapped-share-card');
+        card.style.left = '-9999px';
+        card.style.visibility = 'visible';
+
+        await new Promise(r => setTimeout(r, 100)); // attendi paint
+
+        const canvas = await html2canvas(card.querySelector('.wsc-inner'), {
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: '#0a0010',
+            logging: false,
+        });
+
+        card.style.left = '-9999px'; // rimetti fuori schermo
+
+        const dataUrl = canvas.toDataURL('image/png');
+        const blob = await (await fetch(dataUrl)).blob();
+        const file = new File([blob], 'edutrack-wrapped-2026.png', { type: 'image/png' });
+
+        // Mostra modal di preview
+        showShareModal(dataUrl, file);
+
+    } catch (err) {
+        console.error('Share error:', err);
+        alert('Errore nella generazione dell\'immagine. Riprova!');
+    } finally {
+        if (btn) { btn.classList.remove('loading'); btn.innerHTML = '<i class="fa-solid fa-share-nodes"></i> Condividi'; }
+    }
+}
+
+function showShareModal(dataUrl, file) {
+    // Rimuovi modal precedente se esiste
+    document.getElementById('wsi-modal-overlay')?.remove();
+
+    const canNativeShare = navigator.share && navigator.canShare && navigator.canShare({ files: [file] });
+
+    const overlay = document.createElement('div');
+    overlay.className = 'wsi-modal-overlay';
+    overlay.id = 'wsi-modal-overlay';
+    overlay.innerHTML = `
+        <div class="wsi-modal">
+            <div class="wsi-modal-title">Il tuo Anno Wrapped 🎉</div>
+            <div class="wsi-modal-sub">La tua card da condividere è pronta!</div>
+            <img src="${dataUrl}" alt="EduTrack Wrapped" />
+            <div class="wsi-btn-row">
+                ${canNativeShare ? `<button class="wsi-btn wsi-btn-native" id="wsi-btn-share"><i class="fa-solid fa-share-nodes"></i> Condividi</button>` : ''}
+                <button class="wsi-btn wsi-btn-download" id="wsi-btn-download"><i class="fa-solid fa-download"></i> Salva immagine</button>
+                <button class="wsi-btn wsi-btn-close" id="wsi-btn-close"><i class="fa-solid fa-xmark"></i> Chiudi</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    // Download
+    document.getElementById('wsi-btn-download')?.addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'edutrack-wrapped-2026.png';
+        a.click();
+    });
+
+    // Native share (mobile)
+    document.getElementById('wsi-btn-share')?.addEventListener('click', async () => {
+        try {
+            await navigator.share({
+                title: 'Il mio Anno EduTrack Wrapped 🎉',
+                text: 'Scopri il mio riepilogo annuale su EduTrack!',
+                files: [file],
+            });
+        } catch (e) {
+            if (e.name !== 'AbortError') console.error('Share failed:', e);
+        }
+    });
+
+    // Chiudi
+    document.getElementById('wsi-btn-close')?.addEventListener('click', () => overlay.remove());
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+}
+
+
+
+
 
 // ============================================
 // MONITORAGGIO MATERIE & RECUPERO

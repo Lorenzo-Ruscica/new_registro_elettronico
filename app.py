@@ -3,12 +3,15 @@ from MastercomAPI import MastercomAPI
 import os
 import requests
 import time
-import threading
 import json
 import re
 import random
 import string
+import sqlite3
+import hashlib
+
 try:
+    # pyrefly: ignore [missing-import]
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
@@ -23,6 +26,31 @@ CACHE_DURATION = 3600
 
 # Database temporaneo in RAM per i codici amico
 SHARE_DB = {}
+
+# ── Leaderboard persistente su SQLite ──
+DB_PATH = os.path.join(os.path.dirname(__file__), 'leaderboard.db')
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_leaderboard_db():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS leaderboard (
+                user_hash   TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                media        REAL NOT NULL,
+                submitted_at TEXT DEFAULT (datetime('now','localtime'))
+            )
+        """)
+        conn.commit()
+
+
+init_leaderboard_db()
 
 
 def fetch_data_sequential(api):
@@ -163,7 +191,6 @@ Oggi è il: {context_data.get('oggi', '')}
             r = requests.post(url, json=payload, headers=headers)
             if r.status_code == 200:
                 resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
-                import json
                 try:
                     insights = json.loads(resp_txt)
                     return jsonify({"success": True, "insights": insights})
@@ -285,6 +312,90 @@ def api_notizia_download():
     }
     
     return Response(res.iter_content(chunk_size=1024), content_type=headers['Content-Type'], headers=headers)
+
+
+@app.route('/api/leaderboard/submit', methods=['POST'])
+def leaderboard_submit():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+
+    body = request.json or {}
+    media = body.get('media')
+    display_name = body.get('display_name', 'Studente')
+
+    if media is None:
+        return jsonify({"error": "Media mancante"}), 400
+
+    try:
+        media = round(float(media), 2)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Media non valida"}), 400
+
+    # Hash anonimizzato del codice studente come chiave univoca
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO leaderboard (user_hash, display_name, media)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_hash) DO UPDATE SET
+                display_name = excluded.display_name,
+                media = excluded.media,
+                submitted_at = datetime('now','localtime')
+        """, (user_hash, display_name, media))
+        conn.commit()
+
+    return jsonify({"success": True})
+
+
+@app.route('/api/leaderboard', methods=['GET'])
+def leaderboard_get():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT display_name, media,
+                   RANK() OVER (ORDER BY media DESC) AS rank
+            FROM leaderboard
+            ORDER BY media DESC
+        """).fetchall()
+
+        my_row = conn.execute("""
+            SELECT media,
+                   RANK() OVER (ORDER BY media DESC) AS rank
+            FROM leaderboard
+            WHERE user_hash = ?
+        """, (user_hash,)).fetchone()
+
+    entries = [
+        {"rank": r["rank"], "name": r["display_name"], "media": r["media"]}
+        for r in rows
+    ]
+    my_pos = {"rank": my_row["rank"], "media": my_row["media"]} if my_row else None
+
+    return jsonify({
+        "success": True,
+        "entries": entries,
+        "my_position": my_pos,
+        "total": len(entries)
+    })
+
+
+@app.route('/api/leaderboard/opt-out', methods=['DELETE'])
+def leaderboard_opt_out():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    with get_db() as conn:
+        conn.execute("DELETE FROM leaderboard WHERE user_hash = ?", (user_hash,))
+        conn.commit()
+
+    return jsonify({"success": True})
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
