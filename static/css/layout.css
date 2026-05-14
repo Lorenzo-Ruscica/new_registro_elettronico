@@ -182,7 +182,7 @@
   .mm-item:active { background: var(--c-surface-3); }
 }
 
-/* ─── MARCO LA VALLE MODE (MEME) ─── */
+
 body.marco-mode {
     animation: chaoticShake 0.1s infinite alternate;
     overflow-x: hidden;
