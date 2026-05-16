@@ -2932,188 +2932,363 @@ function showShareModal(dataUrl, file) {
 // ============================================
 let monitVotiData = [];
 let rawMonitVoti = [];
+let monitSimVoti = [{ id: Date.now(), val: 6 }];
+let monitAndChart = null;
+let monitDistChart = null;
 
+// ── POPULATE ─────────────────────────────────────────
 function populateMonitoraggio(voti) {
-    if(voti) rawMonitVoti = voti;
-    
-    const selPeriodo = $('monit-periodo-filter');
-    const periodo = selPeriodo ? selPeriodo.value : 'anno';
-    
-    const filteredVoti = rawMonitVoti.filter(v => {
-        if(periodo === 'anno') return true;
-        
-        let m = -1;
-        if(v.data) {
-            const parts = v.data.split('/');
-            if(parts.length >= 2) m = parseInt(parts[1], 10);
-        }
-        
-        if(m !== -1) {
-            if(periodo === '1') return m >= 9 || m === 1; // set-gen
-            if(periodo === '2') return m >= 2 && m <= 8; // feb-giu
-        }
+    if (voti) rawMonitVoti = voti;
+    const periodo = $('monit-periodo-filter')?.value || 'anno';
+
+    const filtered = rawMonitVoti.filter(v => {
+        if (periodo === 'anno') return true;
+        const parts = (v.data || '').split('/');
+        if (parts.length < 2) return true;
+        const m = parseInt(parts[1], 10);
+        if (periodo === '1') return m >= 9 || m <= 1;
+        if (periodo === '2') return m >= 2 && m <= 8;
         return true;
     });
+    monitVotiData = filtered.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
 
-    monitVotiData = filteredVoti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
-    
-    const sel = $('monit-materia');
-    if (!sel) return;
-    sel.innerHTML = '';
+    _monitFillSelects();
+    _monitKPIs();
+    _monitInsufficienze();
+    _monitRanking();
+    _monitAndamento();
+    _monitDist();
+    _monitStorico();
+    updateMonitoraggioCalcs();
+    _monitCalcObiettivo();
+}
+
+function _monitFillSelects() {
     const materie = [...new Set(monitVotiData.map(v => v.materia))].sort();
-    
-    if (materie.length === 0) {
-        sel.innerHTML = '<option value="">Nessun dato</option>';
-    } else {
-        materie.forEach(m => {
-            sel.innerHTML += `<option value="${m}">${m}</option>`;
-        });
-    }
-    
-    // Renderizza le insufficienze riepilogative automatiche
+    const opts = materie.map(m => `<option value="${m}">${m}</option>`).join('');
+    ['monit-materia','monit-chart-materia','monit-storico-materia','monit-calc-materia','monit-dist-materia'].forEach(id => {
+        const el = $(id);
+        if (!el) return;
+        const prev = el.value;
+        const prefix = id === 'monit-dist-materia' ? '<option value="all">Tutte le materie</option>' : '';
+        el.innerHTML = prefix + opts;
+        if (materie.includes(prev)) el.value = prev;
+        else if (materie.length) el.value = materie[0];
+    });
+    $('monit-chart-materia')?.addEventListener('change', _monitAndamento);
+    $('monit-storico-materia')?.addEventListener('change', _monitStorico);
+    $('monit-calc-materia')?.addEventListener('change', _monitCalcObiettivo);
+    $('monit-calc-target')?.addEventListener('input', _monitCalcObiettivo);
+    $('monit-dist-materia')?.addEventListener('change', _monitDist);
+}
+
+// ── KPIs ─────────────────────────────────────────────
+function _monitKPIs() {
+    const all = monitVotiData;
+    if (!all.length) return;
+
+    // Media globale
+    const globMedia = all.reduce((s, v) => s + parseVoto(v.voto), 0) / all.length;
+    const mv = $('mkpi-media-val');
+    if (mv) { mv.textContent = globMedia.toFixed(2); mv.style.color = globMedia >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
+    const mb = $('mkpi-media-badge');
+    if (mb) { mb.textContent = globMedia >= 6 ? '✓ Sufficiente' : '✗ Insufficiente'; mb.style.color = globMedia >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
+
+    // Trend ultimo mese
+    const now = new Date();
+    const oneMonthAgo = new Date(now); oneMonthAgo.setMonth(now.getMonth() - 1);
+    const recent = all.filter(v => { const d = parseDateIT(v.data); return !isNaN(d) && d >= oneMonthAgo; });
+    const older = all.filter(v => { const d = parseDateIT(v.data); return !isNaN(d) && d < oneMonthAgo; });
+    const tv = $('mkpi-trend-val');
+    if (tv && recent.length && older.length) {
+        const rAvg = recent.reduce((s,v) => s + parseVoto(v.voto), 0) / recent.length;
+        const oAvg = older.reduce((s,v) => s + parseVoto(v.voto), 0) / older.length;
+        const delta = rAvg - oAvg;
+        tv.textContent = (delta > 0 ? '▲ +' : '▼ ') + delta.toFixed(2);
+        tv.style.color = delta >= 0 ? 'var(--c-ok)' : 'var(--c-danger)';
+    } else if (tv) tv.textContent = recent.length ? recent.reduce((s,v)=>s+parseVoto(v.voto),0)/recent.length < 6 ? '▼' : '▲' : '--';
+
+    // Materia migliore
+    const byMat = {};
+    all.forEach(v => { const m = v.materia; if (!byMat[m]) byMat[m]=[]; byMat[m].push(parseVoto(v.voto)); });
+    const ranked = Object.entries(byMat).map(([m,vs]) => [m, vs.reduce((a,b)=>a+b,0)/vs.length]).sort((a,b)=>b[1]-a[1]);
+    const topV = $('mkpi-top-val');
+    if (topV && ranked.length) { topV.textContent = truncate(ranked[0][0],16); topV.title = ranked[0][0] + ' — ' + ranked[0][1].toFixed(2); }
+
+    // Materie a rischio (<6)
+    const atRisk = Object.values(byMat).filter(vs => vs.reduce((a,b)=>a+b,0)/vs.length < 6).length;
+    const rv = $('mkpi-risk-val'); if (rv) rv.textContent = atRisk;
+
+    // Voti totali
+    const vv = $('mkpi-voti-val'); if (vv) vv.textContent = all.length;
+
+    // Proiezione finale (media delle medie per materia)
+    const proj = ranked.reduce((s,[,avg])=>s+avg,0)/ranked.length;
+    const pv = $('mkpi-prom-val');
+    if (pv) { pv.textContent = proj.toFixed(2); pv.style.color = proj >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
+}
+
+// ── INSUFFICIENZE ──────────────────────────────────────
+function _monitInsufficienze() {
     const insuffCont = $('monit-insuff-container');
-    if(insuffCont) {
-        insuffCont.innerHTML = '';
-        let hasInsufficienze = false;
-        
-        materie.forEach(m => {
-            const votiMateria = monitVotiData.filter(v => v.materia === m);
-            if(votiMateria.length > 0) {
-                const avg = calculateAverage(votiMateria);
-                if(avg < 6) {
-                    hasInsufficienze = true;
-                    // Calcolo rec rapido (semplificato a peso 1.0 per semplicità, o potremmo migliorarlo)
-                    let target = 6.0;
-                    let numExtra = 1;
-                    
-                    // sumWeighted = currentSum; targetMedia = (currentSum + x) / (currentWeights + 1)
-                    let sumWeighted = votiMateria.reduce((acc, v) => acc + (parseVoto(v.voto) * (v.peso || 1.0)), 0);
-                    let sumWeights = votiMateria.reduce((acc, v) => acc + (v.peso || 1.0), 0);
-                    
-                    let neededSum = (target * (sumWeights + 1)) - sumWeighted;
-                    while (neededSum / numExtra > 10.0 && numExtra < 10) {
-                        numExtra++;
-                        neededSum = (target * (sumWeights + numExtra)) - sumWeighted;
-                    }
-                    
-                    let recTxt = `<span style="font-weight:700;">Serve:</span> ${neededSum.toFixed(2)}`;
-                    if(numExtra > 1) {
-                         const tens = numExtra - 1;
-                         const remainder = neededSum - (tens * 10);
-                         recTxt = `<span style="font-weight:700;">Servono:</span> ${tens} ✖ 10, 1 ✖ ${remainder.toFixed(2)}`;
-                    }
+    const title = $('monit-insuff-title');
+    if (!insuffCont) return;
+    insuffCont.innerHTML = '';
+    const byMat = {};
+    monitVotiData.forEach(v => { if (!byMat[v.materia]) byMat[v.materia]=[]; byMat[v.materia].push(v); });
+    const insuff = Object.entries(byMat).filter(([,vs]) => calculateAverage(vs) < 6);
+    if (title) title.style.display = insuff.length ? 'block' : 'none';
+    if (!insuff.length) { insuffCont.innerHTML = `<div style="grid-column:1/-1;padding:24px;text-align:center;background:var(--c-surface-2);border-radius:12px;border:1px solid var(--c-border);"><i class="fa-solid fa-check-circle" style="color:var(--c-ok);font-size:2rem;"></i><br><b>Nessuna insufficienza!</b></div>`; return; }
+    insuff.forEach(([m, vs]) => {
+        const avg = calculateAverage(vs);
+        const sw = vs.reduce((a,v)=>a+(parseVoto(v.voto)*(v.peso||1)),0);
+        const wt = vs.reduce((a,v)=>a+(v.peso||1),0);
+        let n=1, need=(6*(wt+n))-sw;
+        while(need/n>10&&n<10){n++;need=(6*(wt+n))-sw;}
+        insuffCont.innerHTML += `<div class="card hover-fx" style="border:1px solid var(--c-danger);border-left:5px solid var(--c-danger);cursor:pointer;" onclick="gotoMonitoraggioMateria('${m.replace(/'/g,"\\'")}')">
+            <div style="padding:16px;">
+                <div style="font-size:0.78rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><i class="fa-solid fa-book" style="margin-right:6px;"></i>${m}</div>
+                <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;">
+                    <strong style="font-size:2rem;font-weight:900;color:var(--c-danger);line-height:1;">${avg.toFixed(2)}</strong>
+                    <span style="font-size:0.8rem;color:var(--c-muted);">${vs.length} voti</span>
+                </div>
+                <div style="background:rgba(239,68,68,.1);color:var(--c-danger);border-radius:8px;padding:8px 12px;font-size:0.82rem;font-weight:700;">
+                    Serve: ${n===1?need.toFixed(2):`${n-1}×10 + ${(need-(n-1)*10).toFixed(2)}`} per arrivare a 6
+                </div>
+            </div></div>`;
+    });
+}
 
-                    // Crea la card della materia insufficiente e la rende cliccabile per compilare auto-selettore
-                    insuffCont.innerHTML += `
-                    <div class="card hover-fx" style="border:1px solid var(--c-danger); border-left:5px solid var(--c-danger); cursor:pointer;" onclick="gotoMonitoraggioMateria('${m.replace(/'/g, "\\'")}')">
-                        <div style="padding:16px;">
-                            <div style="font-size:0.8rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:8px; line-height:1.2; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">
-                                <i class="fa-solid fa-book" style="margin-right:6px;"></i> ${m}
-                            </div>
-                            <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:12px;">
-                                <strong style="font-size:2rem; font-weight:900; color:var(--c-danger); line-height:1;">${avg.toFixed(2)}</strong>
-                                <span style="font-size:0.8rem; font-weight:600; color:var(--c-muted); padding-bottom:4px;">su ${votiMateria.length} voti</span>
-                            </div>
-                            <div style="background:rgba(239, 68, 68, 0.1); color:var(--c-danger); border-radius:8px; padding:8px 12px; font-size:0.85rem;">
-                                ${recTxt}
-                            </div>
-                        </div>
-                    </div>
-                    `;
-                }
-            }
-        });
-        
-        const title = $('monit-insuff-title');
-        if(title) title.style.display = hasInsufficienze ? 'block' : 'none';
+// ── RANKING ───────────────────────────────────────────
+function _monitRanking() {
+    const cont = $('monit-ranking'); if (!cont) return;
+    const byMat = {};
+    monitVotiData.forEach(v => { if (!byMat[v.materia]) byMat[v.materia]=[]; byMat[v.materia].push(parseVoto(v.voto)); });
+    const ranked = Object.entries(byMat).map(([m,vs])=>({m, avg:vs.reduce((a,b)=>a+b,0)/vs.length, n:vs.length})).sort((a,b)=>b.avg-a.avg);
+    const best = ranked[0]?.avg || 10;
+    const medals = ['🥇','🥈','🥉'];
+    cont.innerHTML = ranked.map((r,i) => {
+        const pct = (r.avg/best)*100;
+        const col = r.avg>=8?'var(--c-ok)':r.avg>=6?'var(--c-primary)':'var(--c-danger)';
+        return `<div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:1.2rem;width:28px;text-align:center;">${medals[i]||`<span style="font-size:.85rem;color:var(--c-muted);font-weight:800;">#${i+1}</span>`}</span>
+            <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                    <span style="font-size:.88rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.m}</span>
+                    <span style="font-size:.9rem;font-weight:900;color:${col};margin-left:8px;">${r.avg.toFixed(2)}</span>
+                </div>
+                <div style="height:6px;background:var(--c-surface-3);border-radius:10px;overflow:hidden;">
+                    <div style="width:${pct}%;height:100%;background:${col};border-radius:10px;transition:width .8s var(--ease-spring);"></div>
+                </div>
+            </div>
+            <span style="font-size:.75rem;color:var(--c-muted);font-weight:700;white-space:nowrap;">${r.n}v</span>
+        </div>`;
+    }).join('');
+}
 
-        if(!hasInsufficienze) {
-            insuffCont.innerHTML = `<div style="grid-column: 1 / -1; padding:24px; text-align:center; color:var(--c-muted); background:var(--c-surface-2); border-radius:12px; border:1px solid var(--c-border);"><i class="fa-solid fa-check-circle" style="color:var(--c-ok); font-size:2rem; margin-bottom:10px;"></i><br><b style="color:var(--c-text);">Ottimo lavoro!</b><br>Non hai nessuna insufficienza in questo periodo.</div>`;
-        }
+// ── ANDAMENTO CHART ───────────────────────────────────
+function _monitAndamento() {
+    const materia = $('monit-chart-materia')?.value;
+    if (!materia) return;
+    const vs = monitVotiData.filter(v=>v.materia===materia).sort((a,b)=>parseDateIT(a.data)-parseDateIT(b.data));
+    const labels = vs.map(v=>formatDate(v.data));
+    const data = vs.map(v=>parseVoto(v.voto));
+    const avg = data.length ? data.reduce((a,b)=>a+b,0)/data.length : 0;
+
+    // Stats bar
+    const stats = $('monit-chart-stats');
+    if (stats) {
+        const mn = data.length ? Math.min(...data) : '--';
+        const mx = data.length ? Math.max(...data) : '--';
+        stats.innerHTML = [
+            ['Media',avg.toFixed(2)],['Minimo',mn],['Massimo',mx],['N° Voti',data.length]
+        ].map(([l,v])=>`<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
     }
-    
+
+    let canvas = $('monitAndamentoChart');
+    if (!canvas) return;
+    if (monitAndChart) { monitAndChart.destroy(); monitAndChart=null; }
+    const nc = document.createElement('canvas'); nc.id='monitAndamentoChart';
+    canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0,0,0,240);
+    grad.addColorStop(0,'rgba(37,99,235,.3)'); grad.addColorStop(1,'rgba(37,99,235,0)');
+    monitAndChart = new Chart(ctx, {
+        type:'line',
+        data:{ labels, datasets:[{ data, fill:true, backgroundColor:grad, borderColor:'#2563eb', borderWidth:2.5, tension:.4, pointRadius:5, pointBackgroundColor:'#fff', pointBorderColor:'#2563eb', pointHoverRadius:8 },
+            { data:Array(data.length).fill(avg), borderColor:'rgba(239,68,68,.5)', borderDash:[6,4], borderWidth:1.5, pointRadius:0, fill:false, label:'Media' }]},
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ padding:12, cornerRadius:10, callbacks:{ title:ctx=>labels[ctx[0].dataIndex]+' — '+materia } }},
+            scales:{ y:{min:2,max:10,grid:{color:gridColor()},border:{dash:[4,4]},ticks:{color:'#8b8b9e',font:{size:10}}}, x:{grid:{display:false},ticks:{color:'#8b8b9e',font:{size:10},maxRotation:0}} }}
+    });
+}
+
+// ── DISTRIBUZIONE CHART ───────────────────────────────
+function _monitDist() {
+    const sel = $('monit-dist-materia')?.value;
+    const vs = sel==='all' ? monitVotiData : monitVotiData.filter(v=>v.materia===sel);
+    const buckets = {'2-3':0,'4-5':0,'6-7':0,'8-9':0,'10':0};
+    vs.forEach(v => {
+        const n = parseVoto(v.voto);
+        if (n<=3) buckets['2-3']++;
+        else if (n<=5) buckets['4-5']++;
+        else if (n<=7) buckets['6-7']++;
+        else if (n<=9) buckets['8-9']++;
+        else buckets['10']++;
+    });
+    const labels = Object.keys(buckets);
+    const data = Object.values(buckets);
+    const colors = ['#ef4444','#f97316','#2563eb','#10b981','#8b5cf6'];
+
+    const stats = $('monit-dist-stats');
+    if (stats) {
+        const pos = vs.filter(v=>parseVoto(v.voto)>=6).length;
+        const neg = vs.length-pos;
+        stats.innerHTML = [['Sufficienti',pos,'var(--c-ok)'],['Insufficienti',neg,'var(--c-danger)'],['Totale',vs.length,'var(--c-primary)']].map(([l,v,c])=>
+            `<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:${c};text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
+    }
+
+    let canvas = $('monitDistChart');
+    if (!canvas) return;
+    if (monitDistChart) { monitDistChart.destroy(); monitDistChart=null; }
+    const nc = document.createElement('canvas'); nc.id='monitDistChart';
+    canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
+    monitDistChart = new Chart(canvas.getContext('2d'), {
+        type:'bar',
+        data:{ labels, datasets:[{data, backgroundColor:colors, borderRadius:8, barPercentage:.65}]},
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+            scales:{ y:{min:0,beginAtZero:true,grid:{color:gridColor()},ticks:{color:'#8b8b9e',stepSize:1}}, x:{grid:{display:false},ticks:{color:'#8b8b9e'}} }}
+    });
+}
+
+// ── STORICO ───────────────────────────────────────────
+function _monitStorico() {
+    const mat = $('monit-storico-materia')?.value; if (!mat) return;
+    const vs = monitVotiData.filter(v=>v.materia===mat).sort((a,b)=>parseDateIT(b.data)-parseDateIT(a.data));
+    const tbody = $('monit-storico-body'); if (!tbody) return;
+    if (!vs.length) { tbody.innerHTML=`<tr><td colspan="4" style="text-align:center;color:var(--c-muted);padding:20px;">Nessun voto</td></tr>`; return; }
+    tbody.innerHTML = vs.map(v=>{
+        const n=parseVoto(v.voto);
+        const col=n>=6?'var(--c-ok)':'var(--c-danger)';
+        return `<tr>
+            <td style="font-weight:700;">${v.data||'--'}</td>
+            <td><span style="font-weight:900;color:${col};font-size:1.05rem;">${v.voto}</span></td>
+            <td style="font-size:.82rem;color:var(--c-muted);">${v.tipo||'--'}</td>
+            <td style="font-size:.82rem;">${v.peso!=null?(v.peso===0?'<span style="color:var(--c-muted)">×0</span>':v.peso):'1'}</td>
+        </tr>`;
+    }).join('');
+    const avg=calculateAverage(vs);
+    const summ=$('monit-storico-summary');
+    if (summ) summ.innerHTML=[['Media',avg.toFixed(2),'var(--c-primary)'],['Migliore',Math.max(...vs.map(v=>parseVoto(v.voto))).toFixed(2),'var(--c-ok)'],['Peggiore',Math.min(...vs.map(v=>parseVoto(v.voto))).toFixed(2),'var(--c-danger)']].map(([l,v,c])=>`<div><div style="font-size:.72rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;">${l}</div><div style="font-size:1.1rem;font-weight:900;color:${c};">${v}</div></div>`).join('');
+}
+
+// ── SIMULATORE MULTI-VOTO ─────────────────────────────
+function monitAddVoto() {
+    monitSimVoti.push({ id: Date.now(), val: 6 });
+    _renderSimVoti();
     updateMonitoraggioCalcs();
 }
+function monitRemoveVoto(id) {
+    if (monitSimVoti.length <= 1) return;
+    monitSimVoti = monitSimVoti.filter(v=>v.id!=id);
+    _renderSimVoti();
+    updateMonitoraggioCalcs();
+}
+function _renderSimVoti() {
+    const cont = $('monit-sim-voti-list'); if (!cont) return;
+    cont.innerHTML = monitSimVoti.map(sv => {
+        const n = parseFloat(sv.val);
+        const col = n >= 6 ? 'var(--c-ok)' : 'var(--c-danger)';
+        return `
+        <div style="display:flex;align-items:center;gap:10px;background:var(--c-surface-2);border-radius:10px;padding:10px 14px;border:1px solid var(--c-border);">
+            <input type="range" min="2" max="10" step="0.25" value="${sv.val}" style="flex:1;accent-color:var(--c-primary);cursor:pointer;"
+                oninput="monitSimVoti.find(v=>v.id==${sv.id}).val=+this.value;this.nextElementSibling.textContent=parseFloat(this.value).toFixed(2);updateMonitoraggioCalcs();">
+            <strong style="width:40px;text-align:right;font-size:1.05rem;font-weight:900;color:${col};">${parseFloat(sv.val).toFixed(2)}</strong>
+            <button onclick="monitRemoveVoto(${sv.id})" style="background:none;border:none;color:var(--c-muted);cursor:pointer;font-size:1rem;padding:2px 6px;border-radius:6px;" title="Rimuovi">✕</button>
+        </div>`;
+    }).join('');
+}
 
-function gotoMonitoraggioMateria(materia_name) {
-    const sel = $('monit-materia');
-    if(sel) {
-        sel.value = materia_name;
-        updateMonitoraggioCalcs();
-        $('monit-voto').scrollIntoView({behavior:'smooth', block:'center'});
-        
-        // Animazione highlight
-        sel.style.boxShadow = "0 0 0 4px rgba(37, 99, 235, 0.5)";
-        setTimeout(() => { sel.style.boxShadow = ""; }, 1000);
+
+function updateMonitoraggioCalcs() {
+    const mat = $('monit-materia')?.value; if (!mat) return;
+    const target = parseFloat($('monit-target')?.value||'6');
+    const vs = monitVotiData.filter(v=>v.materia===mat).map(v=>parseVoto(v.voto));
+    const count=vs.length, sum=vs.reduce((a,b)=>a+b,0);
+    const cur=count?sum/count:0;
+
+    const simGrades = monitSimVoti.map(sv=>sv.val);
+    const newSum = sum + simGrades.reduce((a,b)=>a+b,0);
+    const newCount = count + simGrades.length;
+    const next = newSum/newCount;
+
+    const mn=$('monit-media-now'), mn2=$('monit-media-next'), md=$('monit-diff');
+    if (mn) mn.textContent = count?cur.toFixed(2):'--';
+    if (mn2) { mn2.textContent=next.toFixed(2); mn2.style.color=next>=6?'var(--c-ok)':'var(--c-danger)'; }
+    if (md) {
+        const delta=count?next-cur:0;
+        md.textContent=count?(delta>0?'+':'')+delta.toFixed(2):'--';
+        md.style.color=delta>=0?'var(--c-ok)':'var(--c-danger)';
+    }
+    const fb=$('monit-target-feedback');
+    if (fb) {
+        if (next>=target) { fb.style.display='block'; fb.style.background='rgba(16,185,129,.15)'; fb.style.color='var(--c-ok)'; fb.innerHTML=`<i class="fa-solid fa-check"></i> Obiettivo ${target.toFixed(1)} raggiunto con ${next.toFixed(2)}!`; }
+        else { fb.style.display='block'; fb.style.background='rgba(239,68,68,.1)'; fb.style.color='var(--c-danger)'; fb.innerHTML=`Ancora <b>${(target-next).toFixed(2)}</b> punti all'obiettivo ${target.toFixed(1)}`; }
+    }
+    // compat range slider
+    const sl=$('monit-voto'); if(sl&&monitSimVoti.length)sl.value=monitSimVoti[0].val;
+    const sv=$('monit-voto-val'); if(sv&&monitSimVoti.length)sv.textContent=monitSimVoti[0].val.toFixed(2);
+}
+
+// ── CALCOLATORE OBIETTIVO ────────────────────────────
+function _monitCalcObiettivo() {
+    const mat=$('monit-calc-materia')?.value;
+    const target=parseFloat($('monit-calc-target')?.value||'6');
+    const okEl=$('monit-calc-ok'), emEl=$('monit-calc-empty'), rcEl=$('monit-recupero-card');
+    const scEl=$('monit-scenari'), okMed=$('monit-calc-ok-media');
+    if (!mat){[okEl,rcEl].forEach(e=>{if(e)e.style.display='none';}); if(emEl)emEl.style.display='block'; return;}
+    const vs=monitVotiData.filter(v=>v.materia===mat);
+    if(!vs.length){if(emEl)emEl.style.display='block';[okEl,rcEl].forEach(e=>{if(e)e.style.display='none';});return;}
+    if(emEl)emEl.style.display='none';
+    const sw=vs.reduce((a,v)=>a+(parseVoto(v.voto)*(v.peso||1)),0);
+    const wt=vs.reduce((a,v)=>a+(v.peso||1),0);
+    const cur=sw/wt;
+    if(cur>=target){if(okEl){okEl.style.display='block';} if(okMed)okMed.textContent=`Media attuale: ${cur.toFixed(2)} — già sopra ${target}`;if(rcEl)rcEl.style.display='none';return;}
+    if(okEl)okEl.style.display='none';
+    if(rcEl)rcEl.style.display='block';
+    // Scenari: con 1, 2, 3 voti aggiuntivi
+    if(scEl){
+        scEl.innerHTML='';
+        [1,2,3,4,5].forEach(n=>{
+            let need=(target*(wt+n))-sw;
+            const perVoto=need/n;
+            if(perVoto>10){scEl.innerHTML+=`<div style="padding:10px 14px;border-radius:10px;background:var(--c-surface-2);border:1px solid var(--c-border);color:var(--c-muted);font-size:.85rem;"><b>${n} voto${n>1?'i':''}</b>: impossibile (servirebbe ${perVoto.toFixed(2)}>10)</div>`;return;}
+            const col=perVoto>=6?'var(--c-ok)':'var(--c-danger)';
+            scEl.innerHTML+=`<div style="padding:12px 14px;border-radius:10px;background:var(--c-surface-2);border:1px solid var(--c-border);display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:.88rem;font-weight:700;">${n} voto${n>1?'i':''} aggiuntiv${n>1?'i':'o'}</span>
+                <span style="font-weight:900;color:${col};font-size:1rem;">${perVoto.toFixed(2)} ognuno</span>
+            </div>`;
+        });
     }
 }
 
-function updateMonitoraggioCalcs() {
-    const sel = $('monit-materia');
-    if (!sel || sel.value === "") return;
-    const materia = sel.value;
-    
-    const slider = $('monit-voto');
-    const sliderValStr = $('monit-voto-val');
-    const newGrade = parseFloat(slider.value);
-    sliderValStr.textContent = newGrade.toFixed(2);
-    
-    const votiMateria = monitVotiData.filter(v => v.materia === materia).map(v => parseVoto(v.voto));
-    const count = votiMateria.length;
-    const sum = votiMateria.reduce((a, b) => a + b, 0);
-    const currentAvg = count > 0 ? sum / count : 0;
-    
-    $('monit-media-now').textContent = count > 0 ? currentAvg.toFixed(2) : '--';
-    
-    const nextAvg = (sum + newGrade) / (count + 1);
-    $('monit-media-next').textContent = count > 0 ? nextAvg.toFixed(2) : newGrade.toFixed(2);
-    
-    if(nextAvg >= 6) $('monit-media-next').style.color = 'var(--c-ok)';
-    else $('monit-media-next').style.color = 'var(--c-danger)';
-    
-    const diff = $('monit-diff');
-    const delta = nextAvg - currentAvg;
-    if (count > 0 && delta !== 0) {
-        diff.textContent = (delta > 0 ? '+' : '') + delta.toFixed(2);
-        diff.style.color = delta > 0 ? 'var(--c-ok)' : 'var(--c-danger)';
-    } else {
-        diff.textContent = '';
-    }
-    
-    // Calcolo recupero
-    const recoveryCard = $('monit-recupero-card');
-    const resBox = $('monit-recupero-risultato');
-    
-    if (count > 0 && currentAvg < 6) {
-        recoveryCard.style.display = 'block';
-        
-        let target = 6.0;
-        let numExtra = 1;
-        let neededSum = (target * (count + numExtra)) - sum;
-        
-        while (neededSum / numExtra > 10.0 && numExtra < 10) {
-            numExtra++;
-            neededSum = (target * (count + numExtra)) - sum;
-        }
-        
-        if (numExtra === 1) {
-            resBox.innerHTML = `Ti basta prendere <b>${neededSum.toFixed(2)}</b> nella prossima valutazione per arrivare a 6.00.`;
-            resBox.style.color = 'var(--c-text)';
-        } else {
-            const tens = numExtra - 1;
-            const remainder = neededSum - (tens * 10);
-            resBox.innerHTML = `Serviranno <b>${numExtra}</b> voti per rimediare.<br>
-            Ad esempio: 
-            ${tens} voti col <b>10</b> e un ultimo voto da <b>${remainder.toFixed(2)}</b>. Dai che puoi farcela!`;
-        }
-    } else {
-         recoveryCard.style.display = 'none';
-    }
+// ── LEGACY COMPAT ──────────────────────────────────────
+function gotoMonitoraggioMateria(m) {
+    ['monit-materia','monit-chart-materia','monit-storico-materia','monit-calc-materia'].forEach(id=>{
+        const el=$(id); if(el&&[...el.options].some(o=>o.value===m))el.value=m;
+    });
+    updateMonitoraggioCalcs(); _monitAndamento(); _monitStorico(); _monitCalcObiettivo();
+    $('monit-materia')?.scrollIntoView({behavior:'smooth',block:'center'});
+    const sel=$('monit-materia'); if(sel){sel.style.boxShadow='0 0 0 4px rgba(37,99,235,.4)';setTimeout(()=>sel.style.boxShadow='',1000);}
 }
 
 if ($('monit-periodo-filter')) $('monit-periodo-filter').addEventListener('change', () => populateMonitoraggio());
 if ($('monit-materia')) $('monit-materia').addEventListener('change', updateMonitoraggioCalcs);
-if ($('monit-voto')) $('monit-voto').addEventListener('input', updateMonitoraggioCalcs);
+if ($('monit-target')) $('monit-target').addEventListener('input', updateMonitoraggioCalcs);
+
+// Init one sim-voto row
+_renderSimVoti();
+
+
 
 // ============================================
 // SCHOOL ADMIN DASHBOARD (MAPPING ONLINE DB)
