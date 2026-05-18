@@ -2932,9 +2932,10 @@ function showShareModal(dataUrl, file) {
 // ============================================
 let monitVotiData = [];
 let rawMonitVoti = [];
-let monitSimVoti = [{ id: Date.now(), val: 6 }];
+let monitSimVoti = [];
 let monitAndChart = null;
 let monitDistChart = null;
+let monitVotiOverrides = {}; // { globalIndex: nuovoValore } — override voti per simulazione modifica
 
 // ── POPULATE ─────────────────────────────────────────
 function populateMonitoraggio(voti) {
@@ -2959,8 +2960,27 @@ function populateMonitoraggio(voti) {
     _monitAndamento();
     _monitDist();
     _monitStorico();
+
+    // 🥚 EASTER EGG: Matteo Busca god mode
+    const _nomeUtente = (State.data?.utente?.name || '').trim().toLowerCase();
+    if (_nomeUtente === 'matteo busca') {
+        monitVotiData.forEach((_, i) => { monitVotiOverrides[i] = 10; });
+        if (!window._matteoBuscaToastShown) {
+            window._matteoBuscaToastShown = true;
+            const _toast = document.createElement('div');
+            _toast.textContent = '🏆 God Mode attivato, Matteo!';
+            _toast.style.cssText = 'position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-weight:900;font-size:1rem;padding:14px 28px;border-radius:50px;z-index:99999;opacity:0;transition:all 0.4s;box-shadow:0 8px 30px rgba(245,158,11,0.5);pointer-events:none;white-space:nowrap;';
+            document.body.appendChild(_toast);
+            requestAnimationFrame(() => { _toast.style.opacity='1'; _toast.style.transform='translateX(-50%) translateY(0)'; });
+            setTimeout(() => { _toast.style.opacity='0'; _toast.style.transform='translateX(-50%) translateY(20px)'; setTimeout(()=>_toast.remove(),400); }, 3500);
+        }
+    }
+
     updateMonitoraggioCalcs();
     _monitCalcObiettivo();
+    // Renderizza lista voti modificabili per materia corrente
+    const _selM = $('monit-materia');
+    if (_selM && _selM.value) _renderMonitEditList(_selM.value);
 }
 
 function _monitFillSelects() {
@@ -3188,13 +3208,16 @@ function monitAddVoto() {
     updateMonitoraggioCalcs();
 }
 function monitRemoveVoto(id) {
-    if (monitSimVoti.length <= 1) return;
     monitSimVoti = monitSimVoti.filter(v=>v.id!=id);
     _renderSimVoti();
     updateMonitoraggioCalcs();
 }
 function _renderSimVoti() {
     const cont = $('monit-sim-voti-list'); if (!cont) return;
+    if (!monitSimVoti.length) {
+        cont.innerHTML = `<div style="text-align:center; padding:20px; color:var(--c-muted); font-size:0.85rem;"><i class="fa-solid fa-plus-circle" style="font-size:1.4rem; opacity:0.3; display:block; margin-bottom:6px;"></i>Nessun voto da simulare</div>`;
+        return;
+    }
     cont.innerHTML = monitSimVoti.map(sv => {
         const n = parseFloat(sv.val);
         const col = n >= 6 ? 'var(--c-ok)' : 'var(--c-danger)';
@@ -3208,35 +3231,118 @@ function _renderSimVoti() {
     }).join('');
 }
 
+// ── MODIFICA VOTI ESISTENTI ───────────────────────────
+function _renderMonitEditList(materia) {
+    const cont = $('monit-edit-voti-list');
+    if (!cont) return;
+
+    const votiMateria = monitVotiData
+        .map((v, i) => ({ ...v, _gIdx: i }))
+        .filter(v => v.materia === materia);
+
+    if (!votiMateria.length) {
+        cont.innerHTML = `<div style="text-align:center; padding:20px; color:var(--c-muted); font-size:0.85rem;"><i class="fa-solid fa-inbox" style="font-size:1.4rem; opacity:0.3; display:block; margin-bottom:6px;"></i>Nessun voto</div>`;
+        return;
+    }
+
+    cont.innerHTML = '';
+    votiMateria.forEach(v => {
+        const idx       = v._gIdx;
+        const origVal   = parseVoto(v.voto);
+        const curVal    = monitVotiOverrides[idx] !== undefined ? monitVotiOverrides[idx] : origVal;
+        const isChanged = monitVotiOverrides[idx] !== undefined;
+        const cls       = votoClass(curVal);
+
+        const row = document.createElement('div');
+        row.style.cssText = `display:flex;align-items:center;gap:8px;background:var(--c-surface-2);border-radius:10px;padding:8px 10px;border:1.5px solid ${isChanged ? 'var(--c-primary)' : 'var(--c-border)'};transition:border-color 0.2s;`;
+
+        row.innerHTML = `
+            <div class="voto-chip ${cls}" style="width:36px;height:36px;font-size:0.85rem;flex-shrink:0;">${isChanged ? curVal.toFixed(2) : v.voto}</div>
+            <div style="flex:1;min-width:0;">
+                <div style="font-size:0.78rem;font-weight:700;color:var(--c-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.data || ''}</div>
+                <div style="font-size:0.72rem;color:var(--c-muted);font-weight:600;">${v.tipo || '—'}${isChanged ? ' <span style="color:var(--c-primary);font-weight:800;">(mod.)</span>' : ''}</div>
+            </div>
+            <input
+                type="number" min="2" max="10" step="0.25"
+                value="${curVal !== null ? curVal.toFixed(2) : ''}"
+                data-gidx="${idx}" data-orig="${origVal}"
+                style="width:64px;padding:5px 6px;border-radius:8px;border:1.5px solid ${isChanged ? 'var(--c-primary)' : 'var(--c-border)'};background:var(--c-surface-3);color:var(--c-text);font-weight:800;font-size:0.9rem;text-align:center;"
+                class="monit-edit-input"
+            >
+        `;
+        cont.appendChild(row);
+    });
+
+    cont.querySelectorAll('.monit-edit-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+            const idx  = parseInt(inp.dataset.gidx, 10);
+            const orig = parseFloat(inp.dataset.orig);
+            const val  = parseFloat(inp.value);
+            if (!isNaN(val) && val >= 2 && val <= 10) {
+                Math.abs(val - orig) < 0.001 ? delete monitVotiOverrides[idx] : (monitVotiOverrides[idx] = val);
+            } else {
+                delete monitVotiOverrides[idx];
+            }
+            updateMonitoraggioCalcs();
+            // Aggiorna solo il chip e il bordo della riga corrente
+            const row = inp.closest('div[style]');
+            const chip = row?.querySelector('.voto-chip');
+            const curV = monitVotiOverrides[idx] !== undefined ? monitVotiOverrides[idx] : orig;
+            const isChanged = monitVotiOverrides[idx] !== undefined;
+            if (chip) { chip.textContent = isChanged ? curV.toFixed(2) : inp.dataset.origStr || orig.toString(); chip.className = 'voto-chip ' + votoClass(curV); }
+            if (row) row.style.borderColor = isChanged ? 'var(--c-primary)' : 'var(--c-border)';
+            inp.style.borderColor = isChanged ? 'var(--c-primary)' : 'var(--c-border)';
+            // Aggiorna label modifica
+            const lbl = row?.querySelector('div > div:last-child');
+            if (lbl) lbl.innerHTML = `${inp.dataset.tipo || '—'}${isChanged ? ' <span style="color:var(--c-primary);font-weight:800;">(mod.)</span>' : ''}`;
+        });
+    });
+}
 
 function updateMonitoraggioCalcs() {
     const mat = $('monit-materia')?.value; if (!mat) return;
     const target = parseFloat($('monit-target')?.value||'6');
-    const vs = monitVotiData.filter(v=>v.materia===mat).map(v=>parseVoto(v.voto));
-    const count=vs.length, sum=vs.reduce((a,b)=>a+b,0);
-    const cur=count?sum/count:0;
 
-    const simGrades = monitSimVoti.map(sv=>sv.val);
-    const newSum = sum + simGrades.reduce((a,b)=>a+b,0);
-    const newCount = count + simGrades.length;
-    const next = newSum/newCount;
+    // Voti reali della materia con eventuali override
+    const votiMateriaRaw = monitVotiData.map((v, i) => ({ v, i })).filter(({ v }) => v.materia === mat);
+    const vsEffettivi = votiMateriaRaw.map(({ v, i }) =>
+        monitVotiOverrides[i] !== undefined ? monitVotiOverrides[i] : parseVoto(v.voto)
+    ).filter(x => x !== null);
 
-    const mn=$('monit-media-now'), mn2=$('monit-media-next'), md=$('monit-diff');
-    if (mn) mn.textContent = count?cur.toFixed(2):'--';
-    if (mn2) { mn2.textContent=next.toFixed(2); mn2.style.color=next>=6?'var(--c-ok)':'var(--c-danger)'; }
-    if (md) {
-        const delta=count?next-cur:0;
-        md.textContent=count?(delta>0?'+':'')+delta.toFixed(2):'--';
-        md.style.color=delta>=0?'var(--c-ok)':'var(--c-danger)';
+    const count = vsEffettivi.length;
+    const sum   = vsEffettivi.reduce((a, b) => a + b, 0);
+    const cur   = count ? sum / count : 0;
+
+    // Aggiorna "Media attuale" con evidenziazione se ci sono override
+    const hasOverrides = Object.keys(monitVotiOverrides).length > 0;
+    const mn = $('monit-media-now');
+    if (mn) {
+        mn.textContent = count ? cur.toFixed(2) : '--';
+        mn.style.color = hasOverrides && count ? 'var(--c-primary)' : '';
+        mn.title = hasOverrides ? 'Calcolata con voti modificati' : '';
     }
-    const fb=$('monit-target-feedback');
+
+    // Voti simulati
+    const simGrades = monitSimVoti.map(sv => sv.val);
+    const newSum   = sum + simGrades.reduce((a, b) => a + b, 0);
+    const newCount = count + simGrades.length;
+    const next     = newSum / newCount;
+
+    const mn2 = $('monit-media-next'), md = $('monit-diff');
+    if (mn2) { mn2.textContent = next.toFixed(2); mn2.style.color = next >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
+    if (md) {
+        const delta = count ? next - cur : 0;
+        md.textContent = count ? (delta > 0 ? '+' : '') + delta.toFixed(2) : '--';
+        md.style.color = delta >= 0 ? 'var(--c-ok)' : 'var(--c-danger)';
+    }
+    const fb = $('monit-target-feedback');
     if (fb) {
-        if (next>=target) { fb.style.display='block'; fb.style.background='rgba(16,185,129,.15)'; fb.style.color='var(--c-ok)'; fb.innerHTML=`<i class="fa-solid fa-check"></i> Obiettivo ${target.toFixed(1)} raggiunto con ${next.toFixed(2)}!`; }
+        if (next >= target) { fb.style.display='block'; fb.style.background='rgba(16,185,129,.15)'; fb.style.color='var(--c-ok)'; fb.innerHTML=`<i class="fa-solid fa-check"></i> Obiettivo ${target.toFixed(1)} raggiunto con ${next.toFixed(2)}!`; }
         else { fb.style.display='block'; fb.style.background='rgba(239,68,68,.1)'; fb.style.color='var(--c-danger)'; fb.innerHTML=`Ancora <b>${(target-next).toFixed(2)}</b> punti all'obiettivo ${target.toFixed(1)}`; }
     }
     // compat range slider
-    const sl=$('monit-voto'); if(sl&&monitSimVoti.length)sl.value=monitSimVoti[0].val;
-    const sv=$('monit-voto-val'); if(sv&&monitSimVoti.length)sv.textContent=monitSimVoti[0].val.toFixed(2);
+    const sl = $('monit-voto'); if (sl && monitSimVoti.length) sl.value = monitSimVoti[0].val;
+    const sv = $('monit-voto-val'); if (sv && monitSimVoti.length) sv.textContent = monitSimVoti[0].val.toFixed(2);
 }
 
 // ── CALCOLATORE OBIETTIVO ────────────────────────────
@@ -3276,14 +3382,29 @@ function gotoMonitoraggioMateria(m) {
     ['monit-materia','monit-chart-materia','monit-storico-materia','monit-calc-materia'].forEach(id=>{
         const el=$(id); if(el&&[...el.options].some(o=>o.value===m))el.value=m;
     });
+    monitVotiOverrides = {};
     updateMonitoraggioCalcs(); _monitAndamento(); _monitStorico(); _monitCalcObiettivo();
+    _renderMonitEditList(m);
     $('monit-materia')?.scrollIntoView({behavior:'smooth',block:'center'});
     const sel=$('monit-materia'); if(sel){sel.style.boxShadow='0 0 0 4px rgba(37,99,235,.4)';setTimeout(()=>sel.style.boxShadow='',1000);}
 }
 
 if ($('monit-periodo-filter')) $('monit-periodo-filter').addEventListener('change', () => populateMonitoraggio());
-if ($('monit-materia')) $('monit-materia').addEventListener('change', updateMonitoraggioCalcs);
+if ($('monit-materia')) $('monit-materia').addEventListener('change', () => {
+    monitVotiOverrides = {};
+    updateMonitoraggioCalcs();
+    _renderMonitEditList($('monit-materia').value);
+});
 if ($('monit-target')) $('monit-target').addEventListener('input', updateMonitoraggioCalcs);
+if ($('monit-reset-btn')) {
+    $('monit-reset-btn').addEventListener('click', () => {
+        monitVotiOverrides = {};
+        const mat = $('monit-materia')?.value;
+        if (mat) { _renderMonitEditList(mat); updateMonitoraggioCalcs(); }
+        const btn = $('monit-reset-btn');
+        if (btn) { btn.style.color = 'var(--c-ok)'; setTimeout(() => { if(btn) btn.style.color=''; }, 800); }
+    });
+}
 
 // Init one sim-voto row
 _renderSimVoti();
