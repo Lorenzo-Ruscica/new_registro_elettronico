@@ -1220,7 +1220,7 @@
                             </div>
                         </div>
                     </div>
-                    <div style="padding:16px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px;">
+                    <div class="monit-sim-3col" style="padding:16px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px;">
                         <!-- Voti da simulare -->
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -1247,13 +1247,13 @@
                         </div>
 
                         <!-- Risultato -->
-                        <div style="background:var(--c-surface-2); border-radius:14px; padding:20px; border:1px solid var(--c-border); display:flex; flex-direction:column; justify-content:center; gap:16px;">
+                        <div class="monit-result-panel" style="background:var(--c-surface-2); border-radius:14px; padding:20px; border:1px solid var(--c-border); display:flex; flex-direction:column; justify-content:center; gap:16px;">
                             <div style="display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; text-align:center;">
                                 <div>
                                     <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:6px;">Media attuale</div>
                                     <div id="monit-media-now" style="font-size:1.8rem; font-weight:900; letter-spacing:-1px;">--</div>
                                 </div>
-                                <div style="color:var(--c-muted); font-size:1.2rem;"><i class="fa-solid fa-arrow-right"></i></div>
+                                <div class="monit-result-panel-arrow" style="color:var(--c-muted); font-size:1.2rem;"><i class="fa-solid fa-arrow-right"></i></div>
                                 <div>
                                     <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:6px;">Nuova media</div>
                                     <div id="monit-media-next" style="font-size:1.8rem; font-weight:900; letter-spacing:-1px; color:var(--c-primary);">--</div>
@@ -1314,7 +1314,7 @@
                             <!-- Recupero necessario -->
                             <div id="monit-recupero-card" style="display:none;">
                                 <!-- Media attuale vs target -->
-                                <div id="monit-calc-summary" style="display:flex; align-items:center; justify-content:space-between; background:var(--c-surface-2); border-radius:12px; padding:14px 16px; border:1px solid var(--c-border); margin-bottom:12px;">
+                                <div id="monit-calc-summary" class="monit-calc-summary-bar" style="display:flex; align-items:center; justify-content:space-between; background:var(--c-surface-2); border-radius:12px; padding:14px 16px; border:1px solid var(--c-border); margin-bottom:12px;">
                                     <div style="text-align:center;">
                                         <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:4px;">Media attuale</div>
                                         <div id="monit-calc-cur-media" style="font-size:1.6rem; font-weight:900; color:var(--c-danger);">--</div>
