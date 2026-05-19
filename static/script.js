@@ -1433,17 +1433,16 @@ function isDark() { return document.documentElement.getAttribute('data-theme') !
 function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'; }
 
 function renderChartIfNeeded(view) {
+    if (!State.data) return;
     if (view === 'dashboard') {
-        setTimeout(() => {
-            renderDashChart();
-            renderSparkChart();
-        }, 80);
-    }
-    if (view === 'voti') {
-        setTimeout(() => {
-            renderMedieChart();
-            renderRadarChart();
-        }, 80);
+        renderDashChart();
+        renderSparkChart();
+    } else if (view === 'voti') {
+        renderMedieChart();
+        renderRadarChart();
+    } else if (view === 'monitoraggio') {
+        _monitAndamento();
+        _monitDist();
     }
 }
 
@@ -2170,6 +2169,46 @@ function setupChartListeners() {
 }
 
 setupChartListeners();
+
+// Centralized observer & resize handler to make sure charts never disappear and resize properly
+function initChartObservers() {
+    const viewsWithCharts = ['dashboard', 'voti', 'monitoraggio'];
+    
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            const width = entry.contentRect.width;
+            const height = entry.contentRect.height;
+            if (width > 0 && height > 0) {
+                const viewId = entry.target.id.replace('view-', '');
+                if (window['_chartTimeout_' + viewId]) {
+                    clearTimeout(window['_chartTimeout_' + viewId]);
+                }
+                window['_chartTimeout_' + viewId] = setTimeout(() => {
+                    if (State.data) {
+                        renderChartIfNeeded(viewId);
+                    }
+                }, 100);
+            }
+        }
+    });
+
+    viewsWithCharts.forEach(id => {
+        const el = $('view-' + id);
+        if (el) observer.observe(el);
+    });
+}
+initChartObservers();
+
+window.addEventListener('resize', () => {
+    if (State.data) {
+        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
+        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
+        if (window._chartResizeTimeout) clearTimeout(window._chartResizeTimeout);
+        window._chartResizeTimeout = setTimeout(() => {
+            renderChartIfNeeded(currentView);
+        }, 150);
+    }
+});
 
 // Re-render charts when the user returns to the tab (fixes blank charts after tab suspend)
 document.addEventListener('visibilitychange', () => {
@@ -3127,6 +3166,8 @@ function _monitAndamento() {
 
     let canvas = $('monitAndamentoChart');
     if (!canvas) return;
+    const parent = canvas.parentElement;
+    if (!parent.offsetParent) return; // Non renderizzare se nascosto
     if (monitAndChart) { monitAndChart.destroy(); monitAndChart=null; }
     const nc = document.createElement('canvas'); nc.id='monitAndamentoChart';
     canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
@@ -3169,6 +3210,8 @@ function _monitDist() {
 
     let canvas = $('monitDistChart');
     if (!canvas) return;
+    const parent = canvas.parentElement;
+    if (!parent.offsetParent) return; // Non renderizzare se nascosto
     if (monitDistChart) { monitDistChart.destroy(); monitDistChart=null; }
     const nc = document.createElement('canvas'); nc.id='monitDistChart';
     canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
