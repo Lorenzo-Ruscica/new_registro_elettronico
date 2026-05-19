@@ -194,6 +194,8 @@ const toggleTheme = () => {
     if (State.charts.medie)  { State.charts.medie.destroy();  State.charts.medie  = null; }
     if (State.charts.radar)  { State.charts.radar.destroy();  State.charts.radar  = null; }
     if (State.charts.spark)  { State.charts.spark.destroy();  State.charts.spark  = null; }
+    if (monitAndChart)       { monitAndChart.destroy();       monitAndChart       = null; }
+    if (monitDistChart)      { monitDistChart.destroy();      monitDistChart      = null; }
     if (State.data) {
         const current = document.querySelector('.sb-link.is-active, .bn-item.is-active')?.dataset.view;
         renderChartIfNeeded(current);
@@ -1432,18 +1434,56 @@ Chart.defaults.animation   = { duration: 1000, easing: 'easeOutQuart' };
 function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
 function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'; }
 
-function renderChartIfNeeded(view) {
+function renderChartIfNeeded(view, retryCount = 0) {
+    if (!State.data) return;
+
     if (view === 'dashboard') {
-        setTimeout(() => {
-            renderDashChart();
-            renderSparkChart();
-        }, 80);
+        const viewEl = $('view-dashboard');
+        const canvas = $('dashChart');
+        const isVisible = viewEl && viewEl.classList.contains('is-active') && 
+                          canvas && canvas.parentElement && canvas.parentElement.offsetParent && 
+                          canvas.parentElement.clientWidth > 0;
+        
+        if (!isVisible) {
+            if (retryCount < 15 && viewEl && viewEl.classList.contains('is-active')) {
+                setTimeout(() => renderChartIfNeeded(view, retryCount + 1), 50);
+            }
+            return;
+        }
+        renderDashChart();
+        renderSparkChart();
     }
-    if (view === 'voti') {
-        setTimeout(() => {
-            renderMedieChart();
-            renderRadarChart();
-        }, 80);
+    else if (view === 'voti') {
+        const viewEl = $('view-voti');
+        const canvas = $('materieChart');
+        const isVisible = viewEl && viewEl.classList.contains('is-active') && 
+                          canvas && canvas.parentElement && canvas.parentElement.offsetParent && 
+                          canvas.parentElement.clientWidth > 0;
+        
+        if (!isVisible) {
+            if (retryCount < 15 && viewEl && viewEl.classList.contains('is-active')) {
+                setTimeout(() => renderChartIfNeeded(view, retryCount + 1), 50);
+            }
+            return;
+        }
+        renderMedieChart();
+        renderRadarChart();
+    }
+    else if (view === 'monitoraggio') {
+        const viewEl = $('view-monitoraggio');
+        const canvas = $('monitAndamentoChart');
+        const isVisible = viewEl && viewEl.classList.contains('is-active') && 
+                          canvas && canvas.parentElement && canvas.parentElement.offsetParent && 
+                          canvas.parentElement.clientWidth > 0;
+        
+        if (!isVisible) {
+            if (retryCount < 15 && viewEl && viewEl.classList.contains('is-active')) {
+                setTimeout(() => renderChartIfNeeded(view, retryCount + 1), 50);
+            }
+            return;
+        }
+        _monitAndamento();
+        _monitDist();
     }
 }
 
@@ -1453,7 +1493,7 @@ function renderDashChart() {
     let canvas = $('dashChart');
     if (!canvas) return;
     const innerWrap = canvas.parentElement;
-    if (!innerWrap.offsetParent) return; // Non renderizzare se il tab è nascosto
+    if (!innerWrap || !innerWrap.offsetParent || innerWrap.clientWidth === 0) return; // Non renderizzare se il tab è nascosto o non pronto
 
     if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
 
@@ -1554,7 +1594,7 @@ function renderSparkChart() {
 
     let canvas = $('sparkMedia');
     if (!canvas) return;
-    if (!canvas.offsetParent) return;
+    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return;
 
     if (State.charts.spark) { State.charts.spark.destroy(); State.charts.spark = null; }
 
@@ -1586,7 +1626,7 @@ function renderMedieChart() {
     let canvas = $('materieChart');
     if (!canvas) return;
     const innerWrap = canvas.parentElement;
-    if (!innerWrap.offsetParent) return;
+    if (!innerWrap || !innerWrap.offsetParent || innerWrap.clientWidth === 0) return;
 
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
@@ -1639,7 +1679,7 @@ function renderRadarChart() {
     let canvas = $('radarChart');
     if (!canvas) return;
     const parent = canvas.parentElement;
-    if (!parent.offsetParent) return;
+    if (!parent || !parent.offsetParent || parent.clientWidth === 0) return;
 
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).slice(0, 8); // max 8 assi
@@ -2176,7 +2216,19 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && State.data) {
         const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
         const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
-        setTimeout(() => renderChartIfNeeded(currentView), 150);
+        renderChartIfNeeded(currentView);
+    }
+});
+
+// Re-render charts on window resize after layout settles
+window.addEventListener('resize', () => {
+    if (State.data) {
+        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
+        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
+        clearTimeout(window.resizeChartTimeout);
+        window.resizeChartTimeout = setTimeout(() => {
+            renderChartIfNeeded(currentView);
+        }, 150);
     }
 });
 
@@ -3127,6 +3179,7 @@ function _monitAndamento() {
 
     let canvas = $('monitAndamentoChart');
     if (!canvas) return;
+    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return; // Non renderizzare se nascosto o non pronto
     if (monitAndChart) { monitAndChart.destroy(); monitAndChart=null; }
     const nc = document.createElement('canvas'); nc.id='monitAndamentoChart';
     canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
@@ -3169,6 +3222,7 @@ function _monitDist() {
 
     let canvas = $('monitDistChart');
     if (!canvas) return;
+    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return; // Non renderizzare se nascosto o non pronto
     if (monitDistChart) { monitDistChart.destroy(); monitDistChart=null; }
     const nc = document.createElement('canvas'); nc.id='monitDistChart';
     canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
