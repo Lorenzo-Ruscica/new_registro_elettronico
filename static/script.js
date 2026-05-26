@@ -2211,6 +2211,46 @@ function setupChartListeners() {
 
 setupChartListeners();
 
+// Centralized observer & resize handler to make sure charts never disappear and resize properly
+function initChartObservers() {
+    const viewsWithCharts = ['dashboard', 'voti', 'monitoraggio'];
+    
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            const width = entry.contentRect.width;
+            const height = entry.contentRect.height;
+            if (width > 0 && height > 0) {
+                const viewId = entry.target.id.replace('view-', '');
+                if (window['_chartTimeout_' + viewId]) {
+                    clearTimeout(window['_chartTimeout_' + viewId]);
+                }
+                window['_chartTimeout_' + viewId] = setTimeout(() => {
+                    if (State.data) {
+                        renderChartIfNeeded(viewId);
+                    }
+                }, 100);
+            }
+        }
+    });
+
+    viewsWithCharts.forEach(id => {
+        const el = $('view-' + id);
+        if (el) observer.observe(el);
+    });
+}
+initChartObservers();
+
+window.addEventListener('resize', () => {
+    if (State.data) {
+        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
+        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
+        if (window._chartResizeTimeout) clearTimeout(window._chartResizeTimeout);
+        window._chartResizeTimeout = setTimeout(() => {
+            renderChartIfNeeded(currentView);
+        }, 150);
+    }
+});
+
 // Re-render charts when the user returns to the tab (fixes blank charts after tab suspend)
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && State.data) {
@@ -2237,7 +2277,7 @@ window.addEventListener('resize', () => {
 // ────────────────────────────────────────────────────
 let recapInterval;
 let currentSlide = 0;
-const TOTAL_SLIDES = 10;
+const TOTAL_SLIDES = 9;
 const SLIDE_DURATION = 5000; // ms per slide (auto-advance)
 let _recapLeaderboardData = null; // cache dati classifica
 
@@ -2449,46 +2489,10 @@ function buildRanking(materieMap) {
     });
 }
 
-// ── Main init — mostra prima il modale consenso classifica ──
-async function initRecap() {
+// ── Main init ──
+function initRecap() {
     if (!State.data) { alert('Sincronizza prima i dati!'); return; }
-
-    // 1) Controlla prima la cache locale (veloce)
-    const localPref = localStorage.getItem('lb_consent');
-
-    // 2) Consulta sempre il server — è la fonte di verità cross-device
-    let serverPref = null;
-    try {
-        const res = await fetch('/api/leaderboard/consent');
-        if (res.ok) {
-            const json = await res.json();
-            serverPref = json.consent; // 'yes' | 'no' | null
-        }
-    } catch { /* offline: usa cache locale */ }
-
-    // 3) Sincronizza localStorage dalla risposta server
-    const pref = serverPref ?? localPref;
-    if (pref) localStorage.setItem('lb_consent', pref);
-
-    if (pref === 'yes') {
-        _submitLeaderboard(() => startRecapAfterConsent());
-    } else if (pref === 'no') {
-        startRecapAfterConsent();
-    } else {
-        // Prima volta assoluta: mostra modale
-        const overlay = document.getElementById('lb-consent-overlay');
-        if (overlay) overlay.classList.add('active');
-    }
-}
-
-// Helper: salva consenso sia su server che in localStorage
-function _saveConsent(value) {
-    localStorage.setItem('lb_consent', value);
-    fetch('/api/leaderboard/consent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ consent: value })
-    }).catch(() => {});
+    startRecapAfterConsent();
 }
 
 
@@ -2602,7 +2606,7 @@ function startRecapAfterConsent() {
     set('recap-note-title', note.length === 0 ? 'Zero note quest\'anno!' : 'Note ricevute quest\'anno');
     set('recap-phrase-note', getFrase(FRASI_NOTE, note.length));
 
-    // Slide 7 – classifica
+    // Slide 7 – classifica materie
     buildRanking(materieMap);
 
     // Slide 8 – finale
@@ -2680,13 +2684,9 @@ function showRecapSlide(index) {
             setTimeout(() => animateCount(el, target, 1400), 300);
         }
     }
-    // Confetti on finale (slide 9)
-    if (index === 9) {
-        setTimeout(spawnConfetti, 400);
-    }
-    // Carica classifica quando si arriva alla slide 8
+    // Confetti on finale
     if (index === 8) {
-        buildLeaderboard();
+        setTimeout(spawnConfetti, 400);
     }
 
     // Auto-advance
@@ -2746,128 +2746,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.key === 'Escape') closeRecap();
     });
 
-    // ── Consenso classifica ──
-    const consentOverlay = document.getElementById('lb-consent-overlay');
-
-    document.getElementById('lb-consent-yes')?.addEventListener('click', () => {
-        _saveConsent('yes');
-        consentOverlay?.classList.remove('active');
-        _submitLeaderboard(() => startRecapAfterConsent());
-    });
-
-    document.getElementById('lb-consent-no')?.addEventListener('click', () => {
-        _saveConsent('no');
-        consentOverlay?.classList.remove('active');
-        startRecapAfterConsent();
-    });
-
-    // Pulsante "Partecipa ora" nella slide 9
-    document.getElementById('lb-join-btn')?.addEventListener('click', () => {
-        _saveConsent('yes');
-        _submitLeaderboard(() => buildLeaderboard());
-    });
 });
 
-// ── Leaderboard helpers ──
-function _getDisplayName() {
-    // Prende il primo nome dalla sidebar o dai dati utente
-    const nameEl = document.getElementById('user-display');
-    const full = (nameEl?.textContent || State.data?.utente?.cognome_nome || 'Studente').trim();
-    // Prende solo il primo token (nome di battesimo)
-    return full.split(/[\s,]+/)[0] || 'Studente';
-}
-
-function _getMediaGlob() {
-    const el = document.getElementById('recap-fs-media');
-    return el ? parseFloat(el.textContent) || 0 : 0;
-}
-
-function _submitLeaderboard(callback) {
-    const media = _getMediaGlob();
-    const name  = _getDisplayName();
-    if (!media) { if (callback) callback(); return; }
-    fetch('/api/leaderboard/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ media, display_name: name })
-    }).catch(() => {}).finally(() => { if (callback) callback(); });
-}
-
-async function buildLeaderboard() {
-    const noPartEl    = document.getElementById('lb-no-part');
-    const myRankEl    = document.getElementById('lb-my-rank');
-    const podiumEl    = document.getElementById('lb-podium');
-    const listEl      = document.getElementById('lb-list');
-    const badgeEl     = document.getElementById('lb-rank-badge');
-    const myMediaEl   = document.getElementById('lb-my-media');
-    const totalEl     = document.getElementById('lb-rank-total');
-    const participated = localStorage.getItem('lb_consent') === 'yes';
-
-    try {
-        const res  = await fetch('/api/leaderboard');
-        const data = await res.json();
-        if (!data.success) throw new Error();
-
-        const entries = data.entries || [];
-        const myPos   = data.my_position;
-        const total   = data.total;
-
-        // ── Posizione personale ──
-        if (myPos) {
-            if (myRankEl) myRankEl.style.display = 'flex';
-            if (noPartEl) noPartEl.style.display  = 'none';
-            if (badgeEl)  badgeEl.textContent  = `#${myPos.rank}`;
-            if (myMediaEl) myMediaEl.textContent = myPos.media.toFixed(2);
-            if (totalEl)   totalEl.textContent  = `su ${total} student${total === 1 ? 'e' : 'i'}`;
-        } else {
-            if (myRankEl) myRankEl.style.display = 'none';
-            if (noPartEl) noPartEl.style.display  = participated ? 'none' : 'flex';
-        }
-
-        // ── Podio top 3 ──
-        if (podiumEl) {
-            podiumEl.innerHTML = '';
-            const medals = [{ cls:'p1', icon:'🥇' }, { cls:'p2', icon:'🥈' }, { cls:'p3', icon:'🥉' }];
-            // Ordine visivo: 2° - 1° - 3°
-            const podiumOrder = [1, 0, 2]; // indici in entries
-            podiumOrder.forEach(idx => {
-                const e = entries[idx];
-                if (!e) return;
-                const m = medals[idx];
-                const isMe = myPos && e.rank === myPos.rank;
-                const item = document.createElement('div');
-                item.className = 'lb-podium-item';
-                item.innerHTML = `
-                    <div class="lb-podium-name" title="${e.name}">${isMe ? '⭐ ' : ''}${e.name}</div>
-                    <div class="lb-podium-block ${m.cls}">
-                        <div class="lb-podium-medal">${m.icon}</div>
-                        <div class="lb-podium-media">${e.media.toFixed(2)}</div>
-                    </div>
-                `;
-                podiumEl.appendChild(item);
-            });
-        }
-
-        // ── Lista dal 4° in poi ──
-        if (listEl) {
-            listEl.innerHTML = '';
-            entries.slice(3).forEach(e => {
-                const isMe = myPos && e.rank === myPos.rank;
-                const li = document.createElement('div');
-                li.className = 'lb-list-item' + (isMe ? ' lb-is-me' : '');
-                li.innerHTML = `
-                    <span class="lb-list-rank">${e.rank}</span>
-                    <span class="lb-list-name">${isMe ? '⭐ ' : ''}${e.name}</span>
-                    <span class="lb-list-media">${e.media.toFixed(2)}</span>
-                `;
-                listEl.appendChild(li);
-            });
-        }
-
-    } catch {
-        if (podiumEl) podiumEl.innerHTML = '<div style="color:rgba(255,255,255,.4);font-size:.85rem">Nessun dato disponibile</div>';
-    }
-}
 
 async function shareWrapped() {
     const btn = document.getElementById('recap-share-btn');
@@ -3179,7 +3059,7 @@ function _monitAndamento() {
 
     let canvas = $('monitAndamentoChart');
     if (!canvas) return;
-    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return; // Non renderizzare se nascosto o non pronto
+    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return;
     if (monitAndChart) { monitAndChart.destroy(); monitAndChart=null; }
     const nc = document.createElement('canvas'); nc.id='monitAndamentoChart';
     canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
@@ -3222,7 +3102,7 @@ function _monitDist() {
 
     let canvas = $('monitDistChart');
     if (!canvas) return;
-    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return; // Non renderizzare se nascosto o non pronto
+    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return;
     if (monitDistChart) { monitDistChart.destroy(); monitDistChart=null; }
     const nc = document.createElement('canvas'); nc.id='monitDistChart';
     canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
@@ -3808,31 +3688,25 @@ window.sendFeedback = async function() {
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
     
     try {
-        // Usiamo la tua mail direttamente come endpoint per Formspree
-        const resp = await fetch('https://formspree.io/f/xvgzlowz'.replace('xvgzlowz', 'lorenzo.ruscica2008@gmail.com'), { 
+        const resp = await fetch('/api/feedback', {
             method: 'POST',
-            mode: 'cors',
-            headers: { 
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify({ 
-                _subject: `EduTrack Feedback: ${type}`,
-                tipo: type, 
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                tipo: type,
                 studente: (State.data && State.data.utente) ? State.data.utente.name : 'Utente EduTrack',
-                messaggio: text 
+                messaggio: text
             })
         });
-        
-        if (resp.ok) {
-            showToast("Feedback inviato con successo!", "success");
+
+        const json = await resp.json();
+        if (resp.ok && json.success) {
+            showToast("Feedback inviato con successo! 🎉", "success");
             closeFeedbackModal();
         } else {
-            console.error("Formspree Error:", await resp.text());
-            showToast("Errore nell'invio. Verifica la tua mail per attivare Formspree.", "error");
+            showToast("Errore nell'invio: " + (json.error || 'errore sconosciuto'), "error");
         }
     } catch(e) {
-        console.error("Fetch Error:", e);
+        console.error("Feedback Error:", e);
         showToast("Errore di connessione.", "error");
     } finally {
         btn.disabled = false;

@@ -9,6 +9,9 @@ import random
 import string
 import sqlite3
 import hashlib
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 try:
     # pyrefly: ignore [missing-import]
@@ -440,6 +443,71 @@ def leaderboard_consent_post():
         """, (user_hash, consent))
         conn.commit()
     return jsonify({"success": True})
+
+
+@app.route('/api/feedback', methods=['POST'])
+def send_feedback():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+
+    body = request.json or {}
+    tipo     = body.get('tipo', 'Feedback')
+    testo    = body.get('messaggio', '').strip()
+    studente = body.get('studente', session.get('user', 'Sconosciuto'))
+
+    if not testo:
+        return jsonify({"success": False, "error": "Messaggio vuoto"}), 400
+
+    DEST_MAIL = "lorenzo.ruscica2008@gmail.com"
+    FROM_MAIL = "lorenzo.ruscica2008@gmail.com"
+    APP_PASS  = os.environ.get("GMAIL_APP_PASSWORD", "")
+
+    if not APP_PASS:
+        # Salva il feedback in un file locale come fallback
+        try:
+            fb_path = os.path.join(os.path.dirname(__file__), 'feedback_log.txt')
+            with open(fb_path, 'a', encoding='utf-8') as f:
+                import datetime
+                f.write(f"[{datetime.datetime.now()}] [{tipo}] {studente}: {testo}\n")
+            return jsonify({"success": True, "note": "salvato_localmente"})
+        except Exception as e:
+            return jsonify({"success": False, "error": f"GMAIL_APP_PASSWORD non configurata e salvataggio fallito: {e}"}), 500
+
+    try:
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = f"[EduTrack Feedback] {tipo} da {studente}"
+        msg['From']    = FROM_MAIL
+        msg['To']      = DEST_MAIL
+
+        html_body = f"""\
+<html><body style="font-family:sans-serif;background:#f0f4ff;padding:24px;">
+  <div style="max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:28px;box-shadow:0 4px 20px rgba(0,0,0,.08);">
+    <h2 style="color:#2563eb;margin-top:0">📩 Nuovo Feedback — EduTrack</h2>
+    <table style="width:100%;border-collapse:collapse;font-size:0.95rem;">
+      <tr><td style="padding:8px 0;font-weight:700;color:#6b7280;width:110px;">Tipo</td>
+          <td style="padding:8px 0;font-weight:800;color:#111;">{tipo}</td></tr>
+      <tr><td style="padding:8px 0;font-weight:700;color:#6b7280;">Studente</td>
+          <td style="padding:8px 0;color:#111;">{studente}</td></tr>
+    </table>
+    <hr style="margin:16px 0;border:none;border-top:1px solid #e5e7eb;">
+    <p style="font-size:0.9rem;color:#6b7280;margin-bottom:6px;">Messaggio:</p>
+    <div style="background:#f8fafc;border-radius:8px;padding:14px;font-size:1rem;color:#1e293b;white-space:pre-wrap;line-height:1.6;">{testo}</div>
+    <p style="margin-top:20px;font-size:0.78rem;color:#9ca3af;text-align:center;">Inviato da EduTrack Registro Elettronico</p>
+  </div>
+</body></html>"""
+
+        msg.attach(MIMEText(html_body, 'html'))
+
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+            server.login(FROM_MAIL, APP_PASS)
+            server.sendmail(FROM_MAIL, DEST_MAIL, msg.as_string())
+
+        return jsonify({"success": True})
+
+    except smtplib.SMTPAuthenticationError:
+        return jsonify({"success": False, "error": "Autenticazione Gmail fallita. Verifica GMAIL_APP_PASSWORD."}), 500
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
 
 
 if __name__ == "__main__":

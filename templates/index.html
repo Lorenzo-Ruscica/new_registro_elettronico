@@ -1203,7 +1203,7 @@
                 <div id="monit-insuff-container" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:14px; margin-bottom:24px;"></div>
 
                 <div class="card" style="margin-bottom:20px;">
-                    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div class="card-header monit-sim-3col-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                         <div>
                             <h3><i class="fa-solid fa-flask" style="color:var(--c-primary);"></i> Simulatore Voti</h3>
                             <p style="color:var(--c-muted); font-size:0.82rem; font-weight:600; margin-top:4px;">Simula più voti e modifica quelli esistenti per vedere come cambia la tua media</p>
@@ -1220,7 +1220,7 @@
                             </div>
                         </div>
                     </div>
-                    <div style="padding:16px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px;">
+                    <div class="monit-sim-3col" style="padding:16px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px;">
                         <!-- Voti da simulare -->
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -1247,13 +1247,13 @@
                         </div>
 
                         <!-- Risultato -->
-                        <div style="background:var(--c-surface-2); border-radius:14px; padding:20px; border:1px solid var(--c-border); display:flex; flex-direction:column; justify-content:center; gap:16px;">
+                        <div class="monit-result-panel" style="background:var(--c-surface-2); border-radius:14px; padding:20px; border:1px solid var(--c-border); display:flex; flex-direction:column; justify-content:center; gap:16px;">
                             <div style="display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; text-align:center;">
                                 <div>
                                     <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:6px;">Media attuale</div>
                                     <div id="monit-media-now" style="font-size:1.8rem; font-weight:900; letter-spacing:-1px;">--</div>
                                 </div>
-                                <div style="color:var(--c-muted); font-size:1.2rem;"><i class="fa-solid fa-arrow-right"></i></div>
+                                <div class="monit-result-panel-arrow" style="color:var(--c-muted); font-size:1.2rem;"><i class="fa-solid fa-arrow-right"></i></div>
                                 <div>
                                     <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:6px;">Nuova media</div>
                                     <div id="monit-media-next" style="font-size:1.8rem; font-weight:900; letter-spacing:-1px; color:var(--c-primary);">--</div>
@@ -1314,7 +1314,7 @@
                             <!-- Recupero necessario -->
                             <div id="monit-recupero-card" style="display:none;">
                                 <!-- Media attuale vs target -->
-                                <div id="monit-calc-summary" style="display:flex; align-items:center; justify-content:space-between; background:var(--c-surface-2); border-radius:12px; padding:14px 16px; border:1px solid var(--c-border); margin-bottom:12px;">
+                                <div id="monit-calc-summary" class="monit-calc-summary-bar" style="display:flex; align-items:center; justify-content:space-between; background:var(--c-surface-2); border-radius:12px; padding:14px 16px; border:1px solid var(--c-border); margin-bottom:12px;">
                                     <div style="text-align:center;">
                                         <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:4px;">Media attuale</div>
                                         <div id="monit-calc-cur-media" style="font-size:1.6rem; font-weight:900; color:var(--c-danger);">--</div>
@@ -1521,7 +1521,6 @@
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-6"></div></div>
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-7"></div></div>
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-8"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-9"></div></div>
     </div>
 
     <!-- Tap nav areas -->
@@ -1638,40 +1637,9 @@
         </div>
     </div>
 
-    <!-- Slide 8 — CLASSIFICA SCOLASTICA -->
-    <div class="recap-slide" id="recap-slide-8">
-        <div class="recap-bg-gradient s9-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-medal"></i> Classifica Scolastica</div>
-            <h2 class="recap-slide-title">Dove sei nella scuola?</h2>
-
-            <!-- Posizione personale -->
-            <div class="lb-my-rank" id="lb-my-rank">
-                <div class="lb-rank-badge" id="lb-rank-badge">#—</div>
-                <div class="lb-rank-info">
-                    <div class="lb-rank-label">La tua posizione</div>
-                    <div class="lb-rank-media">Media: <strong id="lb-my-media">—</strong></div>
-                </div>
-                <div class="lb-rank-total" id="lb-rank-total">su — studenti</div>
-            </div>
-
-            <!-- Podio top 3 -->
-            <div class="lb-podium" id="lb-podium"></div>
-
-            <!-- Lista resto classifica -->
-            <div class="lb-list" id="lb-list"></div>
-
-            <!-- Se non partecipa -->
-            <div class="lb-no-part" id="lb-no-part" style="display:none;">
-                <i class="fa-solid fa-lock"></i>
-                <span>Non hai condiviso la tua media</span>
-                <button class="lb-join-btn" id="lb-join-btn"><i class="fa-solid fa-plus"></i> Partecipa ora</button>
-            </div>
-        </div>
-    </div>
 
     <!-- Slide 9 — FINALE -->
-    <div class="recap-slide" id="recap-slide-9">
+    <div class="recap-slide" id="recap-slide-8">
         <div class="recap-bg-gradient s8-grad"></div>
         <div class="recap-confetti" id="recap-confetti"></div>
         <div class="recap-content-center">
@@ -1691,26 +1659,7 @@
     </div>
 </div>
 
-<!-- MODALE CONSENSO CLASSIFICA -->
-<div class="lb-consent-overlay" id="lb-consent-overlay">
-    <div class="lb-consent-modal">
-        <div class="lb-consent-icon">🏆</div>
-        <h2 class="lb-consent-title">Classifica Scolastica</h2>
-        <p class="lb-consent-desc">
-            Vuoi partecipare alla classifica della tua scuola?<br>
-            Sarà salvata <strong>solo la tua media generale</strong> con il tuo nome di battesimo.
-            Potrai rimuoverti in qualsiasi momento.
-        </p>
-        <div class="lb-consent-privacy">
-            <i class="fa-solid fa-shield-halved"></i>
-            Nessun voto specifico, nessun dato sensibile — solo la media.
-        </div>
-        <div class="lb-consent-btns">
-            <button class="lb-consent-yes" id="lb-consent-yes"><i class="fa-solid fa-trophy"></i> Sì, partecipo!</button>
-            <button class="lb-consent-no" id="lb-consent-no"><i class="fa-solid fa-eye"></i> Solo guarda</button>
-        </div>
-    </div>
-</div>
+
 
 <!-- WRAPPED SHARE CARD (off-screen, rendered via html2canvas) -->
 <div id="wrapped-share-card" style="position:fixed; left:-9999px; top:0; width:400px; height:711px; pointer-events:none; z-index:-1;">

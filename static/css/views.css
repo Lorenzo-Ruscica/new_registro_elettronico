@@ -603,6 +603,70 @@
     .monit-two-col { grid-template-columns: 1fr; }
     .monit-sim-body { grid-template-columns: 1fr; }
     .monit-kpi-row { grid-template-columns: repeat(2, 1fr); }
+    /* Tablet: sim+edit affiancati, risultato sotto su tutta la larghezza */
+    .monit-sim-3col {
+        grid-template-columns: 1fr 1fr !important;
+    }
+    .monit-sim-3col > div:last-child {
+        grid-column: 1 / -1;
+    }
+    /* Risultato orizzontale su tablet */
+    .monit-result-panel {
+        flex-direction: row !important;
+        align-items: center;
+        gap: 12px !important;
+        padding: 16px !important;
+    }
+    .monit-result-panel > div { flex: 1; }
+}
+@media (max-width: 600px) {
+    /* Mobile: tutto in colonna singola */
+    .monit-sim-3col {
+        grid-template-columns: 1fr !important;
+        gap: 14px !important;
+        padding: 12px !important;
+    }
+    .monit-sim-3col > div:last-child {
+        grid-column: 1;
+    }
+    /* Header card simulatore su mobile */
+    .monit-sim-3col-header {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+    }
+    .monit-sim-3col-header > div:last-child {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px !important;
+    }
+    .monit-sim-3col-header .select-wrap {
+        flex: 1;
+        min-width: 0 !important;
+    }
+    /* Risultato compatto verticale su mobile */
+    .monit-result-panel {
+        flex-direction: column !important;
+        gap: 12px !important;
+        padding: 16px !important;
+    }
+    .monit-result-panel > div { flex: unset; width: 100%; }
+    /* Riduce font nei valori media per non sforare */
+    #monit-media-now, #monit-media-next {
+        font-size: 1.5rem !important;
+    }
+    #monit-diff {
+        font-size: 1.1rem !important;
+    }
+    /* Righe voti edit compatte */
+    .monit-edit-input {
+        width: 56px !important;
+        font-size: 0.85rem !important;
+    }
+    /* Slider voti simulati più spazio touch */
+    #monit-sim-voti-list input[type="range"] {
+        height: 28px;
+    }
 }
 @media (max-width: 480px) {
     .monit-kpi-row { grid-template-columns: repeat(2, 1fr); }
@@ -610,6 +674,7 @@
     .monit-sim-arrow { display: none; }
     .monit-sim-hero { padding: 20px; }
     .mkpi-val-big { font-size: 1.6rem; }
+    #monit-media-now, #monit-media-next { font-size: 1.3rem !important; }
 }
 
 
@@ -724,6 +789,23 @@
   /* Shared or specific contextual rules */
   tr[data-materia] .col-data { font-size: 0.85rem !important; color: var(--c-muted); margin-bottom: 4px; }
   tr[data-cat] .col-data { font-size: 0.95rem !important; color: var(--c-text); margin-bottom: 8px; font-weight: 700; }
+
+  /* Simulatore: override card-header generico */
+  .monit-sim-3col-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+  .monit-sim-3col-header > div:last-child {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .monit-sim-3col-header .select-wrap {
+    flex: 1;
+    min-width: 120px;
+  }
 
   /* Absences columns */
   .col-giorno { order: 1; width: 100%; font-size: 0.85rem !important; font-weight: 800; color: var(--c-primary); margin-bottom: 2px; display: block !important; text-transform: uppercase; letter-spacing: 0.5px; }
