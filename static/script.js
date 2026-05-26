@@ -3698,12 +3698,14 @@ window.sendFeedback = async function() {
             })
         });
 
-        const json = await resp.json();
-        if (resp.ok && json.success) {
-            showToast("Feedback inviato con successo! 🎉", "success");
+        if (resp.ok) {
+            // Chiudi modal prima, poi mostra toast (così il toast è visibile fuori dal modal)
             closeFeedbackModal();
+            setTimeout(() => showToast("Feedback inviato con successo! 🎉", "success"), 150);
         } else {
-            showToast("Errore nell'invio: " + (json.error || 'errore sconosciuto'), "error");
+            let errMsg = 'Errore sconosciuto';
+            try { const j = await resp.json(); errMsg = j.error || errMsg; } catch {}
+            showToast("Errore nell'invio: " + errMsg, "error");
         }
     } catch(e) {
         console.error("Feedback Error:", e);
