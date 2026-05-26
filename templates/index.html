@@ -30,6 +30,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
@@ -84,6 +85,12 @@
                 <span class="cta-text"><i class="fa-solid fa-arrow-right-to-bracket"></i> Accedi</span>
                 <span class="cta-loader" hidden><i class="fa-solid fa-circle-notch fa-spin"></i> Connessione...</span>
             </button>
+
+            <div style="text-align:center; margin-top:14px;">
+                <button type="button" onclick="document.getElementById('cred-help-modal').classList.add('active')" style="background:none;border:none;cursor:pointer;font-size:0.82rem;font-weight:700;color:var(--c-primary);text-decoration:underline;text-underline-offset:3px;opacity:0.85;transition:opacity 0.2s;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.85'">
+                    <i class="fa-solid fa-circle-question" style="margin-right:5px;"></i>Come trovo le credenziali?
+                </button>
+            </div>
         </form>
 
         <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--c-border); text-align: center;">
@@ -97,17 +104,131 @@
     </div>
 </div>
 
+<!-- MODALE CREDENZIALI -->
+<div id="cred-help-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-content" style="max-width:420px;padding:28px 28px 24px;position:relative;">
+
+        <!-- Close -->
+        <button onclick="document.getElementById('cred-help-modal').classList.remove('active')" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--c-muted);line-height:1;" title="Chiudi">&times;</button>
+
+        <!-- Header -->
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:22px;">
+            <div style="width:44px;height:44px;border-radius:12px;background:var(--c-primary-l);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <i class="fa-solid fa-key" style="font-size:1.2rem;color:var(--c-primary);"></i>
+            </div>
+            <div>
+                <h3 style="margin:0;font-size:1.05rem;font-weight:800;color:var(--c-text);">Come trovo le credenziali?</h3>
+                <p style="margin:2px 0 0;font-size:0.78rem;color:var(--c-muted);font-weight:600;">Registro Agnelli &mdash; guida rapida</p>
+            </div>
+        </div>
+
+        <!-- Steps -->
+        <div style="display:flex;flex-direction:column;gap:16px;margin-bottom:22px;">
+
+            <div style="display:flex;gap:14px;align-items:flex-start;">
+                <div style="width:28px;height:28px;border-radius:50%;background:var(--c-primary);color:#fff;font-weight:900;font-size:0.82rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;">1</div>
+                <div>
+                    <div style="font-weight:800;font-size:0.9rem;color:var(--c-text);margin-bottom:4px;">Vai sul registro ufficiale</div>
+                    <a href="https://agnelli-to.registroelettronico.com/mastercom/index.php" target="_blank" rel="noopener" style="font-size:0.8rem;color:var(--c-primary);font-weight:700;word-break:break-all;">agnelli-to.registroelettronico.com <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></a>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:14px;align-items:flex-start;">
+                <div style="width:28px;height:28px;border-radius:50%;background:var(--c-primary);color:#fff;font-weight:900;font-size:0.82rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;">2</div>
+                <div>
+                    <div style="font-weight:800;font-size:0.9rem;color:var(--c-text);margin-bottom:4px;">Accedi con Google</div>
+                    <div style="font-size:0.82rem;color:var(--c-muted);font-weight:600;line-height:1.6;">Clicca su <strong style="color:var(--c-text);">"Accedi con Google"</strong> e usa il tuo <strong style="color:var(--c-text);">account istituzionale</strong><br><span style="opacity:0.75;">(es. nome.cognome@istitutoagnelli.it)</span></div>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:14px;align-items:flex-start;">
+                <div style="width:28px;height:28px;border-radius:50%;background:var(--c-primary);color:#fff;font-weight:900;font-size:0.82rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;">3</div>
+                <div>
+                    <div style="font-weight:800;font-size:0.9rem;color:var(--c-text);margin-bottom:4px;">Trova il tuo nome utente</div>
+                    <div style="font-size:0.82rem;color:var(--c-muted);font-weight:600;line-height:1.6;">Una volta dentro, clicca su <strong style="color:var(--c-text);">Password</strong>. Il tuo <strong style="color:var(--c-text);">nome utente</strong> è il codice numerico <strong style="color:var(--c-primary);">prima della @</strong> &mdash; es.&nbsp;<code style="background:var(--c-surface-2);padding:2px 6px;border-radius:5px;font-size:0.9em;font-weight:800;">616709</code></div>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:14px;align-items:flex-start;">
+                <div style="width:28px;height:28px;border-radius:50%;background:var(--c-ok);color:#fff;font-weight:900;font-size:0.82rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;"><i class="fa-solid fa-lock-open" style="font-size:0.72rem;"></i></div>
+                <div>
+                    <div style="font-weight:800;font-size:0.9rem;color:var(--c-text);margin-bottom:4px;">Imposta o resetta la password</div>
+                    <div style="font-size:0.82rem;color:var(--c-muted);font-weight:600;line-height:1.6;">Nella stessa sezione <strong style="color:var(--c-text);">Password</strong> puoi impostarne una nuova <strong style="color:var(--c-text);">senza inserire quella vecchia</strong> &mdash; utile se non la ricordi.</div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- CTA -->
+        <a href="https://agnelli-to.registroelettronico.com/mastercom/index.php" target="_blank" rel="noopener"
+           style="display:flex;align-items:center;justify-content:center;gap:8px;background:var(--c-primary);color:#fff;font-weight:800;font-size:0.9rem;padding:13px 20px;border-radius:12px;text-decoration:none;transition:opacity 0.2s;" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i> Apri il Registro Ufficiale
+        </a>
+
+    </div>
+</div>
+
+<script>
+(function() {
+    const modal = document.getElementById('cred-help-modal');
+    modal.addEventListener('click', function(e) { if (e.target === this) this.classList.remove('active'); });
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') modal.classList.remove('active'); });
+    new MutationObserver(function() {
+        modal.style.display = modal.classList.contains('active') ? 'flex' : 'none';
+    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
+
 <!-- ============================================================
      SYNC / LOADING SCREEN
 ============================================================ -->
 <div id="sync-screen" class="screen">
     <div class="sync-wrap">
-        <div class="sync-ring">
-            <div class="sync-ring-inner"></div>
+
+        <!-- Icone materie animate -->
+        <div class="sync-subjects">
+            <div class="sync-subject-icon" style="--d:0s"><i class="fa-solid fa-calculator"></i></div>
+            <div class="sync-subject-icon" style="--d:.12s"><i class="fa-solid fa-flask"></i></div>
+            <div class="sync-subject-icon" style="--d:.24s"><i class="fa-solid fa-book-open"></i></div>
+            <div class="sync-subject-icon sync-subject-icon--center" style="--d:.36s">
+                <i class="fa-solid fa-graduation-cap"></i>
+            </div>
+            <div class="sync-subject-icon" style="--d:.48s"><i class="fa-solid fa-globe"></i></div>
+            <div class="sync-subject-icon" style="--d:.60s"><i class="fa-solid fa-palette"></i></div>
+            <div class="sync-subject-icon" style="--d:.72s"><i class="fa-solid fa-music"></i></div>
         </div>
-        <h3 class="sync-title">Sincronizzazione</h3>
+
+        <!-- Titolo + sottotitolo -->
+        <h3 class="sync-title">Caricamento in corso<span class="sync-dots"><span>.</span><span>.</span><span>.</span></span></h3>
         <p class="sync-sub" id="sync-status">Recupero dati d'istituto...</p>
-        <div class="sync-progress-bar"><div class="sync-progress-fill" id="sync-fill"></div></div>
+
+        <!-- Step list -->
+        <div class="sync-steps" id="sync-steps">
+            <div class="sync-step" id="sstep-0">
+                <span class="sync-step-dot"></span>
+                <span class="sync-step-label">Connessione al registro</span>
+            </div>
+            <div class="sync-step" id="sstep-1">
+                <span class="sync-step-dot"></span>
+                <span class="sync-step-label">Recupero voti e valutazioni</span>
+            </div>
+            <div class="sync-step" id="sstep-2">
+                <span class="sync-step-dot"></span>
+                <span class="sync-step-label">Agenda e compiti</span>
+            </div>
+            <div class="sync-step" id="sstep-3">
+                <span class="sync-step-dot"></span>
+                <span class="sync-step-label">Assenze e annotazioni</span>
+            </div>
+        </div>
+
+        <!-- Barra progresso -->
+        <div class="sync-progress-bar">
+            <div class="sync-progress-fill" id="sync-fill"></div>
+            <div class="sync-progress-glow" id="sync-fill-glow"></div>
+        </div>
+        <p class="sync-pct" id="sync-pct">0%</p>
+
     </div>
 </div>
 
@@ -138,28 +259,38 @@
             </div>
 
             <nav class="sb-nav">
-                <span class="sb-section-label">Principale</span>
+
+                <!-- Panoramica -->
+                <span class="sb-section-label">Panoramica</span>
                 <a href="#" class="sb-link is-active" data-view="dashboard">
-                    <i class="fa-solid fa-chart-pie"></i><span>Dashboard</span>
+                    <i class="fa-solid fa-house"></i><span>Dashboard</span>
                 </a>
+
+                <!-- Rendimento -->
+                <span class="sb-section-label" style="margin-top:10px">Rendimento</span>
                 <a href="#" class="sb-link" data-view="voti">
                     <i class="fa-solid fa-star-half-stroke"></i><span>Voti</span>
+                </a>
+                <a href="#" class="sb-link" data-view="monitoraggio">
+                    <i class="fa-solid fa-chart-line"></i><span>Monitoraggio</span>
                 </a>
                 <a href="#" class="sb-link" data-view="confronta">
                     <i class="fa-solid fa-users-viewfinder"></i><span>Confronta Voti</span>
                 </a>
-                <a href="#" class="sb-link" data-view="monitoraggio">
-                    <i class="fa-solid fa-calculator"></i><span>Monitoraggio</span>
-                </a>
+
+                <!-- Agenda & Studio -->
+                <span class="sb-section-label" style="margin-top:10px">Agenda & Studio</span>
                 <a href="#" class="sb-link" data-view="agenda">
                     <i class="fa-regular fa-calendar-days"></i><span>Agenda</span>
+                </a>
+                <a href="#" class="sb-link" data-view="compiti">
+                    <i class="fa-solid fa-list-check"></i><span>Argomenti & Compiti</span>
                 </a>
                 <a href="#" class="sb-link" data-view="orario">
                     <i class="fa-solid fa-clock"></i><span>Orario</span>
                 </a>
-                <a href="#" class="sb-link" data-view="compiti">
-                    <i class="fa-solid fa-list-check"></i><span>Argomenti Compiti</span>
-                </a>
+
+                <!-- Registro -->
                 <span class="sb-section-label" style="margin-top:10px">Registro</span>
                 <a href="#" class="sb-link" data-view="assenze">
                     <i class="fa-solid fa-user-xmark"></i><span>Assenze</span>
@@ -173,19 +304,22 @@
                 <a href="#" class="sb-link" data-view="notizie">
                     <i class="fa-solid fa-envelope"></i><span>Notizie</span>
                 </a>
-                <span class="sb-section-label" style="margin-top:10px">Sistema</span>
-                <a href="#" class="sb-link" data-view="changelog">
-                    <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>
+
+                <!-- App -->
+                <span class="sb-section-label" style="margin-top:10px">App</span>
+                <a href="#" class="sb-link sb-link-wrapped" onclick="initRecap(); return false;" style="background: linear-gradient(135deg, rgba(124,58,237,0.15), rgba(168,85,247,0.1)); border: 1px solid rgba(168,85,247,0.25); color: #a855f7; border-radius: 10px; margin: 2px 4px;">
+                    <i class="fa-solid fa-film"></i><span>Anno Wrapped 🎉</span>
                 </a>
                 <a href="#" class="sb-link" data-view="personalizza">
                     <i class="fa-solid fa-palette"></i><span>Personalizza</span>
                 </a>
+                <a href="#" class="sb-link" data-view="changelog">
+                    <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>
+                </a>
                 <a href="#" class="sb-link" data-view="feedback">
                     <i class="fa-solid fa-comment-dots"></i><span>Feedback</span>
                 </a>
-                <a href="#" class="sb-link sb-link-wrapped" onclick="initRecap(); return false;" style="background: linear-gradient(135deg, rgba(124,58,237,0.15), rgba(168,85,247,0.1)); border: 1px solid rgba(168,85,247,0.25); color: #a855f7; border-radius: 10px; margin: 2px 4px;">
-                    <i class="fa-solid fa-film"></i><span>Anno Wrapped 🎉</span>
-                </a>
+
             </nav>
         </div>
 
@@ -341,6 +475,17 @@
             <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
             <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
             <section class="view" id="view-confronta">
+
+                <div class="card" style="background: var(--c-surface-2); border-left: 4px solid var(--c-warn); margin-bottom: 24px; padding: 20px; display: flex; align-items: center; gap: 16px; border-radius: var(--radius-m);">
+                    <i class="fa-solid fa-flask" style="color: var(--c-warn); font-size: 1.4rem; flex-shrink:0;"></i>
+                    <div style="flex: 1;">
+                        <h4 style="margin: 0; font-weight: 800; font-size: 1rem; color:var(--c-text);">Confronta Voti: Funzione Sperimentale <span class="badge badge-warn" style="font-size:0.72rem;vertical-align:middle;margin-left:6px;">Beta</span></h4>
+                        <p style="margin: 4px 0 0; font-size: 0.85rem; color: var(--c-muted); line-height: 1.5;">
+                            Questa sezione è ancora in fase di sviluppo e <b>potrebbe non funzionare correttamente</b>. Il sistema di confronto via codice è sperimentale: la generazione e la lettura dei codici potrebbe essere instabile. Usala con cautela.
+                        </p>
+                    </div>
+                </div>
+
                 <div class="dash-grid" id="confronta-inputs" style="margin-bottom: 24px; align-items: stretch;">
                     <div class="card" style="display: flex; flex-direction: column; text-align: center; padding: 40px; justify-content: space-between; min-height: 480px;">
                         <div>
@@ -754,8 +899,93 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.23.0 (Personalizzazione & Feedback Visivo)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.30.0 (Feedback & Polish)</h3>
                             <span class="badge badge-primary">Ultima release</span>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Comunicazione Diretta & Rifinitura Finale</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Sistema Feedback Gmail:</strong> Il form Feedback ora invia le segnalazioni direttamente via SMTP Gmail al team di sviluppo — nessun servizio di terze parti necessario.</li>
+                            <li><strong>Toast di Conferma:</strong> Dopo l'invio del feedback, un toast animato conferma il successo visivamente all'utente con un piccolo delay per garantire la visibilità.</li>
+                            <li><strong>Fallback Locale:</strong> Se il server SMTP non è configurato, il feedback viene salvato automaticamente su file locale senza alcun errore per l'utente.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.29.0 (Wrapped Cleanup)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Anno Wrapped Più Snello & Diretto</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Rimossa Classifica Scolastica:</strong> Eliminata la slide "Dove sei nella scuola?" e il relativo modale di consenso per la privacy — il Wrapped è ora completamente locale.</li>
+                            <li><strong>Avvio Diretto:</strong> Il Wrapped si avvia immediatamente senza chiedere il consenso per la classifica, rendendo l'esperienza più fluida e veloce.</li>
+                            <li><strong>Correzione Numerazione Slide:</strong> Ridotto TOTAL_SLIDES da 10 a 9, aggiornata la barra di avanzamento e i confetti ora scattano correttamente sul Finale.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.28.0 (Merge Conflict Fix)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Stabilità e Integrità del Codice</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Risoluzione Conflitti Git:</strong> Eliminati 3 blocchi di merge conflict in script.js che bloccavano completamente il caricamento dell'applicazione.</li>
+                            <li><strong>renderChartIfNeeded Unificato:</strong> Mantenuta la versione robusta con retry automatico e controllo visibilità del canvas prima del render dei grafici.</li>
+                            <li><strong>Protezione Canvas:</strong> Aggiunto controllo <code>clientWidth === 0</code> per evitare render di grafici su elementi nascosti o non pronti nel DOM.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.27.0 (Simulatore Mobile)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Monitoraggio Ottimizzato per Smartphone</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Layout Responsive a 3 Colonne:</strong> Il simulatore voti passa da 3 colonne fisse a layout adattivo: 2 colonne su tablet, colonna singola su mobile.</li>
+                            <li><strong>Header Simulatore Mobile:</strong> Il selettore materia e l'obiettivo si espandono a tutta larghezza su schermi piccoli per massima usabilità.</li>
+                            <li><strong>Touch-Friendly:</strong> Slider con altezza aumentata a 28px, input numerici compatti e font ridotti per leggibilità ottimale su qualsiasi dispositivo.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.26.0 (Simulatore Vuoto)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Esperienza Simulatore Più Intuitiva</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Partenza Vuota:</strong> La lista voti simulati ora parte vuota invece di mostrare un 6 precaricato — i voti appaiono solo quando si clicca "Aggiungi".</li>
+                            <li><strong>Placeholder Intuitivo:</strong> Quando la lista è vuota, viene mostrata un'icona con testo "Nessun voto da simulare" al posto di un campo vuoto confuso.</li>
+                            <li><strong>Rimozione Totale:</strong> Rimosso il blocco che impediva di eliminare l'ultimo voto simulato — ora si possono rimuovere tutti.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.25.0 (God Mode & Override)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Simulatore Avanzato con Easter Egg</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Modifica Voti Esistenti:</strong> Nuova colonna nel simulatore per modificare i voti reali già presenti — ogni voto mostra un input numerico editabile con chip colorato e data.</li>
+                            <li><strong>Ricalcolo in Tempo Reale:</strong> Media attuale e futura si aggiornano istantaneamente modificando qualsiasi voto; le righe modificate vengono evidenziate con bordo blu.</li>
+                            <li><strong>Reset Override:</strong> Pulsante dedicato per ripristinare tutti i voti modificati ai valori originali in un click.</li>
+                            <li><strong>Easter Egg — God Mode:</strong> Se l'utente "Matteo Busca" accede al Monitoraggio, tutti i voti vengono automaticamente impostati a 10 con toast animato speciale.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.24.0 (Break & Pagamenti Admin)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Contabilità Avanzata per Amministratori</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Tipo Break:</strong> Aggiunto il tipo "Break" per le lezioni speciali nel pannello admin — le lezioni di tipo Break vengono escluse dai conteggi e dai calcoli pagamento.</li>
+                            <li><strong>Conferma Pagamento:</strong> Nuovo pulsante "Salda" nella scheda iscritti che aggiorna stato pagamento nel database e riflette il cambio nell'interfaccia in tempo reale.</li>
+                            <li><strong>Ordinamento Insegnanti:</strong> I docenti nel pannello contabilità sono ora ordinati per numero di lezioni decrescente per evidenziare subito i più attivi.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.23.0 (Personalizzazione & Feedback Visivo)</h3>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">L'App che Riflette il Tuo Studio</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
@@ -1130,11 +1360,20 @@
                         <h2 style="font-weight:900; letter-spacing:-1px; margin:0;">Monitoraggio Avanzato</h2>
                         <p style="margin:4px 0 0; font-size:0.85rem; color:var(--c-muted); font-weight:600;">Analisi completa del tuo rendimento scolastico</p>
                     </div>
-                    <select id="monit-periodo-filter" class="styled-select" style="min-width:180px;">
-                        <option value="anno">Intero Anno</option>
-                        <option value="1">1° Quadrimestre (Set-Gen)</option>
-                        <option value="2">2° Quadrimestre (Feb-Giu)</option>
-                    </select>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <select id="monit-periodo-filter" class="styled-select" style="min-width:180px;">
+                            <option value="anno">Intero Anno</option>
+                            <option value="1">1° Quadrimestre (Set-Gen)</option>
+                            <option value="2">2° Quadrimestre (Feb-Giu)</option>
+                        </select>
+                        <button onclick="exportRegistroZip()" id="btn-export-zip" title="Esporta registro come file ZIP"
+                            style="display:flex;align-items:center;gap:8px;white-space:nowrap;background:var(--c-primary);color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:0.88rem;font-weight:700;cursor:pointer;transition:opacity .2s,transform .15s;box-shadow:0 2px 10px rgba(37,99,235,.3);"
+                            onmouseover="this.style.opacity='.88';this.style.transform='translateY(-1px)'"
+                            onmouseout="this.style.opacity='1';this.style.transform='translateY(0)'">
+                            <i class="fa-solid fa-file-zipper"></i>
+                            <span class="export-btn-label">Esporta ZIP</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- ── KPI Globali ── -->

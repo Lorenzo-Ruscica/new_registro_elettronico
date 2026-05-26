@@ -283,8 +283,9 @@ function navigateTo(view) {
     // Close mobile sidebar
     closeMobileSidebar();
 
-    // Render charts if needed
-    if (State.data) renderChartIfNeeded(view);
+    // Render charts - piccolo delay per layout CSS stabile
+    if (State.data) setTimeout(() => renderChartIfNeeded(view), 50);
+
 
     // Trigger stagger animation reset for child elements
     target.querySelectorAll('[class*="anim-fade-up"]').forEach(el => {
@@ -448,27 +449,52 @@ $('login-form').addEventListener('submit', async e => {
 // ────────────────────────────────────────────────────
 // SYNC / DATA FETCH
 // ────────────────────────────────────────────────────
+
+// Mappa: [percentuale, testo status, indice step da attivare (-1 = nessuno)]
 const syncSteps = [
-    [15,  'Connessione al server…'],
-    [40,  'Recupero dati…'],
-    [70,  'Scaricamento registri…'],
-    [90,  'Preparazione…'],
-    [100, 'Completato!'],
+    [10,  'Connessione al registro…',     0],
+    [35,  'Recupero voti e valutazioni…', 1],
+    [62,  'Agenda e compiti…',            2],
+    [82,  'Assenze e annotazioni…',       3],
+    [96,  'Preparazione interfaccia…',   -1],
+    [100, 'Completato!',                 -1],
 ];
 
+function _syncSetStep(idx) {
+    // Metti done tutti quelli prima, active quello corrente, il resto invariato
+    for (let i = 0; i < 4; i++) {
+        const el = $('sstep-' + i);
+        if (!el) continue;
+        el.classList.remove('is-active', 'is-done');
+        if (i < idx) el.classList.add('is-done');
+        else if (i === idx) el.classList.add('is-active');
+    }
+}
+
+function _syncSetProgress(pct) {
+    const fill = $('sync-fill');
+    const glow = $('sync-fill-glow');
+    const pctEl = $('sync-pct');
+    if (fill) fill.style.width = pct + '%';
+    if (glow) glow.style.right = (100 - pct) + '%';
+    if (pctEl) pctEl.textContent = Math.round(pct) + '%';
+}
+
 async function runSync(showUI = true) {
-    const fill   = $('sync-fill');
     const status = $('sync-status');
     let stepIdx  = 0;
     let ticker;
 
     if (showUI) {
+        _syncSetProgress(0);
+        _syncSetStep(0);
         ticker = setInterval(() => {
             if (stepIdx >= syncSteps.length) { clearInterval(ticker); return; }
-            const [pct, txt] = syncSteps[stepIdx++];
-            fill.style.width   = pct + '%';
-            status.textContent = txt;
-        }, 200);
+            const [pct, txt, sIdx] = syncSteps[stepIdx++];
+            _syncSetProgress(pct);
+            if (status) status.textContent = txt;
+            if (sIdx >= 0) _syncSetStep(sIdx);
+        }, 220);
     }
 
     try {
@@ -500,9 +526,11 @@ async function runSync(showUI = true) {
 
         if (showUI && ticker) clearInterval(ticker);
         if (showUI) {
-            fill.style.width   = '100%';
-            status.textContent = 'Completato!';
+            _syncSetProgress(100);
+            _syncSetStep(4); // tutti done
+            if (status) status.textContent = 'Completato!';
         }
+
 
         populateAll(data);
         initWrappedVisibility();
@@ -1434,73 +1462,50 @@ Chart.defaults.animation   = { duration: 1000, easing: 'easeOutQuart' };
 function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
 function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'; }
 
-function renderChartIfNeeded(view, retryCount = 0) {
-    if (!State.data) return;
+// Distrugge in modo sicuro qualsiasi istanza Chart.js su un canvas
+function destroyChart(canvasIdOrEl) {
+    const el = typeof canvasIdOrEl === 'string' ? $(canvasIdOrEl) : canvasIdOrEl;
+    if (!el) return;
+    // API ufficiale Chart.js 3+: recupera l'istanza dal canvas
+    const existing = Chart.getChart(el);
+    if (existing) { existing.destroy(); }
+    // Reset del contesto canvas per evitare artefatti
+    const ctx = el.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, el.width, el.height);
+}
 
-    if (view === 'dashboard') {
-        const viewEl = $('view-dashboard');
-        const canvas = $('dashChart');
-        const isVisible = viewEl && viewEl.classList.contains('is-active') && 
-                          canvas && canvas.parentElement && canvas.parentElement.offsetParent && 
-                          canvas.parentElement.clientWidth > 0;
-        
-        if (!isVisible) {
-            if (retryCount < 15 && viewEl && viewEl.classList.contains('is-active')) {
-                setTimeout(() => renderChartIfNeeded(view, retryCount + 1), 50);
-            }
-            return;
+function renderChartIfNeeded(view) {
+    if (!State.data) return;
+    // Usa requestAnimationFrame per aspettare che il browser completi il layout
+    requestAnimationFrame(() => {
+        if (view === 'dashboard') {
+            const viewEl = $('view-dashboard');
+            if (!viewEl || !viewEl.classList.contains('is-active')) return;
+            renderDashChart();
+            renderSparkChart();
+        } else if (view === 'voti') {
+            const viewEl = $('view-voti');
+            if (!viewEl || !viewEl.classList.contains('is-active')) return;
+            renderMedieChart();
+            renderRadarChart();
+        } else if (view === 'monitoraggio') {
+            const viewEl = $('view-monitoraggio');
+            if (!viewEl || !viewEl.classList.contains('is-active')) return;
+            _monitAndamento();
+            _monitDist();
         }
-        renderDashChart();
-        renderSparkChart();
-    }
-    else if (view === 'voti') {
-        const viewEl = $('view-voti');
-        const canvas = $('materieChart');
-        const isVisible = viewEl && viewEl.classList.contains('is-active') && 
-                          canvas && canvas.parentElement && canvas.parentElement.offsetParent && 
-                          canvas.parentElement.clientWidth > 0;
-        
-        if (!isVisible) {
-            if (retryCount < 15 && viewEl && viewEl.classList.contains('is-active')) {
-                setTimeout(() => renderChartIfNeeded(view, retryCount + 1), 50);
-            }
-            return;
-        }
-        renderMedieChart();
-        renderRadarChart();
-    }
-    else if (view === 'monitoraggio') {
-        const viewEl = $('view-monitoraggio');
-        const canvas = $('monitAndamentoChart');
-        const isVisible = viewEl && viewEl.classList.contains('is-active') && 
-                          canvas && canvas.parentElement && canvas.parentElement.offsetParent && 
-                          canvas.parentElement.clientWidth > 0;
-        
-        if (!isVisible) {
-            if (retryCount < 15 && viewEl && viewEl.classList.contains('is-active')) {
-                setTimeout(() => renderChartIfNeeded(view, retryCount + 1), 50);
-            }
-            return;
-        }
-        _monitAndamento();
-        _monitDist();
-    }
+    });
 }
 
 function renderDashChart() {
     if (!State.data?.voti) return;
 
-    let canvas = $('dashChart');
+    const canvas = $('dashChart');
     if (!canvas) return;
     const innerWrap = canvas.parentElement;
-    if (!innerWrap || !innerWrap.offsetParent || innerWrap.clientWidth === 0) return; // Non renderizzare se il tab è nascosto o non pronto
+    if (!innerWrap) return;
 
-    if (State.charts.dash) { State.charts.dash.destroy(); State.charts.dash = null; }
-
-    const newCanvas = document.createElement('canvas');
-    newCanvas.id = 'dashChart';
-    innerWrap.replaceChild(newCanvas, canvas);
-    canvas = newCanvas;
+    destroyChart(canvas);
 
     const votiValidi = [...State.data.voti]
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
@@ -1520,13 +1525,11 @@ function renderDashChart() {
         });
     }
 
-    if (innerWrap && innerWrap.classList.contains('chart-scroll-inner')) {
-        let parentW = innerWrap.parentElement.clientWidth;
-        if (parentW === 0) parentW = window.innerWidth - 64; // SPA safe fallback
-        const itemsToWidth = Math.max(slice.length, 3); // Assure at least some width
-        const minWidth = Math.max(parentW, itemsToWidth * 56);
+    if (innerWrap.classList.contains('chart-scroll-inner')) {
+        let parentW = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
+        if (parentW === 0) parentW = window.innerWidth - 64;
+        const minWidth = Math.max(parentW, Math.max(slice.length, 3) * 56);
         innerWrap.style.minWidth = minWidth + 'px';
-        canvas.style.minWidth = ''; 
     }
 
     const ctx = canvas.getContext('2d');
@@ -1536,11 +1539,8 @@ function renderDashChart() {
 
     let labels = slice.map(v => formatDate(v.data));
     let dataNums = slice.map(v => parseVoto(v.voto));
-    if (slice.length === 0) {
-        labels = ['Nessun voto nel periodo'];
-        dataNums = [null];
-    }
-    
+    if (slice.length === 0) { labels = ['Nessun voto nel periodo']; dataNums = [null]; }
+
     State.charts.dash = new Chart(ctx, {
         type: 'line',
         data: {
@@ -1555,35 +1555,21 @@ function renderDashChart() {
         },
         options: {
             responsive: true, maintainAspectRatio: false,
-            plugins: { 
-                legend:{ display:false }, 
-                tooltip:{ 
+            plugins: {
+                legend:{ display:false },
+                tooltip:{
                     padding:12, cornerRadius:10,
                     callbacks: {
                         title: (ctx) => {
                             const i = ctx[0].dataIndex;
-                            return slice[i].materia + ' - ' + formatDate(slice[i].data);
+                            return slice[i]?.materia + ' - ' + formatDate(slice[i]?.data);
                         }
                     }
-                } 
+                }
             },
             scales: {
-                y: { 
-                    min:2, max:10, 
-                    grid:{ color: gridColor() }, 
-                    border:{ dash:[4,4] }, 
-                    ticks: { color: '#8b8b9e', font: { size: 10 } } 
-                },
-                x: { 
-                    grid:{ display:false }, 
-                    ticks:{ 
-                        color: '#8b8b9e',
-                        font: { size: 10, weight: '700' },
-                        autoSkip: false,
-                        maxRotation: 0,
-                        padding: 12
-                    } 
-                }
+                y: { min:2, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] }, ticks: { color: '#8b8b9e', font: { size: 10 } } },
+                x: { grid:{ display:false }, ticks:{ color: '#8b8b9e', font: { size: 10, weight: '700' }, autoSkip: false, maxRotation: 0, padding: 12 } }
             }
         }
     });
@@ -1592,24 +1578,17 @@ function renderDashChart() {
 function renderSparkChart() {
     if (!State.data?.voti) return;
 
-    let canvas = $('sparkMedia');
+    const canvas = $('sparkMedia');
     if (!canvas) return;
-    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return;
 
-    if (State.charts.spark) { State.charts.spark.destroy(); State.charts.spark = null; }
-
-    const parent = canvas.parentElement;
-    const newCanvas = document.createElement('canvas');
-    newCanvas.id = 'sparkMedia';
-    parent.replaceChild(newCanvas, canvas);
-    canvas = newCanvas;
+    destroyChart(canvas);
 
     const validi = [...State.data.voti]
         .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
         .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
     const nums = validi.map(v => parseVoto(v.voto)).slice(-8);
-    
     if (!nums.length) return;
+
     const ctx = canvas.getContext('2d');
     State.charts.spark = new Chart(ctx, {
         type: 'line',
@@ -1623,10 +1602,11 @@ function renderSparkChart() {
 }
 
 function renderMedieChart() {
-    let canvas = $('materieChart');
+    if (!State.data?.voti) return;
+    const canvas = $('materieChart');
     if (!canvas) return;
     const innerWrap = canvas.parentElement;
-    if (!innerWrap || !innerWrap.offsetParent || innerWrap.clientWidth === 0) return;
+    if (!innerWrap) return;
 
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
@@ -1634,22 +1614,13 @@ function renderMedieChart() {
     const medie   = entries.map(([,v]) => v.media.toFixed(2));
     const colors  = entries.map(([,v]) => v.media >= 6 ? '#2563eb' : '#ef4444');
 
-    if (State.charts.medie) { 
-        State.charts.medie.destroy(); 
-        State.charts.medie = null;
-    }
-    const newCanvas = document.createElement('canvas');
-    newCanvas.id = 'materieChart';
-    innerWrap.replaceChild(newCanvas, canvas);
-    canvas = newCanvas;
+    destroyChart(canvas);
 
-    if (innerWrap && innerWrap.classList.contains('chart-scroll-inner')) {
-        let pWidth = innerWrap.parentElement.clientWidth;
+    if (innerWrap.classList.contains('chart-scroll-inner')) {
+        let pWidth = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
         if (pWidth === 0) pWidth = window.innerWidth - 64;
-        const itemsToWidth = Math.max(labels.length, 3);
-        const minWidth = Math.max(pWidth, itemsToWidth * 60);
+        const minWidth = Math.max(pWidth, Math.max(labels.length, 3) * 60);
         innerWrap.style.minWidth = minWidth + 'px';
-        canvas.style.minWidth = '';
     }
     const ctx = canvas.getContext('2d');
     State.charts.medie = new Chart(ctx, {
@@ -1660,41 +1631,26 @@ function renderMedieChart() {
             plugins: { legend:{display:false}, tooltip:{ padding:10, cornerRadius:10 } },
             scales: {
                 y: { min:0, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] }, ticks: { color: '#8b8b9e', font: { size: 11 } } },
-                x: { 
-                    grid:{ display:false },
-                    ticks: { 
-                        color: '#8b8b9e', 
-                        font: { size: 9 }, 
-                        maxRotation: 0, 
-                        autoSkip: true,
-                        maxTicksLimit: window.innerWidth < 480 ? 6 : 12 
-                    }
-                }
+                x: { grid:{ display:false }, ticks: { color: '#8b8b9e', font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: window.innerWidth < 480 ? 6 : 12 } }
             }
         }
     });
 }
 
 function renderRadarChart() {
-    let canvas = $('radarChart');
+    if (!State.data?.voti) return;
+    const canvas = $('radarChart');
     if (!canvas) return;
     const parent = canvas.parentElement;
-    if (!parent || !parent.offsetParent || parent.clientWidth === 0) return;
+    if (!parent) return;
 
     const map = buildMaterieMap(State.data.voti);
-    const entries = Object.entries(map).slice(0, 8); // max 8 assi
+    const entries = Object.entries(map).slice(0, 8);
     if (entries.length < 2) return;
     const labels = entries.map(([k]) => truncate(k, 12));
     const medie  = entries.map(([,v]) => v.media);
 
-    if (State.charts.radar) {
-        State.charts.radar.destroy();
-        State.charts.radar = null;
-    }
-    const newCanvas = document.createElement('canvas');
-    newCanvas.id = 'radarChart';
-    parent.replaceChild(newCanvas, canvas);
-    canvas = newCanvas;
+    destroyChart(canvas);
 
     const ctx = canvas.getContext('2d');
     State.charts.radar = new Chart(ctx, {
@@ -1711,14 +1667,14 @@ function renderRadarChart() {
         options: {
             responsive:true, maintainAspectRatio:false,
             plugins: { legend:{display:false} },
-            scales: { 
-                r: { 
-                    min: 0, max: 10, 
-                    grid: { color: gridColor() }, 
+            scales: {
+                r: {
+                    min: 0, max: 10,
+                    grid: { color: gridColor() },
                     angleLines: { color: gridColor() },
                     pointLabels: { color: '#8b8b9e', font: { size: 10 } },
                     ticks: { backdropColor: 'transparent', color: '#8b8b9e', font: { size: 10 } }
-                } 
+                }
             }
         }
     });
@@ -2241,35 +2197,13 @@ function initChartObservers() {
 initChartObservers();
 
 window.addEventListener('resize', () => {
-    if (State.data) {
-        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
-        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
-        if (window._chartResizeTimeout) clearTimeout(window._chartResizeTimeout);
-        window._chartResizeTimeout = setTimeout(() => {
-            renderChartIfNeeded(currentView);
-        }, 150);
-    }
-});
-
-// Re-render charts when the user returns to the tab (fixes blank charts after tab suspend)
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && State.data) {
+    if (!State.data) return;
+    clearTimeout(window._chartResizeTimeout);
+    window._chartResizeTimeout = setTimeout(() => {
         const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
         const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
         renderChartIfNeeded(currentView);
-    }
-});
-
-// Re-render charts on window resize after layout settles
-window.addEventListener('resize', () => {
-    if (State.data) {
-        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
-        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
-        clearTimeout(window.resizeChartTimeout);
-        window.resizeChartTimeout = setTimeout(() => {
-            renderChartIfNeeded(currentView);
-        }, 150);
-    }
+    }, 200);
 });
 
 // ────────────────────────────────────────────────────
@@ -3057,12 +2991,9 @@ function _monitAndamento() {
         ].map(([l,v])=>`<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
     }
 
-    let canvas = $('monitAndamentoChart');
+    const canvas = $('monitAndamentoChart');
     if (!canvas) return;
-    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return;
-    if (monitAndChart) { monitAndChart.destroy(); monitAndChart=null; }
-    const nc = document.createElement('canvas'); nc.id='monitAndamentoChart';
-    canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
+    destroyChart(canvas);
     const ctx = canvas.getContext('2d');
     const grad = ctx.createLinearGradient(0,0,0,240);
     grad.addColorStop(0,'rgba(37,99,235,.3)'); grad.addColorStop(1,'rgba(37,99,235,0)');
@@ -3100,12 +3031,9 @@ function _monitDist() {
             `<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:${c};text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
     }
 
-    let canvas = $('monitDistChart');
+    const canvas = $('monitDistChart');
     if (!canvas) return;
-    if (!canvas.parentElement || !canvas.parentElement.offsetParent || canvas.parentElement.clientWidth === 0) return;
-    if (monitDistChart) { monitDistChart.destroy(); monitDistChart=null; }
-    const nc = document.createElement('canvas'); nc.id='monitDistChart';
-    canvas.parentElement.replaceChild(nc, canvas); canvas=nc;
+    destroyChart(canvas);
     monitDistChart = new Chart(canvas.getContext('2d'), {
         type:'bar',
         data:{ labels, datasets:[{data, backgroundColor:colors, borderRadius:8, barPercentage:.65}]},
@@ -3715,3 +3643,137 @@ window.sendFeedback = async function() {
         btn.innerHTML = 'Invia';
     }
 };
+
+// ────────────────────────────────────────────────────
+// EXPORT ZIP REGISTRO
+// ────────────────────────────────────────────────────
+async function exportRegistroZip() {
+    if (!State.data) { showToast('Nessun dato da esportare.', 'error'); return; }
+
+    const btn = $('btn-export-zip');
+    const origLabel = btn?.querySelector('.export-btn-label');
+    if (btn) {
+        btn.disabled = true;
+        if (origLabel) origLabel.textContent = 'Generazione…';
+    }
+
+    try {
+        const zip = new JSZip();
+        const nome = State.data.utente?.name || 'Studente';
+        const oggi = new Date().toLocaleDateString('it-IT').replace(/\//g, '-');
+
+        // ── Helper: converti array di oggetti in CSV con BOM UTF-8 ──
+        function toCSV(headers, rows) {
+            const bom = '\uFEFF'; // BOM per compatibilità Excel
+            const escape = v => {
+                if (v == null) return '';
+                const s = String(v).replace(/"/g, '""');
+                return /[",\n\r;]/.test(s) ? `"${s}"` : s;
+            };
+            const lines = [
+                headers.join(';'),
+                ...rows.map(r => headers.map(h => escape(r[h])).join(';'))
+            ];
+            return bom + lines.join('\r\n');
+        }
+
+        // ── 1. VOTI ──────────────────────────────────────────────────
+        const votiHeaders = ['Data', 'Materia', 'Voto', 'Tipo', 'Peso', 'Descrizione'];
+        const votiRows = [...(State.data.voti || [])]
+            .sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data))
+            .map(v => ({
+                'Data':        v.data        || '',
+                'Materia':     v.materia     || '',
+                'Voto':        v.voto        || '',
+                'Tipo':        v.tipo        || '',
+                'Peso':        v.peso != null ? v.peso : 1,
+                'Descrizione': v.descrizione || '',
+            }));
+        zip.file('voti.csv', toCSV(votiHeaders, votiRows));
+
+        // ── 2. MEDIE PER MATERIA ─────────────────────────────────────
+        const medieMap = buildMaterieMap(State.data.voti || []);
+        const medieHeaders = ['Materia', 'Media', 'N_Voti', 'Voto_Min', 'Voto_Max'];
+        const medieRows = Object.entries(medieMap)
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([mat, info]) => {
+                const vals = (State.data.voti || [])
+                    .filter(v => v.materia === mat && parseVoto(v.voto) !== null)
+                    .map(v => parseVoto(v.voto));
+                return {
+                    'Materia':  mat,
+                    'Media':    info.media.toFixed(2),
+                    'N_Voti':   vals.length,
+                    'Voto_Min': vals.length ? Math.min(...vals).toFixed(2) : '',
+                    'Voto_Max': vals.length ? Math.max(...vals).toFixed(2) : '',
+                };
+            });
+        zip.file('medie_materie.csv', toCSV(medieHeaders, medieRows));
+
+        // ── 3. ASSENZE ───────────────────────────────────────────────
+        const assenzeHeaders = ['Data', 'Tipo', 'Giustificata', 'Descrizione'];
+        const assenzeRows = [...(State.data.assenze || [])]
+            .sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data))
+            .map(a => ({
+                'Data':        a.data          || '',
+                'Tipo':        a.tipo          || '',
+                'Giustificata': a.giustificata ? 'Sì' : 'No',
+                'Descrizione': a.descrizione   || '',
+            }));
+        zip.file('assenze.csv', toCSV(assenzeHeaders, assenzeRows));
+
+        // ── 4. NOTE DISCIPLINARI ─────────────────────────────────────
+        const noteHeaders = ['N', 'Contenuto'];
+        const noteRows = (State.data.note || []).map((n, i) => ({
+            'N':         i + 1,
+            'Contenuto': n.contenuto || '',
+        }));
+        zip.file('note_disciplinari.csv', toCSV(noteHeaders, noteRows));
+
+        // ── 5. README ────────────────────────────────────────────────
+        const mediaGlobale = calculateAverage(State.data.voti || []);
+        const nAssenze = (State.data.assenze || []).filter(a => classifyAssenza(a) === 'assenza').length;
+        const readme = [
+            `EduTrack — Esportazione Registro`,
+            `═══════════════════════════════════`,
+            `Studente : ${nome}`,
+            `Data     : ${oggi}`,
+            ``,
+            `Contenuto dello ZIP:`,
+            `  • voti.csv             — Tutti i voti con materia, tipo e peso`,
+            `  • medie_materie.csv    — Media calcolata per ogni materia`,
+            `  • assenze.csv          — Registro presenze e assenze`,
+            `  • note_disciplinari.csv— Annotazioni del corpo docenti`,
+            ``,
+            `Riepilogo:`,
+            `  Media globale     : ${mediaGlobale.toFixed(2)}`,
+            `  Totale voti       : ${(State.data.voti || []).length}`,
+            `  Assenze           : ${nAssenze}`,
+            `  Note disciplinari : ${(State.data.note || []).length}`,
+            ``,
+            `Generato da EduTrack — Registro Elettronico Agnelli`,
+        ].join('\r\n');
+        zip.file('README.txt', readme);
+
+        // ── Genera e scarica ─────────────────────────────────────────
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href     = url;
+        a.download = `EduTrack_${nome.replace(/\s+/g, '_')}_${oggi}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        showToast('📦 Registro esportato con successo!', 'success');
+
+    } catch (err) {
+        console.error('Export ZIP error:', err);
+        showToast('Errore durante l\'esportazione.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+        if (origLabel) origLabel.textContent = 'Esporta ZIP';
+    }
+}
+
