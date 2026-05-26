@@ -883,8 +883,46 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.30.0 (Feedback & Polish)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.33.0 (Export & Riorganizzazione)</h3>
                             <span class="badge badge-primary">Ultima release</span>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Esportazione Dati, Navigazione Migliorata & Pulizia Codice</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Export ZIP Registro:</strong> Nuovo pulsante in Monitoraggio che genera uno ZIP scaricabile con quattro CSV (voti, medie per materia, assenze, note disciplinari) e un README di riepilogo — tutto calcolato in-browser con JSZip, senza passare dal server.</li>
+                            <li><strong>Sidebar Riorganizzata:</strong> La barra di navigazione sinistra è stata suddivisa in quattro gruppi logici — Panoramica, Rendimento, Agenda & Studio, Registro — con icone aggiornate per ogni voce.</li>
+                            <li><strong>Badge Beta su Confronta Voti:</strong> Aggiunto avviso visibile che segnala la funzione come sperimentale, in linea con il banner già presente su Notizie.</li>
+                            <li><strong>Pulizia Commenti:</strong> Rimossi oltre 20.000 caratteri di commenti da HTML, JS e CSS — codice più leggero e pronto per la produzione.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.32.0 (Sync Screen Redesign)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Schermata di Caricamento a Tema Scolastico</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Icone Materie Animate:</strong> Sette icone tematiche (calcolatrice, chimica, libro, globo, palette, musica, laurea) oscillano in sequenza durante il caricamento, con il cappello da laurea centrale più grande e luminoso.</li>
+                            <li><strong>Step List Progressiva:</strong> Quattro card (Connessione, Voti, Agenda, Assenze) si attivano in ordine con pallino pulsante blu e diventano verdi al completamento.</li>
+                            <li><strong>Barra con Shimmer & Glow:</strong> Barra di progresso con gradiente, effetto luce scorrevole e percentuale testuale aggiornata in tempo reale.</li>
+                            <li><strong>Punti Animati nel Titolo:</strong> I tre punti di "Caricamento in corso..." rimbalzano uno ad uno per comunicare attività senza girare un semplice spinner.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.31.0 (Guida Credenziali)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Onboarding & Accessibilità Login</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Popup Guida Credenziali:</strong> Aggiunto link "Come trovo le credenziali?" sotto il pulsante Accedi nella pagina di login. Cliccandolo si apre un popup a 4 passi che spiega come accedere al registro ufficiale Agnelli con Google, trovare il codice studente e reimpostare la password senza inserire quella vecchia.</li>
+                            <li><strong>Link Diretto al Registro:</strong> Il popup include un pulsante CTA che apre direttamente il sito ufficiale agnelli-to.registroelettronico.com in una nuova scheda.</li>
+                            <li><strong>Chiusura Intuitiva:</strong> Il modale si chiude cliccando fuori, con la &times; o premendo Escape — coerente con tutti gli altri popup dell'app.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.30.0 (Feedback & Polish)</h3>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Comunicazione Diretta & Rifinitura Finale</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
