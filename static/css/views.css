@@ -1,8 +1,3 @@
-/* ================================================================
-   EDUTRACK V5 — VIEWS (Login, Dash, Agenda, Compiti, Assenze)
-================================================================ */
-
-/* ─── LOGIN & SYNC ─── */
 .login-bg { position: absolute; inset: 0; overflow: hidden; background: var(--c-bg); }
 .login-orb { position: absolute; border-radius: 50%; filter: blur(100px); opacity: .8; }
 .orb-1 { width: 50vw; height: 50vw; max-width: 500px; max-height: 500px; background: rgba(37,99,235,.25); top: -10%; left: -10%; animation: orb1 14s ease-in-out infinite; }
@@ -25,7 +20,6 @@
 .remember-label { display: inline-flex; align-items: center; gap: 10px; font-size: .92rem; color: var(--c-muted); cursor: pointer; user-select: none; font-weight: 600; }
 .remember-label input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--c-primary); cursor: pointer; }
 
-/* Sync Overlay — redesign tematico scolastico */
 .sync-wrap {
     text-align: center;
     display: flex;
@@ -34,7 +28,6 @@
     width: min(380px, 92vw);
 }
 
-/* --- Icone materie --- */
 .sync-subjects {
     display: flex;
     align-items: flex-end;
@@ -70,7 +63,6 @@
     50%       { transform: translateY(-8px); opacity: 1;  }
 }
 
-/* --- Titolo + dots animati --- */
 .sync-title {
     font-size: 1.55rem;
     font-weight: 800;
@@ -91,7 +83,6 @@
     60%     { opacity: 1; transform: translateY(0); }
 }
 
-/* --- Status text --- */
 .sync-sub {
     color: var(--c-muted);
     margin-bottom: 22px;
@@ -101,7 +92,6 @@
     transition: opacity .3s;
 }
 
-/* --- Step list --- */
 .sync-steps {
     display: flex;
     flex-direction: column;
@@ -157,7 +147,6 @@
 .sync-step.is-active .sync-step-label { color: var(--c-primary); }
 .sync-step.is-done .sync-step-label   { color: var(--c-ok); }
 
-/* --- Barra progresso --- */
 .sync-progress-bar {
     width: 100%;
     height: 7px;
@@ -206,8 +195,6 @@
     letter-spacing: .5px;
 }
 
-
-/* Sync Error Overlay */
 .sync-error-wrap { text-align: center; width: min(400px, 90vw); display: flex; flex-direction: column; align-items: center; }
 .sync-error-icon { 
     width: 84px; height: 84px; border-radius: 50%; 
@@ -225,11 +212,9 @@
     100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
 }
 
-/* ─── TOOLBAR & FILTERS ─── */
 .view-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 12px;}
 .view-toolbar-info { font-size: .9rem; color: var(--c-muted); display: flex; align-items: center; gap: 8px; font-weight: 600; }
 
-/* ─── DASHBOARD GRID ─── */
 .dash-grid { display: grid; grid-template-columns: 1.8fr 1fr; gap: 24px; }
 .chart-wrap { padding: 24px; height: 300px; position: relative; overflow-x: auto; overflow-y: hidden; }
 .chart-scroll-inner { position: relative; height: 100%; min-width: 100%; transition: min-width .3s; }
@@ -255,7 +240,6 @@
 .sb-fill.fill-warn { background: var(--c-warn); }
 .sb-valore { font-size: .95rem; font-weight: 800; width: 36px; text-align: right; }
 
-/* Recent Voti Dashboard */
 .recent-voti-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 16px 20px 24px; }
 .rv-item { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--c-bg); border-radius: var(--radius-m); border: 1px solid var(--c-border); }
 .rv-item:hover { border-color: var(--c-border-2); }
@@ -276,18 +260,16 @@
     .kpi-row { grid-template-columns: 1fr 1fr; }
 }
 
-/* ─── VOTI LAYOUT ─── */
 .voti-layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; }
-/* Chip rows for filtering */
+
 .chip-row { 
   display: flex; gap: 8px; flex-wrap: nowrap; 
   overflow-x: auto; -webkit-overflow-scrolling: touch;
   padding: 4px 0; scrollbar-width: none;
-  margin-right: -20px; /* Allow scrolling past the container padding if needed */
+  margin-right: -20px; 
 }
 .chip-row::-webkit-scrollbar { display: none; }
 
-/* ─── AGENDA (GROUPED BY DAY) ─── */
 #agenda-container.agenda-by-day { display: flex; flex-direction: column; gap: 36px; }
 .agenda-day-block { display: block; }
 .agenda-day-header {
@@ -319,7 +301,6 @@
 .ag-title { font-size: 1.15rem; font-weight: 800; line-height: 1.35; letter-spacing: -.2px; }
 .ag-docente { font-size: .88rem; color: var(--c-muted); display: flex; align-items: center; gap: 8px; margin-top: auto; font-weight: 600; }
 
-/* ─── TIMELINE COMPITI (NEW LOGIC) ─── */
 .timeline { 
   display: flex; flex-direction: column; gap: 40px; 
   position: relative; padding-left: 10px;
@@ -329,9 +310,6 @@
   width: 2px; background: var(--c-border); z-index: 1; opacity: 0.6;
 }
 
-/* ================================================================
-   FEED DESIGN (ARGOMENTI & COMPITI)
-   ================================================================ */
 .feed-day-group {
     margin-bottom: 40px;
     position: relative;
@@ -439,7 +417,6 @@
     opacity: 0.7;
 }
 
-/* Evidenza per oggi e domani */
 .feed-day-group.is-today h3 {
     color: var(--c-primary);
 }
@@ -454,7 +431,6 @@
     border-left: 4px solid var(--c-ok);
 }
 
-/* ─── ORARIO ─── */
 .orario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .orario-card {
   background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-m); display: flex; align-items: stretch;
@@ -473,7 +449,6 @@
 }
 .orario-card.hidden-day { display: none; }
 
-/* ─── CORSI ─── */
 .corsi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
 .corso-card {
   background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-m); display: flex; flex-direction: column;
@@ -495,8 +470,6 @@
 .btn-toggle-details { font-size: .8rem; font-weight: 700; color: var(--c-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; border: none; background: none; margin-top: 4px; }
 .btn-toggle-details:hover { color: var(--c-text); }
 
-
-/* ─── ASSENZE ─── */
 .absence-risk-card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-xl); padding: 32px; box-shadow: var(--shadow-card); margin-bottom: 24px; }
 .arc-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .arc-title-group { display: flex; align-items: flex-start; gap: 18px; }
@@ -535,7 +508,6 @@
 .akpi-data span   { font-size: .85rem; color: var(--c-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
 .akpi-sub { font-size: .8rem; font-weight: 700; color: var(--c-muted); white-space: nowrap; align-self: flex-end; background: var(--c-surface-2); padding: 4px 10px; border-radius: 8px; }
 
-/* ─── NOTE ─── */
 .note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 24px; }
 .note-card {
   background: var(--c-surface); border: 1px solid var(--c-danger-l); border-left: 6px solid var(--c-danger);
@@ -546,7 +518,6 @@
 .note-head { font-size: .8rem; font-weight: 800; color: var(--c-danger); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 10px; display: block; }
 .note-text { font-size: .98rem; color: var(--c-muted); line-height: 1.6; font-style: italic; font-weight: 500; }
 
-/* ─── MONITORAGGIO AVANZATO ─── */
 .monit-kpi-row {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -620,7 +591,7 @@
     color: var(--c-muted);
     margin-top: 2px;
 }
-/* Legacy compat */
+
 .mkpi-icon { display: none; }
 .mkpi-body { display: none; }
 .mkpi-badge { display: none; }
@@ -633,7 +604,6 @@
     margin-bottom: 20px;
 }
 
-/* ── SIMULATORE HERO ── */
 .monit-sim-hero {
     background: linear-gradient(135deg, #1e40af 0%, #2563eb 50%, #0369a1 100%);
     border-radius: var(--radius-xl);
@@ -749,7 +719,6 @@
 }
 .monit-sim-select option { background: #1e3a8a; color: #fff; }
 
-/* Slider dentro simulatore */
 #monit-sim-voti-list input[type="range"] {
     accent-color: rgba(255,255,255,.8);
 }
@@ -776,14 +745,14 @@
     .monit-two-col { grid-template-columns: 1fr; }
     .monit-sim-body { grid-template-columns: 1fr; }
     .monit-kpi-row { grid-template-columns: repeat(2, 1fr); }
-    /* Tablet: sim+edit affiancati, risultato sotto su tutta la larghezza */
+    
     .monit-sim-3col {
         grid-template-columns: 1fr 1fr !important;
     }
     .monit-sim-3col > div:last-child {
         grid-column: 1 / -1;
     }
-    /* Risultato orizzontale su tablet */
+    
     .monit-result-panel {
         flex-direction: row !important;
         align-items: center;
@@ -793,7 +762,7 @@
     .monit-result-panel > div { flex: 1; }
 }
 @media (max-width: 600px) {
-    /* Mobile: tutto in colonna singola */
+    
     .monit-sim-3col {
         grid-template-columns: 1fr !important;
         gap: 14px !important;
@@ -802,7 +771,7 @@
     .monit-sim-3col > div:last-child {
         grid-column: 1;
     }
-    /* Header card simulatore su mobile */
+    
     .monit-sim-3col-header {
         flex-direction: column !important;
         align-items: flex-start !important;
@@ -817,26 +786,26 @@
         flex: 1;
         min-width: 0 !important;
     }
-    /* Risultato compatto verticale su mobile */
+    
     .monit-result-panel {
         flex-direction: column !important;
         gap: 12px !important;
         padding: 16px !important;
     }
     .monit-result-panel > div { flex: unset; width: 100%; }
-    /* Riduce font nei valori media per non sforare */
+    
     #monit-media-now, #monit-media-next {
         font-size: 1.5rem !important;
     }
     #monit-diff {
         font-size: 1.1rem !important;
     }
-    /* Righe voti edit compatte */
+    
     .monit-edit-input {
         width: 56px !important;
         font-size: 0.85rem !important;
     }
-    /* Slider voti simulati più spazio touch */
+    
     #monit-sim-voti-list input[type="range"] {
         height: 28px;
     }
@@ -850,10 +819,6 @@
     #monit-media-now, #monit-media-next { font-size: 1.3rem !important; }
 }
 
-
-
-/* ─── NOTIZIE ─── */
-
 .notizia-card {
   background: var(--c-surface); border: 1px solid var(--c-border); border-left: 6px solid var(--c-primary);
   border-radius: var(--radius-l); padding: 26px; display: flex; gap: 20px; align-items: center;
@@ -864,7 +829,6 @@
 .notizia-head { font-size: .8rem; font-weight: 800; color: var(--c-muted); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 6px; display: flex; justify-content: space-between; width: 100%; }
 .notizia-text { font-size: 1.05rem; color: var(--c-text); line-height: 1.4; font-weight: 700; }
 
-/* ─── RESPONSIVE VIEWS OVERRIDES ─── */
 @media (max-width: 1100px) {
   .dash-grid, .voti-layout { grid-template-columns: 1fr; }
   .chart-wrap { height: 280px; }
@@ -905,7 +869,7 @@
   .rv-name { font-size: 0.72rem; }
   .ev-title { font-size: 0.85rem; }
   .sb-materia { flex: 0 0 95px; font-size: 0.78rem; }
-  /* Header adjustments for chips */
+  
   .card-header { 
     flex-direction: column; align-items: flex-start; gap: 10px; 
     padding: 16px 18px; position: relative;
@@ -916,7 +880,7 @@
   .card-header .sb-link-small { margin-top: 4px; }
   .chip { padding: 6px 12px; font-size: 0.72rem; white-space: nowrap; flex-shrink: 0; }
   
-  /* Assenze Dashboard & KPIs Overrides */
+  
   .arc-header { margin-bottom: 32px; }
   .arc-bar-track { margin-bottom: 24px; }
   .arc-bar-threshold::after { top: auto; bottom: -22px; font-size: 0.8rem; }
@@ -935,13 +899,13 @@
   }
   .akpi-card.ok .akpi-sub { top: auto; bottom: auto; }
 
-  /* Dashboard Chart Scrollable - Re-enabled as requested to prevent 'squashed' look */
+  
   .chart-wrap { padding: 12px 0 24px; -webkit-overflow-scrolling: touch; }
   .chart-scroll-inner { height: 260px; padding: 0 16px; margin: 0 auto; }
   .chart-wrap canvas { border-radius: var(--radius-m); }
   .kpi-sub:empty { display: none; }
 
-  /* New Responsive Table Transformation */
+  
   .data-table thead { display: none; }
   .data-table, .data-table tbody, .data-table td { display: block; }
   .data-table tr { 
@@ -950,7 +914,7 @@
   }
   .data-table td { padding: 0; border: none; background: transparent !important; }
   
-  /* Grades columns */
+  
   .col-tipo { order: 0; width: auto; margin-right: 6px; margin-bottom: 8px; }
   .col-esito { order: 1; width: auto; margin-bottom: 8px; }
   .col-tipo .badge, .col-esito .badge { font-size: 0.65rem; padding: 4px 10px; }
@@ -959,11 +923,11 @@
   .col-voto { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 5; }
   .col-voto .voto-chip { width: 44px !important; height: 44px !important; font-size: 1.1rem !important; border-radius: 14px !important; }
   
-  /* Shared or specific contextual rules */
+  
   tr[data-materia] .col-data { font-size: 0.85rem !important; color: var(--c-muted); margin-bottom: 4px; }
   tr[data-cat] .col-data { font-size: 0.95rem !important; color: var(--c-text); margin-bottom: 8px; font-weight: 700; }
 
-  /* Simulatore: override card-header generico */
+  
   .monit-sim-3col-header {
     flex-direction: column !important;
     align-items: flex-start !important;
@@ -980,7 +944,7 @@
     min-width: 120px;
   }
 
-  /* Absences columns */
+  
   .col-giorno { order: 1; width: 100%; font-size: 0.85rem !important; font-weight: 800; color: var(--c-primary); margin-bottom: 2px; display: block !important; text-transform: uppercase; letter-spacing: 0.5px; }
   .col-info { order: 3; width: 100%; font-size: 1.15rem !important; font-weight: 800; color: var(--c-text); padding-right: 80px; margin-bottom: 12px; line-height: 1.3; }
   .col-tipo-pill { order: 4; width: auto; margin-right: 8px; }
@@ -991,7 +955,6 @@
 
 }
 
-/* ─── THEME CUSTOMIZER (Global) ─── */
 .color-picker { border: 3px solid transparent; }
 .color-picker.active { 
     border-color: var(--c-text) !important; 
@@ -1025,7 +988,6 @@
 .badge-accent.danger { background: var(--c-danger); color: #fff; }
 .badge-accent.none { background: var(--c-muted); color: #fff; }
 
-/* ─── CONFRONTA (SFIDA) — NATIVE DESIGN ─── */
 .battle-overlay-simple {
     animation: fadeIn var(--t) var(--ease-out);
 }
@@ -1056,7 +1018,6 @@
     background: var(--c-primary);
 }
 
-/* VS Unit */
 .vs-row {
     display: flex;
     justify-content: center;
@@ -1105,7 +1066,6 @@
     color: var(--c-text);
 }
 
-/* Comp Row (Comparison) */
 .comp-row {
     display: flex;
     justify-content: space-between;
@@ -1156,7 +1116,6 @@
     justify-content: center;
 }
 
-/* Export Only */
 #certificate-export {
     box-shadow: 0 20px 80px rgba(0,0,0,0.5);
 }
@@ -1166,12 +1125,10 @@
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
-/* Trophies & Icons color classes */
 .ic-gold { color: #fbbf24; }
 .ic-silver { color: #94a3b8; }
 .ic-bronze { color: #d97706; }
 
-/* Mobile Optimizations for Battle */
 @media screen and (max-width: 600px) {
     .vs-row { gap: 16px; }
     .vs-av-big { width: 80px; height: 80px; font-size: 2rem; }
@@ -1184,7 +1141,6 @@
     #battleRadarChart { height: 260px !important; }
 }
 
-/* Modals & Overlays */
 .modal-overlay {
     position: fixed;
     inset: 0;
@@ -1205,4 +1161,3 @@
     box-shadow: var(--shadow-float);
     animation: slideUp 0.4s var(--ease-spring);
 }
-

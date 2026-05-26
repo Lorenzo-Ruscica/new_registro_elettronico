@@ -1,6 +1,3 @@
-/* ================================================================
-   EDUTRACK V5 — COMPONENTS
-================================================================ */
 .card {
   background: var(--c-surface); border: 1px solid var(--c-border);
   border-radius: var(--radius-l); overflow: hidden;
@@ -15,7 +12,6 @@
 .card-header h3 { font-size: 1.05rem; font-weight: 800; letter-spacing: -.2px; }
 .card-badge { font-size: .8rem; font-weight: 700; padding: 5px 12px; border-radius: 20px; background: var(--c-surface-2); color: var(--c-muted); }
 
-/* Buttons */
 .btn-cta {
   width: 100%; margin-top: 10px; background: var(--c-primary); color: #fff;
   font-size: 1.05rem; font-weight: 700; padding: 18px; border-radius: var(--radius-m);
@@ -35,7 +31,6 @@
 .btn-pill:hover { border-color: var(--c-border-2); color: var(--c-text); background: var(--c-surface-2); transform: translateY(-1px); }
 .btn-pill.active { background: var(--c-primary); color: #fff; border-color: var(--c-primary); }
 
-/* Form Fields */
 .field-group { margin-bottom: 20px; }
 .field-label { display: block; font-size: .88rem; font-weight: 700; color: var(--c-muted); margin-bottom: 8px; letter-spacing: .4px; text-transform: uppercase; }
 .field-wrap { position: relative; display: flex; align-items: center; }
@@ -58,7 +53,6 @@
 }
 .styled-select:focus { border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-l); }
 
-/* KPI Cards */
 .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
 .kpi-card {
   background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-xl);
@@ -75,9 +69,6 @@
 .kpi-card.accent-warn .kpi-icon { background: var(--c-warn-l); color: var(--c-warn); }
 .kpi-card.accent-danger .kpi-icon { background: var(--c-danger-l); color: var(--c-danger); }
 
-/* ================================================================
-   AI INSIGHTS PANEL (NEW V2)
-================================================================ */
 .ai-fab {
   position: fixed; bottom: calc(var(--safe-bottom) + 24px); right: 24px; width: 60px; height: 60px;
   background: var(--c-primary); border-radius: 50%; color: #fff;
@@ -159,13 +150,11 @@
 
 .kpi-card.accent-ok .kpi-icon { background: var(--c-ok-l); color: var(--c-ok); }
 
-
 .kpi-val { font-size: 2.3rem; font-weight: 800; line-height: 1; letter-spacing: -1.5px; }
 .kpi-label { font-size: .9rem; color: var(--c-muted); font-weight: 600; margin-top: 6px; }
 .kpi-sub { font-size: .8rem; font-weight: 700; color: var(--c-muted); margin-top: 10px; align-self: flex-end; margin-left: auto; text-transform: uppercase; letter-spacing: .5px; }
 .kpi-sparkline { position: absolute; right: 0; bottom: 0; width: 100px; height: 50px; opacity: .5; }
 
-/* Badges & Chips */
 .badge { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 20px; font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
 .badge-ok { background: var(--c-ok-l); color: var(--c-ok); }
 .badge-danger { background: var(--c-danger-l); color: var(--c-danger); }
@@ -181,7 +170,6 @@
 .ore-chip.full { background: var(--c-danger-l); color: var(--c-danger); }
 .ore-chip.part { background: var(--c-warn-l); color: var(--c-warn); }
 
-/* Data Table */
 .card-table { padding: 0; }
 .data-table { width: 100%; border-collapse: collapse; text-align: left; }
 .data-table th { padding: 18px 24px; font-size: .82rem; font-weight: 800; color: var(--c-muted); text-transform: uppercase; letter-spacing: .6px; border-bottom: 1px solid var(--c-border); white-space: nowrap; }
@@ -190,16 +178,14 @@
 .data-table tbody tr { transition: background var(--t); }
 .data-table tbody tr:hover td { background: var(--c-surface-2); }
 
-/* Voto Chip */
 .voto-chip { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; font-weight: 800; font-size: 1.1rem; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
-.voto-chip.excel { background: rgba(14, 165, 233, 0.15); color: #0ea5e9; border: 1px solid rgba(14, 165, 233, 0.3); } /* Azzurro 9-10 */
-.voto-chip.good { background: rgba(34, 197, 94, 0.15); color: #22c55e; border: 1px solid rgba(34, 197, 94, 0.3); } /* Verde Vivo 7-8 */
-.voto-chip.ok { background: rgba(132, 204, 22, 0.15); color: #84cc16; border: 1px solid rgba(132, 204, 22, 0.3); } /* Verde Lime 6 */
-.voto-chip.warn { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); } /* Arancio 5 */
-.voto-chip.danger { background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); } /* Rosso < 5 */
-.voto-chip.muted { background: var(--c-surface-3); color: var(--c-muted); border: 1px solid var(--c-border); } /* Grigio N/D */
+.voto-chip.excel { background: rgba(14, 165, 233, 0.15); color: #0ea5e9; border: 1px solid rgba(14, 165, 233, 0.3); } 
+.voto-chip.good { background: rgba(34, 197, 94, 0.15); color: #22c55e; border: 1px solid rgba(34, 197, 94, 0.3); } 
+.voto-chip.ok { background: rgba(132, 204, 22, 0.15); color: #84cc16; border: 1px solid rgba(132, 204, 22, 0.3); } 
+.voto-chip.warn { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); } 
+.voto-chip.danger { background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); } 
+.voto-chip.muted { background: var(--c-surface-3); color: var(--c-muted); border: 1px solid var(--c-border); } 
 
-/* Responsive adjustments */
 @media (max-width: 900px) {
   .kpi-row { grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .card-header { padding: 18px 20px; }
@@ -209,13 +195,10 @@
   .kpi-card { padding: 18px 16px; gap: 14px; border-radius: var(--radius-m); }
   .kpi-val { font-size: 1.8rem; }
   .kpi-icon { width: 44px; height: 44px; font-size: 1.25rem; border-radius: 12px; }
-  .btn-pill { width: 100%; justify-content: center; } /* full width buttons on mobile */
+  .btn-pill { width: 100%; justify-content: center; } 
   .data-table th, .data-table td { padding: 14px 16px; font-size: .9rem; }
 }
 
-/* ================================================================
-   EDUTRACK WRAPPED (RECAP)
-================================================================ */
 .recap-overlay {
   position: fixed; inset: 0; background: var(--c-bg); z-index: 9999;
   display: flex; flex-direction: column; align-items: center; justify-content: center;

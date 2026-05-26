@@ -1,6 +1,3 @@
-/* ================================================================
-   EDUTRACK V5 — LAYOUT (App Shell, Topbar, Sidebar, Mobile Nav)
-================================================================ */
 .screen {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   opacity: 0; visibility: hidden; transition: opacity .4s var(--ease-out), visibility .4s; z-index: 200;
@@ -29,11 +26,10 @@
 .sb-link:hover { background: var(--c-surface-2); color: var(--c-text); }
 .sb-link.is-active { background: var(--c-primary-l); color: var(--c-primary); }
 
-/* Improved User Block & Action Buttons (Sidebar Bottom) */
 .sidebar-bottom {
   padding: 20px 18px; border-top: 1px solid var(--c-border);
   display: flex; flex-direction: column; gap: 16px;
-  background: var(--c-bg); /* Slight contrast from sidebar surface */
+  background: var(--c-bg); 
 }
 .user-block { display: flex; align-items: center; gap: 14px; padding: 4px; }
 .sb-avatar {
@@ -60,7 +56,6 @@
 .action-btn:hover { background: var(--c-surface-3); color: var(--c-text); border-color: var(--c-border-2); transform: translateY(-2px); }
 .action-btn.danger:hover { background: var(--c-danger-l); color: var(--c-danger); border-color: var(--c-danger); }
 
-/* Main wrap & Topbar */
 .main-wrap { flex: 1; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .topbar {
   height: var(--topbar-h); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
@@ -97,7 +92,6 @@
 .view { display: none; flex-direction: column; gap: 28px; }
 .view.is-active { display: flex; animation: fadeUp .45s var(--ease-out) both; }
 
-/* ─── BOTTOM NAV (NATIVE APP MOBILE UX) ─── */
 .bottom-nav {
   display: none;
   background: var(--c-surface);
@@ -121,7 +115,6 @@
 
 .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 140; }
 
-/* ─── RESPONSIVE / APP MOBILE OVERRIDES ─── */
 @media (max-width: 1100px) {
   .tb-search-wrap { width: 220px; } .tb-search-wrap:focus-within { width: 260px; }
 }
@@ -129,7 +122,7 @@
 @media (max-width: 900px) {
   .sidebar { display: none; }
   .tb-menu-btn { display: none; }
-  .bottom-nav { display: flex; } /* Show App Bottom Bar */
+  .bottom-nav { display: flex; } 
   
   .topbar { 
     padding: 0 16px; 
@@ -156,7 +149,7 @@
     padding-top: 4px;
   }
 
-  /* More Menu Overlay */
+  
   .more-menu {
     display: block;
     position: fixed; bottom: 0; left: 0; right: 0;
@@ -181,7 +174,6 @@
   .mm-item i { font-size: 1.4rem; color: var(--c-primary); }
   .mm-item:active { background: var(--c-surface-3); }
 }
-
 
 body.marco-mode {
     animation: chaoticShake 0.1s infinite alternate;

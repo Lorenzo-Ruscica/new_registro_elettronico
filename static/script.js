@@ -1,25 +1,15 @@
-/* ===================================================
-   EduTrack — Core Application Script V4
-   =================================================== */
-
 'use strict';
 
-// ────────────────────────────────────────────────────
-// STATE
-// ────────────────────────────────────────────────────
 const State = {
     data: null,
     charts: {},
     dashRange: 'all',
     sortDir: 'date-desc',
-    theme: localStorage.getItem('edu-theme') || 'dark', // Defaulting to dark for premium feel
+    theme: localStorage.getItem('edu-theme') || 'dark', 
     accentColor: localStorage.getItem('edu-accent') || '#2563eb',
     isDynamicTheme: localStorage.getItem('edu-dynamic') === 'true',
 };
 
-// ────────────────────────────────────────────────────
-// UTILITY
-// ────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 const $$ = sel => document.querySelectorAll(sel);
 
@@ -95,14 +85,14 @@ function triggerThanosSnap() {
     const originalIcons = [];
     const icons = document.querySelectorAll('i');
     
-    // Suono o effetto aggiuntivo opzionale (visivo)
+    
     document.body.style.transition = 'filter 2s';
-    document.body.style.filter = 'sepia(0.5) hue-rotate(320deg)'; // Effetto "Infinito"
+    document.body.style.filter = 'sepia(0.5) hue-rotate(320deg)'; 
 
     icons.forEach(icon => {
         originalIcons.push({ el: icon, class: icon.className });
-        icon.className = 'fa-solid fa-hand-back-fist'; // Il guanto
-        icon.style.color = '#fbbf24'; // Oro
+        icon.className = 'fa-solid fa-hand-back-fist'; 
+        icon.style.color = '#fbbf24'; 
         icon.style.textShadow = '0 0 15px rgba(251, 191, 36, 0.9)';
     });
 
@@ -116,24 +106,21 @@ function triggerThanosSnap() {
     }, 30000);
 }
 
-// ────────────────────────────────────────────────────
-// THEME
-// ────────────────────────────────────────────────────
 function applyTheme(theme) {
     State.theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('edu-theme', theme);
 
-    // Update settings buttons
+    
     if ($('btn-theme-dark')) {
         $('btn-theme-dark').classList.toggle('active', theme === 'dark');
         $('btn-theme-light').classList.toggle('active', theme === 'light');
     }
 
-    // Aggiorna colori Chart.js
+    
     Chart.defaults.color = theme === 'dark' ? '#8b8b9e' : '#6b6b80';
     
-    // Riapplica colore accent
+    
     applyAccentColor(State.accentColor);
 }
 
@@ -144,20 +131,20 @@ function updateDynamicTheme() {
     if (!validi.length) return;
     
     const media = validi.reduce((acc, v) => acc + parseVoto(v.voto), 0) / validi.length;
-    let color = '#2563eb'; // Default Blue
+    let color = '#2563eb'; 
     let msg = "Media neutra";
     
     if (media >= 8) { 
-        color = '#10b981'; // Emerald
+        color = '#10b981'; 
         msg = "Prestazioni eccellenti! 🌟";
     } else if (media >= 7) { 
-        color = '#2563eb'; // Blue
+        color = '#2563eb'; 
         msg = "Andamento molto buono 👍";
     } else if (media >= 6) { 
-        color = '#f59e0b'; // Amber
+        color = '#f59e0b'; 
         msg = "Media sufficiente. Impegnati! 📈";
     } else { 
-        color = '#ef4444'; // Red
+        color = '#ef4444'; 
         msg = "Media insufficiente! 🆘";
     }
 
@@ -183,7 +170,7 @@ function applyAccentColor(color) {
     document.documentElement.style.setProperty('--c-primary-l', color + '22'); 
     localStorage.setItem('edu-accent', color);
 
-    // Update pickers active state
+    
     $$('.color-picker').forEach(p => p.classList.toggle('active', p.dataset.color === color));
 }
 applyTheme(State.theme);
@@ -210,7 +197,7 @@ function initThemeMenu() {
 
     $$('.color-picker').forEach(p => {
         p.onclick = () => {
-            if (State.isDynamicTheme) return; // Priorità al dinamico
+            if (State.isDynamicTheme) return; 
             applyAccentColor(p.dataset.color);
         };
     });
@@ -239,9 +226,6 @@ initThemeMenu();
 $('theme-toggle').addEventListener('click', toggleTheme);
 if ($('theme-toggle-mobile')) $('theme-toggle-mobile').addEventListener('click', toggleTheme);
 
-// ────────────────────────────────────────────────────
-// DATE DISPLAY
-// ────────────────────────────────────────────────────
 function updateDateDisplay() {
     const now = new Date();
     $('current-date').textContent = now.toLocaleDateString('it-IT', {weekday:'long', day:'numeric', month:'long'})
@@ -250,9 +234,6 @@ function updateDateDisplay() {
 updateDateDisplay();
 setInterval(updateDateDisplay, 60000);
 
-// ────────────────────────────────────────────────────
-// NAVIGATION (Sidebar + Mobile Bottom Nav)
-// ────────────────────────────────────────────────────
 const pageTitles = {
     dashboard: 'Dashboard',
     voti:      'Voti e Valutazioni',
@@ -266,36 +247,35 @@ const pageTitles = {
 };
 
 function navigateTo(view) {
-    // Update sidebar links
+    
     $$('.sb-link').forEach(l => l.classList.toggle('is-active', l.dataset.view === view));
-    // Update bottom nav
+    
     $$('.bn-item').forEach(b => b.classList.toggle('is-active', b.dataset.view === view));
 
-    // Hide all views
+    
     $$('.view').forEach(v => v.classList.remove('is-active'));
     const target = $(`view-${view}`);
     if (!target) return;
 
-    // Animate view in
+    
     target.classList.add('is-active');
     $('tb-page-title').textContent = pageTitles[view] || view;
 
-    // Close mobile sidebar
+    
     closeMobileSidebar();
 
-    // Render charts - piccolo delay per layout CSS stabile
+    
     if (State.data) setTimeout(() => renderChartIfNeeded(view), 50);
 
-
-    // Trigger stagger animation reset for child elements
+    
     target.querySelectorAll('[class*="anim-fade-up"]').forEach(el => {
         el.style.animation = 'none';
-        // eslint-disable-next-line no-unused-expressions
-        el.offsetHeight; // reflow
+        
+        el.offsetHeight; 
         el.style.animation = '';
     });
 
-    // Auto-scroll to Today OR Start in Compiti
+    
     if (view === 'compiti') {
         setTimeout(() => {
             const todayEl = document.getElementById('tl-today');
@@ -308,7 +288,6 @@ function navigateTo(view) {
     }
 }
 
-// Sidebar & Bottom Nav listeners
 $$('.sb-link, .bn-item, .mm-item, .sb-link-small').forEach(el => {
     el.addEventListener('click', e => { 
         e.preventDefault(); 
@@ -333,7 +312,6 @@ $$('.sb-link, .bn-item, .mm-item, .sb-link-small').forEach(el => {
 
 $('close-more-menu').addEventListener('click', () => $('more-menu').classList.remove('is-active'));
 
-// Mobile sidebar toggle (legacy or for tablet)
 const sidebar = $('sidebar');
 const overlay = $('sidebar-overlay');
 const menuBtn = $('mobile-menu-btn');
@@ -344,9 +322,6 @@ function closeMobileSidebar() { sidebar.classList.remove('is-open'); overlay.cla
 if (menuBtn) menuBtn.addEventListener('click', openMobileSidebar);
 if (overlay) overlay.addEventListener('click', closeMobileSidebar);
 
-// ────────────────────────────────────────────────────
-// LOGOUT
-// ────────────────────────────────────────────────────
 const doLogout = () => {
     localStorage.removeItem('edu-creds');
     localStorage.removeItem('edu-data-cache');
@@ -358,9 +333,6 @@ const doLogout = () => {
 $('app-logout-btn').addEventListener('click', doLogout);
 if ($('logout-btn-mobile')) $('logout-btn-mobile').addEventListener('click', doLogout);
 
-// ────────────────────────────────────────────────────
-// SHOW PASSWORD TOGGLE
-// ────────────────────────────────────────────────────
 $('toggle-pwd').addEventListener('click', () => {
     const pwd = $('password');
     const ico = $('toggle-pwd').querySelector('i');
@@ -375,12 +347,6 @@ $('toggle-pwd').addEventListener('click', () => {
     }
 });
 
-// ────────────────────────────────────────────────────
-// REMEMBER-ME: Precompila i campi al caricamento e auto-login
-// ────────────────────────────────────────────────────
-// ────────────────────────────────────────────────────
-// REMEMBER-ME: Precompila i campi al caricamento
-// ────────────────────────────────────────────────────
 (function loadSavedCredentials() {
     const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
     if (saved && saved.u && saved.p) {
@@ -390,9 +356,6 @@ $('toggle-pwd').addEventListener('click', () => {
     }
 })();
 
-// ────────────────────────────────────────────────────
-// LOGIN
-// ────────────────────────────────────────────────────
 $('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     const username = $('username').value.trim();
@@ -417,7 +380,7 @@ $('login-form').addEventListener('submit', async e => {
         const data = await res.json();
 
         if (data.success) {
-            // Salva credenziali se remember-me attivo
+            
             if (remember) {
                 localStorage.setItem('edu-creds', JSON.stringify({ u: username, p: password }));
             } else {
@@ -445,12 +408,6 @@ $('login-form').addEventListener('submit', async e => {
     }
 });
 
-
-// ────────────────────────────────────────────────────
-// SYNC / DATA FETCH
-// ────────────────────────────────────────────────────
-
-// Mappa: [percentuale, testo status, indice step da attivare (-1 = nessuno)]
 const syncSteps = [
     [10,  'Connessione al registro…',     0],
     [35,  'Recupero voti e valutazioni…', 1],
@@ -461,7 +418,7 @@ const syncSteps = [
 ];
 
 function _syncSetStep(idx) {
-    // Metti done tutti quelli prima, active quello corrente, il resto invariato
+    
     for (let i = 0; i < 4; i++) {
         const el = $('sstep-' + i);
         if (!el) continue;
@@ -501,7 +458,7 @@ async function runSync(showUI = true) {
         const res = await fetch('/api/data');
         if (!res.ok) {
             if (res.status === 401) {
-                // Session expired, try auto-login from stored creds
+                
                 const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
                 if (saved && saved.u && saved.p) {
                     const loginRes = await fetch('/api/login', {
@@ -520,17 +477,16 @@ async function runSync(showUI = true) {
         const data = await res.json();
         State.data = data;
         
-        // Cache data for next time
+        
         localStorage.setItem('edu-data-cache', JSON.stringify(data));
         localStorage.setItem('edu-data-ts', Date.now());
 
         if (showUI && ticker) clearInterval(ticker);
         if (showUI) {
             _syncSetProgress(100);
-            _syncSetStep(4); // tutti done
+            _syncSetStep(4); 
             if (status) status.textContent = 'Completato!';
         }
-
 
         populateAll(data);
         initWrappedVisibility();
@@ -541,7 +497,7 @@ async function runSync(showUI = true) {
                 navigateTo('dashboard');
             }, 200);
         } else {
-            // Background sync completed: re-render charts for the currently visible view
+            
             const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
             const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
             renderChartIfNeeded(currentView);
@@ -558,9 +514,6 @@ async function runSync(showUI = true) {
     }
 }
 
-// ────────────────────────────────────────────────────
-// STARTUP LOGIC
-// ────────────────────────────────────────────────────
 (function initApp() {
     const cachedData = localStorage.getItem('edu-data-cache');
     const savedCreds = localStorage.getItem('edu-creds');
@@ -573,7 +526,7 @@ async function runSync(showUI = true) {
             switchScreen('app-screen');
             navigateTo('dashboard');
             
-            // Background sync
+            
             console.log('Using cache, starting background sync...');
             runSync(false); 
             return;
@@ -582,7 +535,7 @@ async function runSync(showUI = true) {
         }
     }
 
-    // No cache, check if we have creds for auto-login
+    
     if (savedCreds) {
         switchScreen('sync-screen');
         runSync(true);
@@ -591,9 +544,6 @@ async function runSync(showUI = true) {
     }
 })();
 
-// ────────────────────────────────────────────────────
-// POPULATE ALL DATA
-// ────────────────────────────────────────────────────
 function populateAll(data) {
     State.data = data;
     updateDynamicTheme();
@@ -629,7 +579,6 @@ function populateAll(data) {
     if ($('ai-btn-mobile')) $('ai-btn-mobile').style.display = 'flex';
 }
 
-// ── DASHBOARD ──────────────────────────────────────
 function populateDashboard(data) {
     const votiValidi = data.voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
     const media = calculateAverage(data.voti);
@@ -637,14 +586,14 @@ function populateDashboard(data) {
     const positivi = votiNums.filter(n => n >= 6).length;
     const negativi = votiNums.filter(n => n < 6).length;
 
-    // EVENTO THANOS: Perfettamente bilanciato...
+    
     if (positivi > 0 && positivi === negativi) {
         triggerThanosSnap();
     }
     const assenzeFull = data.assenze.filter(a => classifyAssenza(a) === 'assenza').length;
     const dagiust  = data.assenze.filter(a => !a.giustificata).length;
 
-    // KPI counters with animation
+    
     const mediaEl = $('dash-media');
     animateValue(mediaEl, 0, media, 900);
     animateValue($('dash-negativi'), 0, negativi, 700);
@@ -655,7 +604,7 @@ function populateDashboard(data) {
         ? `<span style="color:var(--c-danger)"><i class='fa-solid fa-circle-exclamation'></i> ${dagiust} da giustificare</span>`
         : '';
 
-    // Recent Grades
+    
     const recentVotiEl = $('dash-recent-voti');
     if (recentVotiEl) {
         recentVotiEl.innerHTML = '';
@@ -674,7 +623,7 @@ function populateDashboard(data) {
         });
     }
 
-    // Agenda panel
+    
     const agendaEl = $('dash-agenda');
     agendaEl.innerHTML = '';
     const items = data.agenda.slice(0, 5);
@@ -700,10 +649,9 @@ function populateDashboard(data) {
         });
     }
 
-
     renderSubjectBars(data.voti);
 
-    // Filter Chips for Subject Bars
+    
     $$('.chip[data-bars-range]').forEach(chip => {
         chip.addEventListener('click', () => {
             $$('.chip[data-bars-range]').forEach(c => c.classList.remove('active'));
@@ -736,7 +684,7 @@ function renderSubjectBars(voti) {
     const materieMap = buildMaterieMap(voti);
     const entries = Object.entries(materieMap).sort((a,b) => b[1].media - a[1].media);
     
-    // Calcolo Media Totale weighted
+    
     const mediaTot = calculateAverage(voti);
 
     if (mediaTotEl) {
@@ -761,17 +709,16 @@ function renderSubjectBars(voti) {
             <span class="sb-valore">${m.toFixed(2)}</span>
         </div>`;
     });
-    // Animate bars after paint
+    
     requestAnimationFrame(() => {
         sbEl.querySelectorAll('.sb-fill').forEach(b => { b.style.width = b.dataset.w; });
     });
 }
 
-// ── VOTI ───────────────────────────────────────────
 function populateVoti(voti) {
     renderVotiTable(voti);
 
-    // Populate materia filter
+    
     const sel = $('filter-materia');
     sel.innerHTML = '<option value="all">Tutte le materie</option>';
     [...new Set(voti.map(v => v.materia))].sort().forEach(m => {
@@ -817,7 +764,6 @@ function renderVotiTable(voti) {
     });
 }
 
-// ── AGENDA (grouped by day) ────────────────────────
 function populateAgenda(agenda) {
     renderAgenda(agenda, 'all');
     $('filter-tipo-agenda').addEventListener('change', e => renderAgenda(agenda, e.target.value));
@@ -840,7 +786,7 @@ function renderAgenda(agenda, filter) {
         return;
     }
 
-    // Raggruppa per data
+    
     const byDay = {};
     filtered.forEach(a => {
         const dayKey = a.data || 'Senza data';
@@ -848,7 +794,7 @@ function renderAgenda(agenda, filter) {
         byDay[dayKey].push(a);
     });
 
-    // Ordina le date
+    
     const sortedDays = Object.keys(byDay).sort((a, b) => {
         const pa = parseDateIT(a), pb = parseDateIT(b);
         return pa - pb;
@@ -930,7 +876,6 @@ function parseDateIT(str) {
     return new Date(str);
 }
 
-// ── COMPITI — FEED MODE ────────────────────
 let _allArgomenti = [];
 
 function populateCompiti(argomenti) {
@@ -1020,7 +965,7 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
         const block = document.createElement('div');
         block.className = `feed-day-group${isToday ? ' is-today' : ''}${isTomorrow ? ' is-tomorrow' : ''}`;
         if (isToday) block.id = 'tl-today';
-        if (isTomorrow && !document.getElementById('tl-today')) block.id = 'tl-tomorrow'; // Fallback per scroll se non c'è oggi
+        if (isTomorrow && !document.getElementById('tl-today')) block.id = 'tl-tomorrow'; 
 
         
         block.innerHTML = `
@@ -1051,7 +996,7 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
         });
     });
 
-    // Se siamo nella view compiti, scrolla ad OGGI dopo il rendering
+    
     const activeView = document.querySelector('.sb-link.is-active, .bn-item.is-active, .mm-item.is-active')?.dataset.view;
     if (activeView === 'compiti') {
         setTimeout(() => {
@@ -1065,31 +1010,20 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
     }
 }
 
-// ── ASSENZE ─────────────────────────────────────────
+const SCHOOL_START = new Date(2025, 8, 15); 
+const SCHOOL_END   = new Date(2026, 5, 10); 
 
-/* ===================================================
-   CALCOLO ORE SCUOLA — Istituto Tecnico 2025/2026
-   Lun/Mar/Mer/Ven/Sab = 6h  |  Gio = 8h
-   (Questa scuola: Lun–Ven, calcola Sabato se in programma)
-   Anno scolastico: 15 Sep 2025 → 10 Jun 2026
-   Esclusi: festivi nazionali italiani standard
-   =================================================== */
-
-const SCHOOL_START = new Date(2025, 8, 15); // 15 Settembre 2025
-const SCHOOL_END   = new Date(2026, 5, 10); // 10 Giugno 2026
-
-// Festivi nazionali fissi (MM-DD) + festivi anno specifico
 const FESTIVI_FISSI = new Set([
     '01-01', '01-06', '04-25', '05-01', '06-02',
     '08-15', '11-01', '12-08', '12-25', '12-26',
 ]);
-// Festivi mobili 2025-2026 (Pasqua 5 Apr 2026 → Lunedì Angelo 6 Apr 2026)
+
 const FESTIVI_DATE = new Set([
-    '2025-11-02', // Commemorazione defunti (pontes comuni)
+    '2025-11-02', 
     '2025-12-24', '2025-12-27', '2025-12-28', '2025-12-29',
-    '2025-12-30', '2025-12-31', '2026-01-02',  // Vacanze Natale
-    '2026-03-02', '2026-03-03', '2026-03-04',  // Carnevale (appross.)
-    '2026-04-05', '2026-04-06',                // Pasqua + Lunedì
+    '2025-12-30', '2025-12-31', '2026-01-02',  
+    '2026-03-02', '2026-03-03', '2026-03-04',  
+    '2026-04-05', '2026-04-06',                
 ]);
 
 function isFestivo(d) {
@@ -1099,10 +1033,10 @@ function isFestivo(d) {
 }
 
 function getOrePer(date) {
-    const dow = date.getDay(); // 0=Dom 1=Lun 2=Mar 3=Mer 4=Gio 5=Ven 6=Sab
-    if (dow === 0) return 0; // Domenica no scuola
+    const dow = date.getDay(); 
+    if (dow === 0) return 0; 
     if (isFestivo(date)) return 0;
-    return dow === 4 ? 8 : 6; // Giovedì=8, altri giorni scolastici=6
+    return dow === 4 ? 8 : 6; 
 }
 
 function calcTotaleOreAnno() {
@@ -1121,12 +1055,12 @@ function classifyAssenza(a) {
     const d = String(a.descrizione || '').toLowerCase().trim();
     const txt = t + " " + d;
     
-    // Controlliamo entrate e uscite su tutta la riga (tipo + descrizione)
+    
     if (t === 'r' || txt.includes('ritardo') || txt.includes('entrat')) return 'ritardo';
     if (t === 'u' || txt.includes('uscit') || txt.includes('permess') || txt.includes('anticipata')) return 'uscita';
     if (t === 'a' || txt.includes('assenz') || txt.includes('absent') || txt.includes('giornata') || t === '') return 'assenza';
     
-    // Fallback sicuro
+    
     return 'assenza';
 }
 
@@ -1151,12 +1085,12 @@ function calcOreAssenza(a) {
         return dayHours;
     }
     
-    // Controlla l'orario sia nel tipo ("Entrata in ritardo alle 09:10") che nella descrizione
+    
     const timeDec = parseTimeFromDesc(a.tipo) ?? parseTimeFromDesc(a.descrizione);
     
     if (cat === 'ritardo') {
         if (timeDec !== null) {
-            // La giornata inizia alle 8:10
+            
             const startOfDay = 8 + (10 / 60);
             const missed = timeDec - startOfDay;
             if (missed > 0) return Math.round(missed);
@@ -1166,7 +1100,7 @@ function calcOreAssenza(a) {
     
     if (cat === 'uscita') {
         if (timeDec !== null) {
-            // Fine giornata 13:50 (o 15:50 se è Giovedì/8h)
+            
             const endOfDay = dayHours === 8 ? 15 + (50 / 60) : 13 + (50 / 60);
             const missed = endOfDay - timeDec;
             if (missed > 0) return Math.round(missed) || 1;
@@ -1181,7 +1115,7 @@ function populateAssenze(assenze) {
     const SOGLIA_PCT = 25;
     const totAnno   = calcTotaleOreAnno();
 
-    // Classificazione
+    
     let nAssenze = 0, nRitardi = 0, nUscite = 0, nOk = 0, nNg = 0;
     let oreAssenze = 0, oreRitardi = 0, oreUscite = 0, oreTotMancate = 0;
 
@@ -1202,12 +1136,12 @@ function populateAssenze(assenze) {
     const pctStr    = pct.toFixed(1);
     const oreRimaste = Math.max(0, totAnno * (SOGLIA_PCT / 100) - oreTotMancate);
 
-    // ── Barra rischio ────────────────────────────────────
+    
     const badge   = $('arc-pct-badge');
     const barFill = $('arc-bar-fill');
 
-    // La barra rappresenta l'intera frazione dell'anno (0-100%).
-    // Con la soglia CSS posta al 25%, dobbiamo solo passare la percentuale assoluta.
+    
+    
     const barPct = Math.min(pct, 100);
 
     setTimeout(() => {
@@ -1235,7 +1169,7 @@ function populateAssenze(assenze) {
         leftEl.innerHTML = `<span style="color:var(--c-ok);font-weight:700"><i class="fa-solid fa-shield-halved"></i> Margine: ancora ${oreRimaste.toFixed(0)}h prima del 25%</span>`;
     }
 
-    // ── KPI Cards ────────────────────────────────────────
+    
     animateValue($('sum-assenze'), 0, nAssenze, 600);
     animateValue($('sum-ritardi'), 0, nRitardi, 600);
     animateValue($('sum-uscite'),  0, nUscite,  600);
@@ -1247,7 +1181,7 @@ function populateAssenze(assenze) {
         ? `<span style="color:var(--c-danger)">${nNg} da giustificare</span>`
         : `<span style="color:var(--c-ok)">Tutte giustificate</span>`;
 
-    // ── Tabella ──────────────────────────────────────────
+    
     const giorniIT = ['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'];
 
     function renderAssenzeTable(list) {
@@ -1294,7 +1228,7 @@ function populateAssenze(assenze) {
 
     renderAssenzeTable(assenze);
 
-    // Filtro tipo
+    
     $('filter-tipo-assenze').addEventListener('change', e => {
         const v = e.target.value;
         if (v === 'all') return renderAssenzeTable(assenze);
@@ -1302,8 +1236,6 @@ function populateAssenze(assenze) {
     });
 }
 
-
-// ── NOTE ────────────────────────────────────────────
 function populateNote(note) {
     const cont = $('note-body');
     cont.innerHTML = '';
@@ -1328,7 +1260,6 @@ function populateNote(note) {
     });
 }
 
-// ── NOTIZIE ─────────────────────────────────────────
 function populateNotizie(notizie) {
     if (!notizie) notizie = [];
     State.notizie = notizie;
@@ -1432,10 +1363,9 @@ function promptModalNotizia(data) {
     overlay.style.display = 'flex';
 }
 
-// ── UTILITY: Medie per Materia ──────────────────────
 function buildMaterieMap(voti) {
     const map = {};
-    // Raggruppa i voti per materia
+    
     voti.forEach(v => {
         const n = parseVoto(v.voto);
         if (n === null || v.peso_zero) return;
@@ -1443,7 +1373,7 @@ function buildMaterieMap(voti) {
         map[v.materia].voti.push(v);
     });
     
-    // Calcola la media pesata per ogni materia
+    
     Object.keys(map).forEach(materia => {
         const data = map[materia];
         data.media = calculateAverage(data.voti);
@@ -1453,30 +1383,26 @@ function buildMaterieMap(voti) {
     return map;
 }
 
-// ─────────────────────────────────────────────────────
-// CHARTS (Chart.js 4)
-// ─────────────────────────────────────────────────────
 Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
 Chart.defaults.animation   = { duration: 1000, easing: 'easeOutQuart' };
 
 function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
 function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'; }
 
-// Distrugge in modo sicuro qualsiasi istanza Chart.js su un canvas
 function destroyChart(canvasIdOrEl) {
     const el = typeof canvasIdOrEl === 'string' ? $(canvasIdOrEl) : canvasIdOrEl;
     if (!el) return;
-    // API ufficiale Chart.js 3+: recupera l'istanza dal canvas
+    
     const existing = Chart.getChart(el);
     if (existing) { existing.destroy(); }
-    // Reset del contesto canvas per evitare artefatti
+    
     const ctx = el.getContext('2d');
     if (ctx) ctx.clearRect(0, 0, el.width, el.height);
 }
 
 function renderChartIfNeeded(view) {
     if (!State.data) return;
-    // Usa requestAnimationFrame per aspettare che il browser completi il layout
+    
     requestAnimationFrame(() => {
         if (view === 'dashboard') {
             const viewEl = $('view-dashboard');
@@ -1680,15 +1606,12 @@ function renderRadarChart() {
     });
 }
 
-// ─────────────────────────────────────────────────────
-// FILTERS & SEARCH
-// ─────────────────────────────────────────────────────
 $('filter-materia').addEventListener('change', e => {
     const val = e.target.value;
     $$('#voti-body tr').forEach(r => {
         r.style.display = (val === 'all' || r.dataset.materia === val) ? '' : 'none';
     });
-    // Re-render charts after layout reflow from filtering rows
+    
     setTimeout(() => {
         renderMedieChart();
         renderRadarChart();
@@ -1713,7 +1636,7 @@ $('sort-voti').addEventListener('click', function() {
         } else if (State.sortDir === 'voto-asc') {
             return (parseVoto(a.voto) || 0) - (parseVoto(b.voto) || 0);
         }
-        return 0; // Mantieni ordine originale per 'date-desc' (già in ordine dal backend)
+        return 0; 
     });
     
     const tbody = $('voti-body');
@@ -1723,15 +1646,12 @@ $('sort-voti').addEventListener('click', function() {
         renderVotiTable(sorted); 
         tbody.style.opacity = '1'; 
         $('filter-materia').value = 'all';
-        // Re-render charts after table reflow
+        
         renderMedieChart();
         renderRadarChart();
     }, 250);
 });
 
-// ────────────────────────────────────────────────────
-// ORARIO
-// ────────────────────────────────────────────────────
 let allOrario = [];
 function populateOrario(orarioData) {
     if (!orarioData || !Array.isArray(orarioData)) return;
@@ -1740,13 +1660,13 @@ function populateOrario(orarioData) {
     const unique = [];
     const seenSlots = new Set();
     
-    // Analizziamo partendo dalla fine per assicurarci di prendere l'orario definitivo (più recente) e non quello provvisorio.
+    
     const reversed = [...orarioData].sort((a, b) => b.data_inizio - a.data_inizio);
     
     for (const item of reversed) {
         if (!item.giorno_tradotto || item.giorno_tradotto === 'Sabato') continue;
         
-        // Rimuoviamo il blocco orario errato 08:15-09:10 (usiamo : come nello screenshot)
+        
         const tStart = item.ora_inizio_tradotta || '';
         const tEnd = item.ora_fine_tradotta || '';
         if (tStart.includes('8:15') && tEnd.includes('9:10')) continue;
@@ -1758,7 +1678,7 @@ function populateOrario(orarioData) {
         }
     }
     
-    // Ordiniamo per giorno e poi per ora
+    
     allOrario = unique.sort((a, b) => {
         const d1 = dayOrder[a.giorno_tradotto] || 99;
         const d2 = dayOrder[b.giorno_tradotto] || 99;
@@ -1787,7 +1707,7 @@ function renderOrario() {
         
         if (filterGiorno !== 'all' && giorno !== filterGiorno) return;
         
-        // Header del giorno
+        
         if (giorno !== lastDay) {
             const h = document.createElement('div');
             h.className = 'orario-day-header';
@@ -1821,9 +1741,6 @@ function renderOrario() {
 
 $(`filter-giorno-orario`).addEventListener('change', renderOrario);
 
-// ────────────────────────────────────────────────────
-// CORSI
-// ────────────────────────────────────────────────────
 let allCorsi = [];
 function populateCorsi(corsiData) {
     if (!corsiData || !Array.isArray(corsiData)) return;
@@ -1898,7 +1815,7 @@ async function toggleIscrizioneCorso(idCorso, subscribe) {
         
         const data = await res.json();
         if (data.success) {
-            // Aggiorna lo stato localmente
+            
             const c = allCorsi.find(x => x.id === idCorso);
             if (c) {
                 c.iscritto = subscribe;
@@ -1913,52 +1830,51 @@ async function toggleIscrizioneCorso(idCorso, subscribe) {
     }
 }
 
-// Ricerca globale
 $('global-search').addEventListener('input', function() {
     const q = this.value.toLowerCase().trim();
     $('clear-search').hidden = !q;
 
-    // Cerca nella tabella voti(se è visibile)
+    
     $$('#voti-body tr').forEach(r => {
         r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
 
-    // Cerca nell'agenda
+    
     $$('#agenda-container .ag-card').forEach(c => {
         c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
     
-    // Cerca nell'orario
+    
     $$('#orario-container .orario-card').forEach(c => {
         c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
     
-    // Cerca nei corsi
+    
     $$('#corsi-container .corso-card').forEach(c => {
         c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
 
-    // Cerca nei compiti
+    
     $$('#compiti-timeline .tl-card').forEach(c => {
         c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
-    // Nascondi i giorni vuoti nei compiti
+    
     $$('#compiti-timeline .tl-day-block').forEach(b => {
         const visibleCards = Array.from(b.querySelectorAll('.tl-card')).filter(c => c.style.display !== 'none');
         b.style.display = (!q || visibleCards.length) ? '' : 'none';
     });
 
-    // Cerca nelle assenze
+    
     $$('#assenze-body tr').forEach(r => {
         r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
 
-    // Cerca nelle note
+    
     $$('#note-body .note-card').forEach(c => {
         c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
 
-    // Cerca nei prossimi impegni (dashboard)
+    
     $$('#dash-agenda li.ev-item').forEach(li => {
         li.style.display = !q || li.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
@@ -1970,9 +1886,6 @@ $('clear-search').addEventListener('click', () => {
     $('clear-search').hidden = true;
 });
 
-// ────────────────────────────────────────────────────
-// AI INSIGHTS
-// ────────────────────────────────────────────────────
 const aiPanel = $('ai-insights-panel');
 const aiOverlay = $('ai-ins-overlay');
 const aiClose = $('ai-ins-close');
@@ -2006,7 +1919,7 @@ async function fetchAiInsights() {
     $('ai-ins-error').style.display = 'none';
     $('ai-ins-loader').style.display = 'flex';
     
-    // Per limitare i token (evitando errore 503), passiamo solo un riassunto condensato
+    
     const context = {
         nome: (State.data && State.data.utente) ? State.data.utente.name : 'Studente',
         voti: (State.data && State.data.voti) ? State.data.voti.slice(0, 15).map(v => `${v.materia}:${v.voto}`).join(',') : '',
@@ -2041,7 +1954,7 @@ async function fetchAiInsights() {
 function renderAiInsights(insights) {
     $('ai-motivazione').textContent = insights.motivazione || "Continua così, ogni passo è una vittoria!";
     
-    // Priorita
+    
     const ulPriorita = $('ai-priorita');
     ulPriorita.innerHTML = '';
     if (insights.priorita && insights.priorita.length) {
@@ -2054,7 +1967,7 @@ function renderAiInsights(insights) {
         ulPriorita.innerHTML = '<li>Nessuna priorità urgente al momento!</li>';
     }
 
-    // Focus
+    
     const ulFocus = $('ai-focus');
     ulFocus.innerHTML = '';
     if (insights.focus_materie && insights.focus_materie.length) {
@@ -2067,12 +1980,10 @@ function renderAiInsights(insights) {
         ulFocus.innerHTML = '<li>Nessun punto critico rilevato.</li>';
     }
 
-    // Consiglio
+    
     $('ai-consiglio').textContent = insights.consiglio_studio || "Mantieni una routine logica e organizzata.";
 }
 
-// ────────────────────────────────────────────────────
-// ────────────────────────────────────────────────────
 let marcoInterval = null;
 const marcoBtn = $('marco-mode-btn');
 
@@ -2092,13 +2003,13 @@ function startMarcoChaos() {
     if (marcoInterval) return;
     
     marcoInterval = setInterval(() => {
-        // Randomly change colors
+        
         const r = () => Math.floor(Math.random() * 256);
         document.documentElement.style.setProperty('--c-primary', `rgb(${r()}, ${r()}, ${r()})`);
         document.documentElement.style.setProperty('--c-bg', `rgb(${r()}, ${r()}, ${r()})`);
         document.documentElement.style.setProperty('--c-surface', `rgb(${r()}, ${r()}, ${r()})`);
         
-        // Randomly change numbers and text
+        
         const targets = document.querySelectorAll('.kpi-val, .voto-chip, .sb-valore, .rv-name, .ev-title, .tb-title');
         targets.forEach(el => {
             if (Math.random() > 0.7) {
@@ -2113,7 +2024,7 @@ function startMarcoChaos() {
             }
         });
 
-        // Randomly move the AI FAB
+        
         const fab = $('ai-fab');
         if (fab) {
             fab.style.transform = `translate(${Math.random() * 100 - 50}px, ${Math.random() * 100 - 50}px) rotate(${Math.random() * 360}deg)`;
@@ -2125,15 +2036,15 @@ function stopMarcoChaos() {
     clearInterval(marcoInterval);
     marcoInterval = null;
     
-    // Reset styles
+    
     document.documentElement.style.removeProperty('--c-primary');
     document.documentElement.style.removeProperty('--c-bg');
     document.documentElement.style.removeProperty('--c-surface');
     
-    // Re-populate data to fix text content
+    
     if (State.data) populateAll(State.data);
     
-    // Reset FAB
+    
     const fab = $('ai-fab');
     if (fab) fab.style.transform = '';
 }
@@ -2167,7 +2078,6 @@ function setupChartListeners() {
 
 setupChartListeners();
 
-// Centralized observer & resize handler to make sure charts never disappear and resize properly
 function initChartObservers() {
     const viewsWithCharts = ['dashboard', 'voti', 'monitoraggio'];
     
@@ -2206,26 +2116,22 @@ window.addEventListener('resize', () => {
     }, 200);
 });
 
-// ────────────────────────────────────────────────────
-// EDUTRACK WRAPPED — SPOTIFY STYLE
-// ────────────────────────────────────────────────────
 let recapInterval;
 let currentSlide = 0;
 const TOTAL_SLIDES = 9;
-const SLIDE_DURATION = 5000; // ms per slide (auto-advance)
-let _recapLeaderboardData = null; // cache dati classifica
+const SLIDE_DURATION = 5000; 
+let _recapLeaderboardData = null; 
 
-// ── Wrapped Season Logic ──
 const WRAPPED_SEASON = { startMonth: 6, startDay: 1, endMonth: 7, endDay: 31 };
 
 function isWrappedSeason() {
-    // 🔑 TRUCCO: sessionStorage flag attivato con 5 click sul logo
+    
     if (sessionStorage.getItem('wrapped_preview') === '1') return true;
-    // 🔑 TRUCCO: URL param ?wrapped (es. http://localhost:5000/?wrapped)
+    
     if (new URLSearchParams(location.search).has('wrapped')) return true;
 
     const now = new Date();
-    const m = now.getMonth() + 1; // 1-indexed
+    const m = now.getMonth() + 1; 
     const d = now.getDate();
     const { startMonth: sm, startDay: sd, endMonth: em, endDay: ed } = WRAPPED_SEASON;
 
@@ -2244,22 +2150,22 @@ function _daysUntilWrapped() {
 function initWrappedVisibility() {
     const season = isWrappedSeason();
 
-    // Elementi entry point del Wrapped
+    
     const banner   = document.getElementById('wrapped-banner');
     const topbarBtn = document.getElementById('recap-btn-mobile');
     const sidebarLink = document.querySelector('.sb-link-wrapped');
 
     if (season) {
-        // Mostra tutti gli entry point
+        
         if (banner)     banner.style.display = '';
         if (topbarBtn)  topbarBtn.style.display = 'flex';
         if (sidebarLink) sidebarLink.style.display = '';
     } else {
-        // Nascondi topbar e sidebar
+        
         if (topbarBtn)   topbarBtn.style.display = 'none';
         if (sidebarLink) sidebarLink.style.display = 'none';
 
-        // Banner: mostra coming soon al posto del wrapped
+        
         if (banner) {
             const days = _daysUntilWrapped();
             const titleEl = banner.querySelector('.wrapped-banner-title');
@@ -2270,13 +2176,13 @@ function initWrappedVisibility() {
                 ? `Disponibile tra ${days} giorn${days === 1 ? 'o' : 'i'} — il 1° giugno il tuo anno prenderà vita!`
                 : 'Disponibile dal 1° giugno!';
             if (ctaEl)   ctaEl.innerHTML = '<i class="fa-solid fa-clock"></i> Prossimamente';
-            // Disabilita il click
+            
             banner.style.cursor = 'default';
             banner.onclick = null;
         }
     }
 
-    // 🥚 EASTER EGG: 5 click rapidi sul logo sidebar → preview mode
+    
     const brand = document.getElementById('sb-brand');
     if (brand) {
         let clickCount = 0, clickTimer = null;
@@ -2301,8 +2207,6 @@ function initWrappedVisibility() {
     }
 }
 
-
-// ── Frasi dinamiche ──
 const FRASI_VOTI = [
     ["Stai praticamente scrivendo un libro di record! 📚", n => n > 60],
     ["Più voti di una slot machine! 🎰", n => n > 40],
@@ -2347,7 +2251,6 @@ function getFrase(frasi, value) {
     return frasi[frasi.length - 1][0];
 }
 
-// ── Count-up animation ──
 function animateCount(el, target, duration = 1200) {
     if (!el) return;
     const start = 0;
@@ -2364,7 +2267,6 @@ function animateCount(el, target, duration = 1200) {
     requestAnimationFrame(update);
 }
 
-// ── Confetti ──
 function spawnConfetti() {
     const container = document.getElementById('recap-confetti');
     if (!container) return;
@@ -2387,7 +2289,6 @@ function spawnConfetti() {
     }
 }
 
-// ── Populate ranking slide ──
 function buildRanking(materieMap) {
     const container = document.getElementById('recap-ranking-materie');
     if (!container) return;
@@ -2423,14 +2324,11 @@ function buildRanking(materieMap) {
     });
 }
 
-// ── Main init ──
 function initRecap() {
     if (!State.data) { alert('Sincronizza prima i dati!'); return; }
     startRecapAfterConsent();
 }
 
-
-// Avvia il wrapped vero e proprio (dopo consenso risolto)
 function startRecapAfterConsent() {
     const d = State.data;
     const voti = d.voti || [];
@@ -2438,9 +2336,9 @@ function startRecapAfterConsent() {
     const note = d.note || [];
     const argomenti = d.argomenti || [];
 
-    // ── Calcola statistiche voti ──
+    
     let totalVoti = 0, positivi = 0, negativi = 0, maxVoto = 0, minVoto = 10;
-    let materieMap = {}; // { materia: { sum, count } }
+    let materieMap = {}; 
 
     voti.forEach(v => {
         const val = parseVoto(v.voto);
@@ -2455,24 +2353,24 @@ function startRecapAfterConsent() {
         materieMap[mat].count++;
     });
 
-    // Media globale
+    
     const allVals = Object.values(materieMap);
     const mediaGlob = allVals.length
         ? allVals.reduce((acc, m) => acc + m.sum / m.count, 0) / allVals.length
         : 0;
 
-    // Migliore e peggiore materia (escluse Ed. Fisica e Civica)
+    
     const MATERIE_ESCLUSE = ['educazione fisica', 'ed. fisica', 'ed.fisica', 'scienze motorie', 'civica', 'ed. civica', 'educazione civica', 'cittadinanza'];
     const isEsclusa = (nome) => MATERIE_ESCLUSE.some(ex => nome.toLowerCase().includes(ex));
     let bestMateria = '—', bestMedia = 0, worstMateria = '—', worstMedia = 11;
     for (const [mat, data] of Object.entries(materieMap)) {
-        if (isEsclusa(mat)) continue; // Salta materie escluse
+        if (isEsclusa(mat)) continue; 
         const avg = data.sum / data.count;
         if (avg > bestMedia) { bestMedia = avg; bestMateria = mat; }
         if (avg < worstMedia) { worstMedia = avg; worstMateria = mat; }
     }
 
-    // ── Calcola assenze (usa classifyAssenza come nel resto dell'app) ──
+    
     let giorniA = 0, ritardi = 0, uscite = 0;
     assenze.forEach(a => {
         const cat = classifyAssenza(a);
@@ -2482,7 +2380,7 @@ function startRecapAfterConsent() {
     });
     const orePerse = giorniA * 6 + Math.round((ritardi + uscite) * 0.5);
 
-    // ── Argomenti / compiti ──
+    
     let totArgomenti = 0, totCompiti = 0, totStudio = 0;
     argomenti.forEach(a => {
         totArgomenti++;
@@ -2491,7 +2389,7 @@ function startRecapAfterConsent() {
         else totStudio++;
     });
 
-    // ── Finale ──
+    
     let finaleIcon = '🎉', finaleTitolo = 'Ottimo lavoro!';
     if (mediaGlob >= 8.5) { finaleIcon = '🏆'; finaleTitolo = 'Sei un campione!'; }
     else if (mediaGlob >= 7) { finaleIcon = '⭐'; finaleTitolo = 'Grande anno!'; }
@@ -2500,50 +2398,50 @@ function startRecapAfterConsent() {
 
     const fraseFinale = getFrase(FRASI_MEDIA, mediaGlob);
 
-    // ── Popola i DOM ──
+    
     const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-    // Slide 1 – voti
+    
     set('recap-tot-voti', totalVoti);
     set('recap-positivi', positivi);
     set('recap-negativi', negativi);
     set('recap-phrase-voti', getFrase(FRASI_VOTI, totalVoti));
 
-    // Slide 2 – media
+    
     set('recap-media-glob', mediaGlob.toFixed(2));
     set('recap-voto-max', maxVoto || '—');
     set('recap-voto-min', totalVoti > 0 ? minVoto : '—');
     set('recap-media-frase', getFrase(FRASI_MEDIA, mediaGlob));
 
-    // Slide 3 – materia
+    
     set('recap-top-materia', bestMateria);
     set('recap-top-media', bestMedia > 0 ? bestMedia.toFixed(2) : '—');
     set('recap-phrase-top', getFrase(FRASI_TOP, bestMedia));
     set('recap-worst-materia', worstMateria);
     set('recap-worst-media', worstMedia < 11 ? worstMedia.toFixed(2) : '—');
 
-    // Slide 4 – assenze
+    
     set('recap-tot-assenze', giorniA);
     set('recap-ritardi', ritardi);
     set('recap-uscite', uscite);
     set('recap-ore-perse', orePerse);
     set('recap-phrase-assenze', getFrase(FRASI_ASSENZE, giorniA));
 
-    // Slide 5 – argomenti
+    
     set('recap-tot-argomenti', totArgomenti);
     set('recap-tot-compiti', totCompiti);
     set('recap-tot-studio', totStudio);
     set('recap-phrase-argomenti', getFrase(FRASI_ARGOMENTI, totArgomenti));
 
-    // Slide 6 – note
+    
     set('recap-tot-note', note.length);
     set('recap-note-title', note.length === 0 ? 'Zero note quest\'anno!' : 'Note ricevute quest\'anno');
     set('recap-phrase-note', getFrase(FRASI_NOTE, note.length));
 
-    // Slide 7 – classifica materie
+    
     buildRanking(materieMap);
 
-    // Slide 8 – finale
+    
     set('recap-finale-icon', finaleIcon);
     set('recap-finale-title', finaleTitolo);
     set('recap-conclusione', fraseFinale);
@@ -2551,11 +2449,11 @@ function startRecapAfterConsent() {
     set('recap-fs-media', mediaGlob.toFixed(2));
     set('recap-fs-materie', Object.keys(materieMap).length);
 
-    // Aggiorna banner home
+    
     set('wb-media-preview', mediaGlob > 0 ? mediaGlob.toFixed(2) : '—');
     set('wb-assenze-preview', giorniA + ' ass.');
 
-    // Avvia
+    
     const overlay = document.getElementById('recap-overlay');
     if (overlay) overlay.classList.add('active');
     document.body.style.overflow = 'hidden';
@@ -2565,7 +2463,7 @@ function startRecapAfterConsent() {
 function showRecapSlide(index) {
     currentSlide = index;
 
-    // Reset all slides & bars
+    
     for (let i = 0; i < TOTAL_SLIDES; i++) {
         const slide = document.getElementById('recap-slide-' + i);
         if (slide) slide.classList.remove('active');
@@ -2573,17 +2471,17 @@ function showRecapSlide(index) {
         if (bar) { bar.style.transition = 'none'; bar.style.width = '0%'; }
     }
 
-    // Activate current slide
+    
     const actSlide = document.getElementById('recap-slide-' + index);
     if (actSlide) actSlide.classList.add('active');
 
-    // Fill past bars instantly
+    
     for (let i = 0; i < index; i++) {
         const bar = document.getElementById('recap-bar-' + i);
         if (bar) bar.style.width = '100%';
     }
 
-    // Animate current bar
+    
     setTimeout(() => {
         const bar = document.getElementById('recap-bar-' + index);
         if (bar) {
@@ -2592,7 +2490,7 @@ function showRecapSlide(index) {
         }
     }, 60);
 
-    // Count-up for big numbers
+    
     const numMap = {
         1: ['recap-tot-voti'],
         4: ['recap-tot-assenze'],
@@ -2609,7 +2507,7 @@ function showRecapSlide(index) {
             }
         });
     }
-    // Media circle count-up
+    
     if (index === 2) {
         const el = document.getElementById('recap-media-glob');
         if (el) {
@@ -2618,12 +2516,12 @@ function showRecapSlide(index) {
             setTimeout(() => animateCount(el, target, 1400), 300);
         }
     }
-    // Confetti on finale
+    
     if (index === 8) {
         setTimeout(spawnConfetti, 400);
     }
 
-    // Auto-advance
+    
     clearTimeout(recapInterval);
     if (index < TOTAL_SLIDES - 1) {
         recapInterval = setTimeout(() => showRecapSlide(index + 1), SLIDE_DURATION);
@@ -2637,7 +2535,6 @@ function closeRecap() {
     document.body.style.overflow = '';
 }
 
-// ── Event Listeners ──
 document.addEventListener('DOMContentLoaded', () => {
     const btnClose = document.getElementById('recap-close');
     if (btnClose) btnClose.addEventListener('click', e => { e.stopPropagation(); closeRecap(); });
@@ -2645,11 +2542,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnRestart = document.getElementById('recap-restart');
     if (btnRestart) btnRestart.addEventListener('click', e => { e.stopPropagation(); showRecapSlide(0); });
 
-    // Share button
+    
     const btnShare = document.getElementById('recap-share-btn');
     if (btnShare) btnShare.addEventListener('click', e => { e.stopPropagation(); shareWrapped(); });
 
-    // Tap prev/next areas
+    
     const navPrev = document.getElementById('recap-nav-prev');
     if (navPrev) navPrev.addEventListener('click', () => {
         if (currentSlide > 0) showRecapSlide(currentSlide - 1);
@@ -2660,11 +2557,11 @@ document.addEventListener('DOMContentLoaded', () => {
         else closeRecap();
     });
 
-    // Mobile recap button in topbar
+    
     const recapBtnMobile = document.getElementById('recap-btn-mobile');
     if (recapBtnMobile) recapBtnMobile.addEventListener('click', () => initRecap());
 
-    // Keyboard nav
+    
     document.addEventListener('keydown', e => {
         const overlay = document.getElementById('recap-overlay');
         if (!overlay || !overlay.classList.contains('active')) return;
@@ -2682,17 +2579,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 });
 
-
 async function shareWrapped() {
     const btn = document.getElementById('recap-share-btn');
     if (btn) { btn.classList.add('loading'); btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generando...'; }
 
     try {
-        // Popola la share card con i dati correnti
+        
         const get = id => { const el = document.getElementById(id); return el ? el.textContent : '—'; };
         const setW = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-        // Leggi nome studente dall'header della sidebar
+        
         const nameEl = document.getElementById('user-display');
         const studentName = (nameEl && nameEl.textContent && nameEl.textContent !== 'Studente')
             ? nameEl.textContent : (State.data?.nome || 'Studente');
@@ -2707,12 +2603,12 @@ async function shareWrapped() {
         setW('wsc-top-med',    get('recap-top-media'));
         setW('wsc-phrase',     get('recap-conclusione'));
 
-        // Rende la card temporaneamente visibile per html2canvas
+        
         const card = document.getElementById('wrapped-share-card');
         card.style.left = '-9999px';
         card.style.visibility = 'visible';
 
-        await new Promise(r => setTimeout(r, 100)); // attendi paint
+        await new Promise(r => setTimeout(r, 100)); 
 
         const canvas = await html2canvas(card.querySelector('.wsc-inner'), {
             scale: 2,
@@ -2722,13 +2618,13 @@ async function shareWrapped() {
             logging: false,
         });
 
-        card.style.left = '-9999px'; // rimetti fuori schermo
+        card.style.left = '-9999px'; 
 
         const dataUrl = canvas.toDataURL('image/png');
         const blob = await (await fetch(dataUrl)).blob();
         const file = new File([blob], 'edutrack-wrapped-2026.png', { type: 'image/png' });
 
-        // Mostra modal di preview
+        
         showShareModal(dataUrl, file);
 
     } catch (err) {
@@ -2740,7 +2636,7 @@ async function shareWrapped() {
 }
 
 function showShareModal(dataUrl, file) {
-    // Rimuovi modal precedente se esiste
+    
     document.getElementById('wsi-modal-overlay')?.remove();
 
     const canNativeShare = navigator.share && navigator.canShare && navigator.canShare({ files: [file] });
@@ -2763,7 +2659,7 @@ function showShareModal(dataUrl, file) {
 
     document.body.appendChild(overlay);
 
-    // Download
+    
     document.getElementById('wsi-btn-download')?.addEventListener('click', () => {
         const a = document.createElement('a');
         a.href = dataUrl;
@@ -2771,7 +2667,7 @@ function showShareModal(dataUrl, file) {
         a.click();
     });
 
-    // Native share (mobile)
+    
     document.getElementById('wsi-btn-share')?.addEventListener('click', async () => {
         try {
             await navigator.share({
@@ -2784,26 +2680,18 @@ function showShareModal(dataUrl, file) {
         }
     });
 
-    // Chiudi
+    
     document.getElementById('wsi-btn-close')?.addEventListener('click', () => overlay.remove());
     overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
 }
 
-
-
-
-
-// ============================================
-// MONITORAGGIO MATERIE & RECUPERO
-// ============================================
 let monitVotiData = [];
 let rawMonitVoti = [];
 let monitSimVoti = [];
 let monitAndChart = null;
 let monitDistChart = null;
-let monitVotiOverrides = {}; // { globalIndex: nuovoValore } — override voti per simulazione modifica
+let monitVotiOverrides = {}; 
 
-// ── POPULATE ─────────────────────────────────────────
 function populateMonitoraggio(voti) {
     if (voti) rawMonitVoti = voti;
     const periodo = $('monit-periodo-filter')?.value || 'anno';
@@ -2827,7 +2715,7 @@ function populateMonitoraggio(voti) {
     _monitDist();
     _monitStorico();
 
-    // 🥚 EASTER EGG: Matteo Busca god mode
+    
     const _nomeUtente = (State.data?.utente?.name || '').trim().toLowerCase();
     if (_nomeUtente === 'matteo busca') {
         monitVotiData.forEach((_, i) => { monitVotiOverrides[i] = 10; });
@@ -2844,7 +2732,7 @@ function populateMonitoraggio(voti) {
 
     updateMonitoraggioCalcs();
     _monitCalcObiettivo();
-    // Renderizza lista voti modificabili per materia corrente
+    
     const _selM = $('monit-materia');
     if (_selM && _selM.value) _renderMonitEditList(_selM.value);
 }
@@ -2868,19 +2756,18 @@ function _monitFillSelects() {
     $('monit-dist-materia')?.addEventListener('change', _monitDist);
 }
 
-// ── KPIs ─────────────────────────────────────────────
 function _monitKPIs() {
     const all = monitVotiData;
     if (!all.length) return;
 
-    // Media globale
+    
     const globMedia = all.reduce((s, v) => s + parseVoto(v.voto), 0) / all.length;
     const mv = $('mkpi-media-val');
     if (mv) { mv.textContent = globMedia.toFixed(2); mv.style.color = globMedia >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
     const mb = $('mkpi-media-badge');
     if (mb) { mb.textContent = globMedia >= 6 ? '✓ Sufficiente' : '✗ Insufficiente'; mb.style.color = globMedia >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
 
-    // Trend ultimo mese
+    
     const now = new Date();
     const oneMonthAgo = new Date(now); oneMonthAgo.setMonth(now.getMonth() - 1);
     const recent = all.filter(v => { const d = parseDateIT(v.data); return !isNaN(d) && d >= oneMonthAgo; });
@@ -2894,27 +2781,26 @@ function _monitKPIs() {
         tv.style.color = delta >= 0 ? 'var(--c-ok)' : 'var(--c-danger)';
     } else if (tv) tv.textContent = recent.length ? recent.reduce((s,v)=>s+parseVoto(v.voto),0)/recent.length < 6 ? '▼' : '▲' : '--';
 
-    // Materia migliore
+    
     const byMat = {};
     all.forEach(v => { const m = v.materia; if (!byMat[m]) byMat[m]=[]; byMat[m].push(parseVoto(v.voto)); });
     const ranked = Object.entries(byMat).map(([m,vs]) => [m, vs.reduce((a,b)=>a+b,0)/vs.length]).sort((a,b)=>b[1]-a[1]);
     const topV = $('mkpi-top-val');
     if (topV && ranked.length) { topV.textContent = truncate(ranked[0][0],16); topV.title = ranked[0][0] + ' — ' + ranked[0][1].toFixed(2); }
 
-    // Materie a rischio (<6)
+    
     const atRisk = Object.values(byMat).filter(vs => vs.reduce((a,b)=>a+b,0)/vs.length < 6).length;
     const rv = $('mkpi-risk-val'); if (rv) rv.textContent = atRisk;
 
-    // Voti totali
+    
     const vv = $('mkpi-voti-val'); if (vv) vv.textContent = all.length;
 
-    // Proiezione finale (media delle medie per materia)
+    
     const proj = ranked.reduce((s,[,avg])=>s+avg,0)/ranked.length;
     const pv = $('mkpi-prom-val');
     if (pv) { pv.textContent = proj.toFixed(2); pv.style.color = proj >= 6 ? 'var(--c-ok)' : 'var(--c-danger)'; }
 }
 
-// ── INSUFFICIENZE ──────────────────────────────────────
 function _monitInsufficienze() {
     const insuffCont = $('monit-insuff-container');
     const title = $('monit-insuff-title');
@@ -2945,7 +2831,6 @@ function _monitInsufficienze() {
     });
 }
 
-// ── RANKING ───────────────────────────────────────────
 function _monitRanking() {
     const cont = $('monit-ranking'); if (!cont) return;
     const byMat = {};
@@ -2972,7 +2857,6 @@ function _monitRanking() {
     }).join('');
 }
 
-// ── ANDAMENTO CHART ───────────────────────────────────
 function _monitAndamento() {
     const materia = $('monit-chart-materia')?.value;
     if (!materia) return;
@@ -2981,7 +2865,7 @@ function _monitAndamento() {
     const data = vs.map(v=>parseVoto(v.voto));
     const avg = data.length ? data.reduce((a,b)=>a+b,0)/data.length : 0;
 
-    // Stats bar
+    
     const stats = $('monit-chart-stats');
     if (stats) {
         const mn = data.length ? Math.min(...data) : '--';
@@ -3006,7 +2890,6 @@ function _monitAndamento() {
     });
 }
 
-// ── DISTRIBUZIONE CHART ───────────────────────────────
 function _monitDist() {
     const sel = $('monit-dist-materia')?.value;
     const vs = sel==='all' ? monitVotiData : monitVotiData.filter(v=>v.materia===sel);
@@ -3042,7 +2925,6 @@ function _monitDist() {
     });
 }
 
-// ── STORICO ───────────────────────────────────────────
 function _monitStorico() {
     const mat = $('monit-storico-materia')?.value; if (!mat) return;
     const vs = monitVotiData.filter(v=>v.materia===mat).sort((a,b)=>parseDateIT(b.data)-parseDateIT(a.data));
@@ -3063,7 +2945,6 @@ function _monitStorico() {
     if (summ) summ.innerHTML=[['Media',avg.toFixed(2),'var(--c-primary)'],['Migliore',Math.max(...vs.map(v=>parseVoto(v.voto))).toFixed(2),'var(--c-ok)'],['Peggiore',Math.min(...vs.map(v=>parseVoto(v.voto))).toFixed(2),'var(--c-danger)']].map(([l,v,c])=>`<div><div style="font-size:.72rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;">${l}</div><div style="font-size:1.1rem;font-weight:900;color:${c};">${v}</div></div>`).join('');
 }
 
-// ── SIMULATORE MULTI-VOTO ─────────────────────────────
 function monitAddVoto() {
     monitSimVoti.push({ id: Date.now(), val: 6 });
     _renderSimVoti();
@@ -3093,7 +2974,6 @@ function _renderSimVoti() {
     }).join('');
 }
 
-// ── MODIFICA VOTI ESISTENTI ───────────────────────────
 function _renderMonitEditList(materia) {
     const cont = $('monit-edit-voti-list');
     if (!cont) return;
@@ -3146,7 +3026,7 @@ function _renderMonitEditList(materia) {
                 delete monitVotiOverrides[idx];
             }
             updateMonitoraggioCalcs();
-            // Aggiorna solo il chip e il bordo della riga corrente
+            
             const row = inp.closest('div[style]');
             const chip = row?.querySelector('.voto-chip');
             const curV = monitVotiOverrides[idx] !== undefined ? monitVotiOverrides[idx] : orig;
@@ -3154,7 +3034,7 @@ function _renderMonitEditList(materia) {
             if (chip) { chip.textContent = isChanged ? curV.toFixed(2) : inp.dataset.origStr || orig.toString(); chip.className = 'voto-chip ' + votoClass(curV); }
             if (row) row.style.borderColor = isChanged ? 'var(--c-primary)' : 'var(--c-border)';
             inp.style.borderColor = isChanged ? 'var(--c-primary)' : 'var(--c-border)';
-            // Aggiorna label modifica
+            
             const lbl = row?.querySelector('div > div:last-child');
             if (lbl) lbl.innerHTML = `${inp.dataset.tipo || '—'}${isChanged ? ' <span style="color:var(--c-primary);font-weight:800;">(mod.)</span>' : ''}`;
         });
@@ -3165,7 +3045,7 @@ function updateMonitoraggioCalcs() {
     const mat = $('monit-materia')?.value; if (!mat) return;
     const target = parseFloat($('monit-target')?.value||'6');
 
-    // Voti reali della materia con eventuali override
+    
     const votiMateriaRaw = monitVotiData.map((v, i) => ({ v, i })).filter(({ v }) => v.materia === mat);
     const vsEffettivi = votiMateriaRaw.map(({ v, i }) =>
         monitVotiOverrides[i] !== undefined ? monitVotiOverrides[i] : parseVoto(v.voto)
@@ -3175,7 +3055,7 @@ function updateMonitoraggioCalcs() {
     const sum   = vsEffettivi.reduce((a, b) => a + b, 0);
     const cur   = count ? sum / count : 0;
 
-    // Aggiorna "Media attuale" con evidenziazione se ci sono override
+    
     const hasOverrides = Object.keys(monitVotiOverrides).length > 0;
     const mn = $('monit-media-now');
     if (mn) {
@@ -3184,7 +3064,7 @@ function updateMonitoraggioCalcs() {
         mn.title = hasOverrides ? 'Calcolata con voti modificati' : '';
     }
 
-    // Voti simulati
+    
     const simGrades = monitSimVoti.map(sv => sv.val);
     const newSum   = sum + simGrades.reduce((a, b) => a + b, 0);
     const newCount = count + simGrades.length;
@@ -3202,12 +3082,11 @@ function updateMonitoraggioCalcs() {
         if (next >= target) { fb.style.display='block'; fb.style.background='rgba(16,185,129,.15)'; fb.style.color='var(--c-ok)'; fb.innerHTML=`<i class="fa-solid fa-check"></i> Obiettivo ${target.toFixed(1)} raggiunto con ${next.toFixed(2)}!`; }
         else { fb.style.display='block'; fb.style.background='rgba(239,68,68,.1)'; fb.style.color='var(--c-danger)'; fb.innerHTML=`Ancora <b>${(target-next).toFixed(2)}</b> punti all'obiettivo ${target.toFixed(1)}`; }
     }
-    // compat range slider
+    
     const sl = $('monit-voto'); if (sl && monitSimVoti.length) sl.value = monitSimVoti[0].val;
     const sv = $('monit-voto-val'); if (sv && monitSimVoti.length) sv.textContent = monitSimVoti[0].val.toFixed(2);
 }
 
-// ── CALCOLATORE OBIETTIVO ────────────────────────────
 function _monitCalcObiettivo() {
     const mat=$('monit-calc-materia')?.value;
     const target=parseFloat($('monit-calc-target')?.value||'6');
@@ -3223,7 +3102,7 @@ function _monitCalcObiettivo() {
     if(cur>=target){if(okEl){okEl.style.display='block';} if(okMed)okMed.textContent=`Media attuale: ${cur.toFixed(2)} — già sopra ${target}`;if(rcEl)rcEl.style.display='none';return;}
     if(okEl)okEl.style.display='none';
     if(rcEl)rcEl.style.display='block';
-    // Scenari: con 1, 2, 3 voti aggiuntivi
+    
     if(scEl){
         scEl.innerHTML='';
         [1,2,3,4,5].forEach(n=>{
@@ -3239,7 +3118,6 @@ function _monitCalcObiettivo() {
     }
 }
 
-// ── LEGACY COMPAT ──────────────────────────────────────
 function gotoMonitoraggioMateria(m) {
     ['monit-materia','monit-chart-materia','monit-storico-materia','monit-calc-materia'].forEach(id=>{
         const el=$(id); if(el&&[...el.options].some(o=>o.value===m))el.value=m;
@@ -3268,19 +3146,8 @@ if ($('monit-reset-btn')) {
     });
 }
 
-// Init one sim-voto row
 _renderSimVoti();
 
-
-
-// ============================================
-// SCHOOL ADMIN DASHBOARD (MAPPING ONLINE DB)
-// ============================================
-
-
-// ────────────────────────────────────────────────────
-// CONFRONTA VOTI LOGIC
-// ────────────────────────────────────────────────────
 if ($('btn-generate-code')) {
     $('btn-generate-code').addEventListener('click', async () => {
         const btn = $('btn-generate-code');
@@ -3339,14 +3206,14 @@ if ($('btn-compare-code')) {
 }
 
 let compareChartInstance = null;
-let battleData = null; // Store data for slides
+let battleData = null; 
 
 function startBattle(friendData) {
-    // Hide inputs, show overlay
+    
     $('confronta-inputs').style.display = 'none';
     $('battle-overlay').style.display = 'flex';
     
-    // My Data
+    
     const myVoti = State.data.voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
     const myVotiNums = myVoti.map(v => parseVoto(v.voto));
     const myMedia = myVotiNums.length ? myVotiNums.reduce((a,b)=>a+b,0)/myVotiNums.length : 0;
@@ -3358,7 +3225,7 @@ function startBattle(friendData) {
         if (data.media > myBestVal) { myBestVal = data.media; myBestSub = mat; }
     }
 
-    // Friend Data
+    
     const frMedia = friendData.media_globale;
     const frName = friendData.name || 'Amico';
     let frBestSub = "Nessuna";
@@ -3367,7 +3234,7 @@ function startBattle(friendData) {
         if (val > frBestVal) { frBestVal = val; frBestSub = mat; }
     }
     
-    // Setup Battle Data
+    
     battleData = {
         me: {
             name: State.data.utente?.name || 'Tu',
@@ -3392,12 +3259,12 @@ function startBattle(friendData) {
         score: { me: 0, friend: 0 }
     };
     
-    // Setup Slide 0 (Intro)
+    
     $('b-my-av').textContent = battleData.me.init;
     $('b-fr-av').textContent = battleData.friend.init;
     $('b-fr-name').textContent = truncate(battleData.friend.name, 12);
     
-    // Reset slides
+    
     document.querySelectorAll('.battle-slide-native').forEach(s => s.classList.remove('active'));
     document.querySelectorAll('.story-fill').forEach(f => {
         f.style.transition = 'none'; f.style.width = '0%';
@@ -3405,7 +3272,7 @@ function startBattle(friendData) {
     
     $('bslide-0').classList.add('active');
     
-    // Auto-advance
+    
     if (battleTimer) clearTimeout(battleTimer);
     battleTimer = setTimeout(() => {
         nextBattleSlide(1);
@@ -3423,7 +3290,7 @@ window.nextBattleSlide = function(idx) {
     if (!target) return;
     target.classList.add('active');
     
-    // Progress bars logic
+    
     for (let i = 0; i <= 6; i++) {
         const fill = $('sb-' + i);
         if (!fill) continue;
@@ -3557,7 +3424,7 @@ window.printCertificate = async function() {
     if (!battleData) return;
     const bd = battleData;
     
-    // Fill the hidden export template
+    
     $('cert-my-name').textContent = bd.me.name;
     $('cert-fr-name').textContent = bd.friend.name;
     $('cert-score').textContent = `${bd.score.me} - ${bd.score.friend}`;
@@ -3590,11 +3457,11 @@ window.printCertificate = async function() {
         btn.innerHTML = '<i class="fa-solid fa-download"></i> Scarica Attestato (.png)';
     }
 };
-// Feedback Modal Functions
+
 window.openFeedbackModal = function() {
     $('feedback-modal').style.display = 'flex';
     $('feedback-text').value = '';
-    // If mobile menu is open, close it
+    
     if ($('more-menu')) $('more-menu').classList.remove('is-active');
 };
 
@@ -3627,7 +3494,7 @@ window.sendFeedback = async function() {
         });
 
         if (resp.ok) {
-            // Chiudi modal prima, poi mostra toast (così il toast è visibile fuori dal modal)
+            
             closeFeedbackModal();
             setTimeout(() => showToast("Feedback inviato con successo! 🎉", "success"), 150);
         } else {
@@ -3644,9 +3511,6 @@ window.sendFeedback = async function() {
     }
 };
 
-// ────────────────────────────────────────────────────
-// EXPORT ZIP REGISTRO
-// ────────────────────────────────────────────────────
 async function exportRegistroZip() {
     if (!State.data) { showToast('Nessun dato da esportare.', 'error'); return; }
 
@@ -3662,9 +3526,9 @@ async function exportRegistroZip() {
         const nome = State.data.utente?.name || 'Studente';
         const oggi = new Date().toLocaleDateString('it-IT').replace(/\//g, '-');
 
-        // ── Helper: converti array di oggetti in CSV con BOM UTF-8 ──
+
         function toCSV(headers, rows) {
-            const bom = '\uFEFF'; // BOM per compatibilità Excel
+            const bom = '\uFEFF'; 
             const escape = v => {
                 if (v == null) return '';
                 const s = String(v).replace(/"/g, '""');
@@ -3677,7 +3541,7 @@ async function exportRegistroZip() {
             return bom + lines.join('\r\n');
         }
 
-        // ── 1. VOTI ──────────────────────────────────────────────────
+        
         const votiHeaders = ['Data', 'Materia', 'Voto', 'Tipo', 'Peso', 'Descrizione'];
         const votiRows = [...(State.data.voti || [])]
             .sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data))
@@ -3691,7 +3555,7 @@ async function exportRegistroZip() {
             }));
         zip.file('voti.csv', toCSV(votiHeaders, votiRows));
 
-        // ── 2. MEDIE PER MATERIA ─────────────────────────────────────
+        
         const medieMap = buildMaterieMap(State.data.voti || []);
         const medieHeaders = ['Materia', 'Media', 'N_Voti', 'Voto_Min', 'Voto_Max'];
         const medieRows = Object.entries(medieMap)
@@ -3710,7 +3574,7 @@ async function exportRegistroZip() {
             });
         zip.file('medie_materie.csv', toCSV(medieHeaders, medieRows));
 
-        // ── 3. ASSENZE ───────────────────────────────────────────────
+        
         const assenzeHeaders = ['Data', 'Tipo', 'Giustificata', 'Descrizione'];
         const assenzeRows = [...(State.data.assenze || [])]
             .sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data))
@@ -3722,7 +3586,7 @@ async function exportRegistroZip() {
             }));
         zip.file('assenze.csv', toCSV(assenzeHeaders, assenzeRows));
 
-        // ── 4. NOTE DISCIPLINARI ─────────────────────────────────────
+        
         const noteHeaders = ['N', 'Contenuto'];
         const noteRows = (State.data.note || []).map((n, i) => ({
             'N':         i + 1,
@@ -3730,7 +3594,7 @@ async function exportRegistroZip() {
         }));
         zip.file('note_disciplinari.csv', toCSV(noteHeaders, noteRows));
 
-        // ── 5. README ────────────────────────────────────────────────
+        
         const mediaGlobale = calculateAverage(State.data.voti || []);
         const nAssenze = (State.data.assenze || []).filter(a => classifyAssenza(a) === 'assenza').length;
         const readme = [
@@ -3755,7 +3619,7 @@ async function exportRegistroZip() {
         ].join('\r\n');
         zip.file('README.txt', readme);
 
-        // ── Genera e scarica ─────────────────────────────────────────
+        
         const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
         const url  = URL.createObjectURL(blob);
         const a    = document.createElement('a');
@@ -3776,4 +3640,3 @@ async function exportRegistroZip() {
         if (origLabel) origLabel.textContent = 'Esporta ZIP';
     }
 }
-

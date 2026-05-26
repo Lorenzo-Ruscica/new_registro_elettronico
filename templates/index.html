@@ -13,7 +13,7 @@
     <meta name="keywords" content="registro elettronico, edoardo agnelli torino, istituto internazionale edoardo agnelli, registro elettronico torino, edutrack agnelli, voti registro, scuola torino">
     <meta name="author" content="EduTrack">
     
-    <!-- Open Graph / Social Media -->
+    
     <meta property="og:type" content="website">
     <meta property="og:title" content="EduTrack — Registro Elettronico Istituto Edoardo Agnelli">
     <meta property="og:description" content="La piattaforma moderna per gestire il tuo percorso scolastico all'Istituto Agnelli di Torino.">
@@ -21,7 +21,7 @@
     <meta property="og:image" content="{{ url_for('static', filename='icons/mia_icona.png') }}">
 
     
-    <!-- PWA Manifest & Icons -->
+    
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/mia_icona.png') }}">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/mia_icona.png') }}">
@@ -37,7 +37,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}">
     
-    <!-- Vercel Web Analytics -->
+    
     <script>
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
@@ -45,9 +45,6 @@
 </head>
 <body>
 
-<!-- ============================================================
-     LOGIN SCREEN
-============================================================ -->
 <div id="login-screen" class="screen is-active">
 
     <div class="login-bg">
@@ -100,18 +97,16 @@
             </p>
         </div>
 
-
     </div>
 </div>
 
-<!-- MODALE CREDENZIALI -->
 <div id="cred-help-modal" class="modal-overlay" style="display:none;">
     <div class="modal-content" style="max-width:420px;padding:28px 28px 24px;position:relative;">
 
-        <!-- Close -->
+        
         <button onclick="document.getElementById('cred-help-modal').classList.remove('active')" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--c-muted);line-height:1;" title="Chiudi">&times;</button>
 
-        <!-- Header -->
+        
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:22px;">
             <div style="width:44px;height:44px;border-radius:12px;background:var(--c-primary-l);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
                 <i class="fa-solid fa-key" style="font-size:1.2rem;color:var(--c-primary);"></i>
@@ -122,7 +117,7 @@
             </div>
         </div>
 
-        <!-- Steps -->
+        
         <div style="display:flex;flex-direction:column;gap:16px;margin-bottom:22px;">
 
             <div style="display:flex;gap:14px;align-items:flex-start;">
@@ -159,7 +154,7 @@
 
         </div>
 
-        <!-- CTA -->
+        
         <a href="https://agnelli-to.registroelettronico.com/mastercom/index.php" target="_blank" rel="noopener"
            style="display:flex;align-items:center;justify-content:center;gap:8px;background:var(--c-primary);color:#fff;font-weight:800;font-size:0.9rem;padding:13px 20px;border-radius:12px;text-decoration:none;transition:opacity 0.2s;" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">
             <i class="fa-solid fa-arrow-up-right-from-square"></i> Apri il Registro Ufficiale
@@ -179,13 +174,10 @@
 })();
 </script>
 
-<!-- ============================================================
-     SYNC / LOADING SCREEN
-============================================================ -->
 <div id="sync-screen" class="screen">
     <div class="sync-wrap">
 
-        <!-- Icone materie animate -->
+        
         <div class="sync-subjects">
             <div class="sync-subject-icon" style="--d:0s"><i class="fa-solid fa-calculator"></i></div>
             <div class="sync-subject-icon" style="--d:.12s"><i class="fa-solid fa-flask"></i></div>
@@ -198,11 +190,11 @@
             <div class="sync-subject-icon" style="--d:.72s"><i class="fa-solid fa-music"></i></div>
         </div>
 
-        <!-- Titolo + sottotitolo -->
+        
         <h3 class="sync-title">Caricamento in corso<span class="sync-dots"><span>.</span><span>.</span><span>.</span></span></h3>
         <p class="sync-sub" id="sync-status">Recupero dati d'istituto...</p>
 
-        <!-- Step list -->
+        
         <div class="sync-steps" id="sync-steps">
             <div class="sync-step" id="sstep-0">
                 <span class="sync-step-dot"></span>
@@ -222,7 +214,7 @@
             </div>
         </div>
 
-        <!-- Barra progresso -->
+        
         <div class="sync-progress-bar">
             <div class="sync-progress-fill" id="sync-fill"></div>
             <div class="sync-progress-glow" id="sync-fill-glow"></div>
@@ -245,12 +237,9 @@
     </div>
 </div>
 
-<!-- ============================================================
-     APP SHELL
-============================================================ -->
 <div id="app-screen" class="screen app-shell">
 
-    <!-- SIDEBAR (Tablet/Desktop) -->
+    
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-top">
             <div class="sb-brand" id="sb-brand">
@@ -260,13 +249,13 @@
 
             <nav class="sb-nav">
 
-                <!-- Panoramica -->
+                
                 <span class="sb-section-label">Panoramica</span>
                 <a href="#" class="sb-link is-active" data-view="dashboard">
                     <i class="fa-solid fa-house"></i><span>Dashboard</span>
                 </a>
 
-                <!-- Rendimento -->
+                
                 <span class="sb-section-label" style="margin-top:10px">Rendimento</span>
                 <a href="#" class="sb-link" data-view="voti">
                     <i class="fa-solid fa-star-half-stroke"></i><span>Voti</span>
@@ -278,7 +267,7 @@
                     <i class="fa-solid fa-users-viewfinder"></i><span>Confronta Voti</span>
                 </a>
 
-                <!-- Agenda & Studio -->
+                
                 <span class="sb-section-label" style="margin-top:10px">Agenda & Studio</span>
                 <a href="#" class="sb-link" data-view="agenda">
                     <i class="fa-regular fa-calendar-days"></i><span>Agenda</span>
@@ -290,7 +279,7 @@
                     <i class="fa-solid fa-clock"></i><span>Orario</span>
                 </a>
 
-                <!-- Registro -->
+                
                 <span class="sb-section-label" style="margin-top:10px">Registro</span>
                 <a href="#" class="sb-link" data-view="assenze">
                     <i class="fa-solid fa-user-xmark"></i><span>Assenze</span>
@@ -305,7 +294,7 @@
                     <i class="fa-solid fa-envelope"></i><span>Notizie</span>
                 </a>
 
-                <!-- App -->
+                
                 <span class="sb-section-label" style="margin-top:10px">App</span>
                 <a href="#" class="sb-link sb-link-wrapped" onclick="initRecap(); return false;" style="background: linear-gradient(135deg, rgba(124,58,237,0.15), rgba(168,85,247,0.1)); border: 1px solid rgba(168,85,247,0.25); color: #a855f7; border-radius: 10px; margin: 2px 4px;">
                     <i class="fa-solid fa-film"></i><span>Anno Wrapped 🎉</span>
@@ -342,10 +331,10 @@
         </div>
     </aside>
 
-    <!-- MAIN AREA -->
+    
     <div class="main-wrap">
 
-        <!-- TOPBAR -->
+        
         <header class="topbar">
             <div class="tb-left">
                 <button class="tb-menu-btn" id="mobile-menu-btn"><i class="fa-solid fa-bars"></i></button>
@@ -368,12 +357,12 @@
             </div>
         </header>
 
-        <!-- VIEWS -->
+        
         <div class="views-container" id="views-container">
 
-            <!-- ══════════════════════ DASHBOARD ══════════════════════ -->
+            
             <section class="view is-active" id="view-dashboard">
-                <!-- KPI Row -->
+                
                 <div class="kpi-row" id="kp-row">
                     <div class="kpi-card" id="kpi-media">
                         <div class="kpi-icon"><i class="fa-solid fa-star"></i></div>
@@ -407,7 +396,7 @@
                     </div>
                 </div>
                 
-                <!-- EDUTRACK WRAPPED BANNER -->
+                
                 <div class="wrapped-banner-card" id="wrapped-banner" onclick="initRecap()">
                     <div class="wrapped-banner-bg"></div>
                     <div class="wrapped-banner-orbs">
@@ -431,8 +420,7 @@
                     <div class="recent-voti-grid" id="dash-recent-voti"></div>
                 </div>
 
-
-                <!-- Riepilogo Materie (Spostato qui) -->
+                
                 <div class="card" style="margin-bottom: 24px;">
                     <div class="card-header">
                         <div style="display:flex; align-items:center; gap:12px">
@@ -448,7 +436,7 @@
                     <div class="subject-bars" id="subject-bars"></div>
                 </div>
 
-                <!-- Charts + Prossimi Impegni -->
+                
                 <div class="dash-grid">
                     <div class="card">
                         <div class="card-header">
@@ -467,13 +455,10 @@
                     </div>
                 </div>
 
-
-
-
             </section>
 
-            <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
-            <!-- ══════════════════════ CONFRONTA ══════════════════════ -->
+            
+            
             <section class="view" id="view-confronta">
 
                 <div class="card" style="background: var(--c-surface-2); border-left: 4px solid var(--c-warn); margin-bottom: 24px; padding: 20px; display: flex; align-items: center; gap: 16px; border-radius: var(--radius-m);">
@@ -512,7 +497,7 @@
                     </div>
                 </div>
 
-                <!-- ══════════════════════ BATTLE RESULT (INTEGRATED) ══════════════════════ -->
+                
                 <div id="battle-overlay" class="battle-overlay-simple" style="display: none; flex-direction: column; gap: 24px; padding-bottom: 100px;">
                     
                     <div class="card" style="padding: 24px; position: relative; overflow: hidden; border-left: 6px solid var(--c-primary);">
@@ -527,7 +512,7 @@
                     </div>
 
                     <div class="battle-content">
-                        <!-- Slide 0: Intro -->
+                        
                         <div class="battle-slide-native" id="bslide-0">
                             <div class="card" style="text-align: center; padding: 60px 20px;">
                                 <div class="vs-row">
@@ -540,7 +525,7 @@
                             </div>
                         </div>
 
-                        <!-- Round Slides (Common Template) -->
+                        
                         <div class="battle-slide-native" id="bslide-1">
                             <div class="card" style="padding:40px;">
                                 <h3 style="color:var(--c-primary); font-weight:900; text-transform:uppercase; font-size:0.8rem; letter-spacing:2px; margin-bottom:12px;">Round 1</h3>
@@ -624,7 +609,7 @@
                             </div>
                         </div>
 
-                        <!-- Final Slide -->
+                        
                         <div class="battle-slide-native" id="bslide-6">
                             <div class="card" style="padding:60px 20px; text-align:center;">
                                 <div id="final-trophy" style="font-size:4rem; margin-bottom:24px; color:var(--c-warn);"><i class="fa-solid fa-trophy"></i></div>
@@ -641,7 +626,7 @@
                 </div>
             </section>
             
-            <!-- ══════════════════════ HIDDEN CERTIFICATE (FOR EXPORT) ══════════════════════ -->
+            
             <div style="position: absolute; left: -9999px; top: 0;">
                 <div id="certificate-export" style="width: 800px; padding: 60px; background: #0a0a0f; color: white; font-family: 'Inter', sans-serif; text-align: center; border: 20px solid #18181f;">
                     <div style="border: 2px solid #2563eb; padding: 40px; position: relative;">
@@ -678,8 +663,7 @@
                 </div>
             </div>
 
-
-            <!-- ══════════════════════ VOTI ══════════════════════ -->
+            
             <section class="view" id="view-voti">
                 <div class="view-toolbar">
                     <div class="select-wrap">
@@ -702,7 +686,7 @@
                     </div>
                 </div>
 
-                <!-- Tabella voti -->
+                
                 <div class="card card-table" id="voti-card-table">
                     <table class="data-table" id="voti-table">
                         <thead>
@@ -715,7 +699,7 @@
                 </div>
             </section>
 
-            <!-- ══════════════════════ AGENDA ══════════════════════ -->
+            
             <section class="view" id="view-agenda">
                 <div class="view-toolbar">
                     <div class="select-wrap">
@@ -730,7 +714,7 @@
                 <div class="agenda-grid" id="agenda-container"></div>
             </section>
 
-            <!-- ══════════════════════ ORARIO ══════════════════════ -->
+            
             <section class="view" id="view-orario">
                 <div class="view-toolbar">
                     <div class="select-wrap">
@@ -748,7 +732,7 @@
                 <div class="orario-grid" id="orario-container"></div>
             </section>
 
-            <!-- ══════════════════════ COMPITI TIMELINE) ══════════════════════ -->
+            
             <section class="view" id="view-compiti">
                 <div class="view-toolbar">
                     <div class="select-wrap" style="flex:1; min-width: 150px; max-width: 250px;">
@@ -764,10 +748,10 @@
                 <div class="timeline" id="compiti-timeline"></div>
             </section>
 
-            <!-- ══════════════════════ ASSENZE ══════════════════════ -->
+            
             <section class="view" id="view-assenze">
 
-                <!-- Barra rischio bocciatura -->
+                
                 <div class="absence-risk-card" id="absence-risk-card">
                     <div class="arc-header">
                         <div class="arc-title-group">
@@ -790,7 +774,7 @@
                     </div>
                 </div>
 
-                <!-- KPI Differenziati -->
+                
                 <div class="assenze-kpi" id="assenze-kpi">
                     <div class="akpi-card">
                         <div class="akpi-icon"><i class="fa-solid fa-calendar-xmark"></i></div>
@@ -826,7 +810,7 @@
                     </div>
                 </div>
 
-                <!-- Tabella -->
+                
                 <div class="card card-table">
                     <div class="card-header">
                         <h3>Registro Dettagliato</h3>
@@ -849,7 +833,7 @@
                 </div>
             </section>
 
-            <!-- ══════════════════════ CORSI ══════════════════════ -->
+            
             <section class="view" id="view-corsi">
                 <div class="view-toolbar">
                     <div class="select-wrap">
@@ -863,12 +847,12 @@
                 <div class="corsi-grid" id="corsi-container"></div>
             </section>
 
-            <!-- ══════════════════════ NOTE ══════════════════════ -->
+            
             <section class="view" id="view-note">
                 <div class="note-grid" id="note-body"></div>
             </section>
 
-            <!-- ══════════════════════ NOTIZIE ══════════════════════ -->
+            
             <section class="view" id="view-notizie">
                 <div class="view-toolbar">
                     <div class="select-wrap">
@@ -892,7 +876,7 @@
                 <div class="note-grid" id="notizie-body"></div>
             </section>
 
-            <!-- ══════════════════════ CHANGELOG ══════════════════════ -->
+            
             <section class="view" id="view-changelog">
                 <div class="card" style="padding: 32px;">
                     <h2 style="margin-bottom: 24px;">Cronologia Aggiornamenti</h2>
@@ -1281,7 +1265,7 @@
                 </div>
             </section>
 
-            <!-- VIEW: PERSONALIZZA TEMA -->
+            
             <section id="view-personalizza" class="view">
                 <div class="card">
                     <div class="card-header">
@@ -1289,7 +1273,7 @@
                     </div>
                     <div class="card-body" style="padding: 24px; display: flex; flex-direction: column; gap: 32px;">
                         
-                        <!-- Tema Base -->
+                        
                         <div class="settings-group">
                             <h4 class="settings-title" style="font-size: 0.85rem; font-weight: 700; color: var(--c-muted); text-transform: uppercase; margin-bottom: 12px; letter-spacing: 0.5px;">Tema di Base</h4>
                             <div class="theme-mode-row" style="display: flex; gap: 12px;">
@@ -1304,7 +1288,7 @@
                             </div>
                         </div>
 
-                        <!-- Colore Accent -->
+                        
                         <div class="settings-group">
                             <h4 class="settings-title" style="font-size: 0.85rem; font-weight: 700; color: var(--c-muted); text-transform: uppercase; margin-bottom: 12px; letter-spacing: 0.5px;">Colore d'Accento</h4>
                             <div class="color-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 12px;">
@@ -1325,7 +1309,7 @@
                             </div>
                         </div>
 
-                        <!-- Tema Dinamico -->
+                        
                         <div class="settings-group" style="background: var(--c-surface-2); padding: 20px; border-radius: 16px; border: 1px solid var(--c-border);">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
                                 <div style="flex:1">
@@ -1348,13 +1332,11 @@
                 </div>
             </section>
 
-            <!-- ══════════════════════ SCHOOL ADMIN (GLOBAL MANAGEMENT) ══════════════════════ -->
-            <!-- ============================================================
-                 MONITORAGGIO MATERIE
-            ============================================================ -->
+            
+            
             <section class="view" id="view-monitoraggio">
 
-                <!-- Toolbar -->
+                
                 <div class="view-toolbar" style="flex-wrap:wrap; gap:12px;">
                     <div>
                         <h2 style="font-weight:900; letter-spacing:-1px; margin:0;">Monitoraggio Avanzato</h2>
@@ -1376,7 +1358,7 @@
                     </div>
                 </div>
 
-                <!-- ── KPI Globali ── -->
+                
                 <div class="monit-kpi-row" id="monit-kpi-row">
 
                     <div class="monit-kpi-card mkpi-big">
@@ -1435,7 +1417,7 @@
 
                 </div>
 
-                <!-- ── Insufficienze Alert ── -->
+                
                 <h3 id="monit-insuff-title" style="font-weight:900; margin-bottom:12px; margin-top:4px; display:none; font-size:1rem;">
                     <i class="fa-solid fa-triangle-exclamation" style="color:var(--c-danger);"></i> Insufficienze Rilevate
                 </h3>
@@ -1460,7 +1442,7 @@
                         </div>
                     </div>
                     <div class="monit-sim-3col" style="padding:16px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px;">
-                        <!-- Voti da simulare -->
+                        
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                                 <span style="font-size:0.78rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; letter-spacing:0.6px;">Voti da simulare</span>
@@ -1469,7 +1451,7 @@
                             <div id="monit-sim-voti-list" style="display:flex; flex-direction:column; gap:8px;"></div>
                         </div>
 
-                        <!-- Modifica voti esistenti -->
+                        
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                                 <span style="font-size:0.78rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; letter-spacing:0.6px;"><i class="fa-solid fa-pen-to-square" style="color:var(--c-primary);"></i> Modifica esistenti</span>
@@ -1485,7 +1467,7 @@
                             </div>
                         </div>
 
-                        <!-- Risultato -->
+                        
                         <div class="monit-result-panel" style="background:var(--c-surface-2); border-radius:14px; padding:20px; border:1px solid var(--c-border); display:flex; flex-direction:column; justify-content:center; gap:16px;">
                             <div style="display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; text-align:center;">
                                 <div>
@@ -1507,16 +1489,16 @@
                     </div>
                 </div>
 
-                <!-- hidden range compat -->
+                
                 <div style="display:none;">
                     <input type="range" id="monit-voto" min="2" max="10" step="0.25" value="6">
                     <span id="monit-voto-val">6.00</span>
                 </div>
 
-                <!-- ── Calcolatore Obiettivo + Grafico ── -->
+                
                 <div class="monit-two-col">
 
-                    <!-- Calcolatore -->
+                    
                     <div class="card">
                         <div class="card-header">
                             <h3><i class="fa-solid fa-calculator" style="color:var(--c-primary);"></i> Calcolatore Obiettivo</h3>
@@ -1524,7 +1506,7 @@
                         </div>
                         <div style="padding:16px; display:flex; flex-direction:column; gap:14px;">
 
-                            <!-- Selettori -->
+                            
                             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                                 <div class="select-wrap" style="flex:1; min-width:140px;">
                                     <i class="fa-solid fa-book-open"></i>
@@ -1537,22 +1519,22 @@
                                 </div>
                             </div>
 
-                            <!-- Stato vuoto -->
+                            
                             <div id="monit-calc-empty" style="text-align:center; padding:20px; color:var(--c-muted);">
                                 <i class="fa-solid fa-hand-point-up" style="font-size:2rem; margin-bottom:8px; opacity:0.4;"></i>
                                 <div style="font-size:0.9rem;">Seleziona una materia per vedere i calcoli</div>
                             </div>
 
-                            <!-- Obiettivo già raggiunto -->
+                            
                             <div id="monit-calc-ok" style="display:none; text-align:center; padding:16px; background:var(--c-ok-l); border-radius:12px; border:1px solid var(--c-ok);">
                                 <i class="fa-solid fa-circle-check" style="font-size:2rem; color:var(--c-ok); margin-bottom:8px;"></i>
                                 <div style="font-weight:800; font-size:1rem; color:var(--c-ok);">Obiettivo già raggiunto! 🎉</div>
                                 <div id="monit-calc-ok-media" style="color:var(--c-muted); font-size:0.88rem; margin-top:4px;"></div>
                             </div>
 
-                            <!-- Recupero necessario -->
+                            
                             <div id="monit-recupero-card" style="display:none;">
-                                <!-- Media attuale vs target -->
+                                
                                 <div id="monit-calc-summary" class="monit-calc-summary-bar" style="display:flex; align-items:center; justify-content:space-between; background:var(--c-surface-2); border-radius:12px; padding:14px 16px; border:1px solid var(--c-border); margin-bottom:12px;">
                                     <div style="text-align:center;">
                                         <div style="font-size:0.7rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; margin-bottom:4px;">Media attuale</div>
@@ -1568,7 +1550,7 @@
                                         <div id="monit-calc-gap" style="font-size:1.6rem; font-weight:900; color:var(--c-warn);">--</div>
                                     </div>
                                 </div>
-                                <!-- Scenari -->
+                                
                                 <div style="font-size:0.75rem; font-weight:800; color:var(--c-muted); text-transform:uppercase; letter-spacing:0.6px; margin-bottom:8px;">Con quanti voti puoi recuperare?</div>
                                 <div id="monit-scenari" style="display:flex; flex-direction:column; gap:6px;"></div>
                             </div>
@@ -1577,7 +1559,7 @@
                         </div>
                     </div>
 
-                    <!-- Grafico andamento -->
+                    
                     <div class="card">
                         <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <h3><i class="fa-solid fa-chart-line" style="color:var(--c-primary);"></i> Andamento Voti</h3>
@@ -1589,7 +1571,7 @@
 
                 </div>
 
-                <!-- ── Distribuzione Voti (full-width) ── -->
+                
                 <div class="card">
                     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                         <h3><i class="fa-solid fa-chart-bar" style="color:var(--c-primary);"></i> Distribuzione Voti</h3>
@@ -1601,7 +1583,7 @@
                     <div id="monit-dist-stats" style="display:flex; border-top:1px solid var(--c-border);"></div>
                 </div>
 
-                <!-- hidden selects needed by JS (storico/ranking removed) -->
+                
                 <div style="display:none;">
                     <select id="monit-storico-materia"></select>
                     <tbody id="monit-storico-body"></tbody>
@@ -1611,11 +1593,10 @@
 
             </section>
 
-        </div><!-- /views-container -->
-    </div><!-- /main-wrap -->
+        </div>
+    </div>
 
-
-    <!-- BOTTOM NAV (solo mobile) -->
+    
     <nav class="bottom-nav" id="bottom-nav">
         <a href="#" class="bn-item is-active" data-view="dashboard"><i class="fa-solid fa-chart-pie"></i><span>Home</span></a>
         <a href="#" class="bn-item" data-view="voti"><i class="fa-solid fa-star-half-stroke"></i><span>Voti</span></a>
@@ -1625,7 +1606,7 @@
         <a href="#" class="bn-item" id="bn-more"><i class="fa-solid fa-ellipsis"></i><span>Altro</span></a>
     </nav>
 
-    <!-- MORE MENU OVERLAY (solo mobile) -->
+    
     <div class="more-menu" id="more-menu">
         <div class="more-menu-header">
             <h3>Menu Extra</h3>
@@ -1662,9 +1643,8 @@
         </div>
     </div>
 
-</div><!-- /app-screen -->
+</div>
 
-<!-- FEEDBACK MODAL -->
 <div id="feedback-modal" class="modal-overlay" style="display:none; z-index: 11000;">
     <div class="modal-content" style="max-width: 500px; padding: 40px;">
         <h2 style="font-size: 1.8rem; font-weight: 950; margin-bottom: 12px;">Pensi che manchi qualcosa?</h2>
@@ -1689,7 +1669,6 @@
     </div>
 </div>
 
-<!-- AI INSIGHTS PANEL -->
 <div id="ai-insights-panel" class="ai-insights-panel">
     <div class="ai-ins-header">
         <div class="ai-ins-title">
@@ -1745,11 +1724,10 @@
 </div>
 <div id="ai-ins-overlay" class="ai-ins-overlay"></div>
 
-<!-- EDUTRACK WRAPPED / RECAP OVERLAY -->
 <div id="recap-overlay" class="recap-overlay">
     <div class="recap-close" id="recap-close"><i class="fa-solid fa-xmark"></i></div>
 
-    <!-- Progress bars -->
+    
     <div class="recap-progress" id="recap-progress-bar">
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-0"></div></div>
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-1"></div></div>
@@ -1762,11 +1740,11 @@
         <div class="recap-bar"><div class="recap-fill" id="recap-bar-8"></div></div>
     </div>
 
-    <!-- Tap nav areas -->
+    
     <div class="recap-nav-prev" id="recap-nav-prev"></div>
     <div class="recap-nav-next" id="recap-nav-next"></div>
 
-    <!-- Slide 0 — INTRO -->
+    
     <div class="recap-slide active" id="recap-slide-0">
         <div class="recap-bg-gradient s0-grad"></div>
         <div class="recap-orbs"><div class="recap-orb ro1"></div><div class="recap-orb ro2"></div><div class="recap-orb ro3"></div></div>
@@ -1778,7 +1756,7 @@
         </div>
     </div>
 
-    <!-- Slide 1 — VOTI TOTALI -->
+    
     <div class="recap-slide" id="recap-slide-1">
         <div class="recap-bg-gradient s1-grad"></div>
         <div class="recap-content-center">
@@ -1793,7 +1771,7 @@
         </div>
     </div>
 
-    <!-- Slide 2 — MEDIA GENERALE -->
+    
     <div class="recap-slide" id="recap-slide-2">
         <div class="recap-bg-gradient s2-grad"></div>
         <div class="recap-content-center">
@@ -1810,7 +1788,7 @@
         </div>
     </div>
 
-    <!-- Slide 3 — MATERIA TOP -->
+    
     <div class="recap-slide" id="recap-slide-3">
         <div class="recap-bg-gradient s3-grad"></div>
         <div class="recap-content-center">
@@ -1824,7 +1802,7 @@
         </div>
     </div>
 
-    <!-- Slide 4 — ASSENZE -->
+    
     <div class="recap-slide" id="recap-slide-4">
         <div class="recap-bg-gradient s4-grad"></div>
         <div class="recap-content-center">
@@ -1840,7 +1818,7 @@
         </div>
     </div>
 
-    <!-- Slide 5 — ARGOMENTI -->
+    
     <div class="recap-slide" id="recap-slide-5">
         <div class="recap-bg-gradient s5-grad"></div>
         <div class="recap-content-center">
@@ -1855,7 +1833,7 @@
         </div>
     </div>
 
-    <!-- Slide 6 — NOTE DISCIPLINARI -->
+    
     <div class="recap-slide" id="recap-slide-6">
         <div class="recap-bg-gradient s6-grad"></div>
         <div class="recap-content-center">
@@ -1866,7 +1844,7 @@
         </div>
     </div>
 
-    <!-- Slide 7 — CLASSIFICA MATERIE -->
+    
     <div class="recap-slide" id="recap-slide-7">
         <div class="recap-bg-gradient s7-grad"></div>
         <div class="recap-content-center">
@@ -1876,8 +1854,7 @@
         </div>
     </div>
 
-
-    <!-- Slide 9 — FINALE -->
+    
     <div class="recap-slide" id="recap-slide-8">
         <div class="recap-bg-gradient s8-grad"></div>
         <div class="recap-confetti" id="recap-confetti"></div>
@@ -1898,9 +1875,6 @@
     </div>
 </div>
 
-
-
-<!-- WRAPPED SHARE CARD (off-screen, rendered via html2canvas) -->
 <div id="wrapped-share-card" style="position:fixed; left:-9999px; top:0; width:400px; height:711px; pointer-events:none; z-index:-1;">
     <div class="wsc-inner">
         <div class="wsc-bg">
@@ -1947,7 +1921,6 @@
     </div>
 </div>
 
-<!-- MOBILE SIDEBAR OVERLAY -->
 <div class="sidebar-overlay" id="sidebar-overlay"></div>
 
 <script src="{{ url_for('static', filename='script.js') }}"></script>
