@@ -247,7 +247,17 @@ const pageTitles = {
 };
 
 function navigateTo(view) {
-    
+    // ── Guard Wrapped: blocca accesso alla view recap fuori stagione ─────────
+    if (view === 'recap') {
+        const phase = getWrappedPhase();
+        if (phase === 'teaser') {
+            const days = _daysUntilWrapped();
+            showToast(`🎬 Anno Wrapped disponibile tra ${days} giorn${days === 1 ? 'o' : 'i'}!`, 'info');
+            return;
+        }
+        if (phase === 'hidden') return; // silenzioso — non dovrebbe essere raggiungibile
+    }
+
     $$('.sb-link').forEach(l => l.classList.toggle('is-active', l.dataset.view === view));
     
     $$('.bn-item').forEach(b => b.classList.toggle('is-active', b.dataset.view === view));
@@ -2122,90 +2132,90 @@ const TOTAL_SLIDES = 9;
 const SLIDE_DURATION = 5000; 
 let _recapLeaderboardData = null; 
 
-const WRAPPED_SEASON = { startMonth: 6, startDay: 1, endMonth: 7, endDay: 31 };
+// ── Ciclo annuale Wrapped ────────────────────────────────────────────────────
+// TEASER  : 1 maggio  → 31 maggio   (banner "in arrivo", view bloccata)
+// ACTIVE  : 1 giugno  → 12 luglio   (tutto visibile e funzionante)
+// HIDDEN  : 13 luglio → 30 aprile   (tutto nascosto, nessun riferimento)
+// ----------------------------------------------------------------------------
 
-function isWrappedSeason() {
-    
-    if (sessionStorage.getItem('wrapped_preview') === '1') return true;
-    
-    if (new URLSearchParams(location.search).has('wrapped')) return true;
+/**
+ * Restituisce la fase corrente del ciclo Wrapped.
+ * @returns {'active'|'teaser'|'hidden'}
+ */
+function getWrappedPhase() {
+    // Preview developer: aggiungi ?wrapped all'URL per forzare ACTIVE
+    if (new URLSearchParams(location.search).has('wrapped')) return 'active';
 
     const now = new Date();
-    const m = now.getMonth() + 1; 
+    const m = now.getMonth() + 1; // 1-12
     const d = now.getDate();
-    const { startMonth: sm, startDay: sd, endMonth: em, endDay: ed } = WRAPPED_SEASON;
 
-    const afterStart = m > sm || (m === sm && d >= sd);
-    const beforeEnd  = m < em || (m === em && d <= ed);
-    return afterStart && beforeEnd;
+    // ACTIVE: 1 giugno (6/1) → 12 luglio (7/12) inclusi
+    const afterJun1  = m > 6 || (m === 6 && d >= 1);
+    const beforeJul13 = m < 7 || (m === 7 && d <= 12);
+    if (afterJun1 && beforeJul13) return 'active';
+
+    // TEASER: 1 maggio (5/1) → 31 maggio (5/31) inclusi
+    if (m === 5) return 'teaser';
+
+    // HIDDEN: tutto il resto (13 luglio → 30 aprile)
+    return 'hidden';
 }
 
+/** Giorni mancanti al 1° giugno (dalla data odierna) */
 function _daysUntilWrapped() {
     const now = new Date();
-    const target = new Date(now.getFullYear(), WRAPPED_SEASON.startMonth - 1, WRAPPED_SEASON.startDay);
-    if (target <= now) return 0;
-    return Math.ceil((target - now) / 86400000);
+    // Se siamo oltre il 31 maggio, il prossimo 1 giugno è l'anno prossimo
+    let year = now.getFullYear();
+    const target = new Date(year, 5, 1); // mese 5 = giugno (0-indexed)
+    if (target <= now) {
+        // Già passato quest'anno → anno prossimo
+        target.setFullYear(year + 1);
+    }
+    return Math.max(0, Math.ceil((target - now) / 86400000));
 }
 
 function initWrappedVisibility() {
-    const season = isWrappedSeason();
+    const phase = getWrappedPhase();
 
-    
-    const banner   = document.getElementById('wrapped-banner');
-    const topbarBtn = document.getElementById('recap-btn-mobile');
+    const banner      = document.getElementById('wrapped-banner');
+    const topbarBtn   = document.getElementById('recap-btn-mobile');
     const sidebarLink = document.querySelector('.sb-link-wrapped');
 
-    if (season) {
-        
-        if (banner)     banner.style.display = '';
-        if (topbarBtn)  topbarBtn.style.display = 'flex';
+    if (phase === 'active') {
+        // ── Tutto visibile e interattivo ────────────────────────────────────
+        if (banner)      { banner.style.display = ''; }
+        if (topbarBtn)   topbarBtn.style.display = 'flex';
         if (sidebarLink) sidebarLink.style.display = '';
-    } else {
-        
+
+    } else if (phase === 'teaser') {
+        // ── Teaser: banner "in arrivo", bottone e link nascosti ─────────────
         if (topbarBtn)   topbarBtn.style.display = 'none';
         if (sidebarLink) sidebarLink.style.display = 'none';
 
-        
         if (banner) {
-            const days = _daysUntilWrapped();
+            banner.style.display = '';
+            const days    = _daysUntilWrapped();
             const titleEl = banner.querySelector('.wrapped-banner-title');
             const subEl   = banner.querySelector('.wrapped-banner-sub');
             const ctaEl   = banner.querySelector('.wrapped-banner-cta');
             if (titleEl) titleEl.textContent = 'Anno Wrapped in arrivo…';
             if (subEl)   subEl.textContent = days > 0
                 ? `Disponibile tra ${days} giorn${days === 1 ? 'o' : 'i'} — il 1° giugno il tuo anno prenderà vita!`
-                : 'Disponibile dal 1° giugno!';
+                : 'Disponibile tra pochissimo — il 1° giugno!';
             if (ctaEl)   ctaEl.innerHTML = '<i class="fa-solid fa-clock"></i> Prossimamente';
-            
             banner.style.cursor = 'default';
             banner.onclick = null;
         }
-    }
 
-    
-    const brand = document.getElementById('sb-brand');
-    if (brand) {
-        let clickCount = 0, clickTimer = null;
-        brand.addEventListener('click', () => {
-            clickCount++;
-            clearTimeout(clickTimer);
-            clickTimer = setTimeout(() => { clickCount = 0; }, 1500);
-            if (clickCount >= 5) {
-                clickCount = 0;
-                clearTimeout(clickTimer);
-                const active = sessionStorage.getItem('wrapped_preview') === '1';
-                if (active) {
-                    sessionStorage.removeItem('wrapped_preview');
-                    showToast('🔒 Wrapped preview disattivata');
-                } else {
-                    sessionStorage.setItem('wrapped_preview', '1');
-                    showToast('🎬 Wrapped preview attivata!');
-                }
-                setTimeout(() => location.reload(), 800);
-            }
-        });
+    } else {
+        // ── Hidden: tutto nascosto completamente ────────────────────────────
+        if (banner)      banner.style.display = 'none';
+        if (topbarBtn)   topbarBtn.style.display = 'none';
+        if (sidebarLink) sidebarLink.style.display = 'none';
     }
 }
+
 
 const FRASI_VOTI = [
     ["Stai praticamente scrivendo un libro di record! 📚", n => n > 60],
