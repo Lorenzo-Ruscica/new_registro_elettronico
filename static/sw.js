@@ -1,10 +1,18 @@
-const CACHE_NAME = 'edutrack-v3';
-const ASSETS_TO_CACHE = [
-  '/',
+// ─── EduTrack Service Worker ───────────────────────────────────────────────
+// Si aggiorna automaticamente ad ogni git push su Vercel:
+// il server inietta il commit SHA in CACHE_NAME tramite /api/version.
+// ────────────────────────────────────────────────────────────────────────────
+
+const CACHE_PREFIX = 'edutrack-';
+const VERSION_URL  = '/api/version';
+
+// Asset statici da pre-caricare (aggiorna qui se aggiungi file)
+const STATIC_ASSETS = [
   '/static/css/base.css',
   '/static/css/layout.css',
   '/static/css/components.css',
   '/static/css/views.css',
+  '/static/css/wrapped.css',
   '/static/script.js',
   '/static/manifest.json',
   '/static/icons/icon-192.png',
@@ -13,44 +21,128 @@ const ASSETS_TO_CACHE = [
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css'
 ];
 
-self.addEventListener('install', (event) => {
+// ── Recupera la versione corrente dal server ─────────────────────────────────
+async function fetchCurrentVersion() {
+  try {
+    const res = await fetch(VERSION_URL, { cache: 'no-store' });
+    const data = await res.json();
+    return data.version || 'dev';
+  } catch {
+    return null; // rete assente — non aggiornare
+  }
+}
+
+// ── Ottieni la cache attiva (se esiste) ─────────────────────────────────────
+async function getActiveCacheName() {
+  const keys = await caches.keys();
+  return keys.find(k => k.startsWith(CACHE_PREFIX)) || null;
+}
+
+// ── INSTALL: apri cache con versione corrente e pre-carica gli asset ─────────
+self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(ASSETS_TO_CACHE))
-      .then(() => self.skipWaiting())
+    fetchCurrentVersion().then(async version => {
+      const cacheName = CACHE_PREFIX + (version || 'dev');
+      const cache = await caches.open(cacheName);
+      // addAll non blocca l'install se un asset esterno fallisce
+      try {
+        await cache.addAll(STATIC_ASSETS);
+      } catch (e) {
+        console.warn('[SW] Alcuni asset non pre-caricati:', e);
+      }
+      return self.skipWaiting();
+    })
   );
 });
 
-self.addEventListener('activate', (event) => {
+// ── ACTIVATE: elimina tutte le cache vecchie ─────────────────────────────────
+self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME)
-            .map((key) => caches.delete(key))
+    (async () => {
+      const version   = await fetchCurrentVersion();
+      const cacheName = CACHE_PREFIX + (version || 'dev');
+
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter(k => k !== cacheName)
+          .map(k => {
+            console.log('[SW] Eliminazione cache vecchia:', k);
+            return caches.delete(k);
+          })
       );
-    }).then(() => self.clients.claim())
+
+      return self.clients.claim();
+    })()
   );
 });
 
-// Pass-through fetch for APIs, cache-first for static assets
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  
-  if (event.request.url.includes('/api/')) {
-    // Network only for API requests
+// ── FETCH: strategia ibrida ──────────────────────────────────────────────────
+self.addEventListener('fetch', event => {
+  const req = event.request;
+
+  // Solo GET
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+
+  // 1. API e version endpoint → sempre rete (no cache)
+  if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js') {
     return;
   }
 
-  // Stale-while-revalidate strategy for UI
+  // 2. Pagina HTML principale → Network-first con fallback cache
+  //    Così l'utente vede sempre l'HTML aggiornato dopo un push
+  if (url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(req)
+        .then(async networkRes => {
+          // Salva nella cache corretta
+          const version   = await fetchCurrentVersion();
+          const cacheName = CACHE_PREFIX + (version || 'dev');
+          const cache     = await caches.open(cacheName);
+          cache.put(req, networkRes.clone());
+          return networkRes;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // 3. Asset statici (CSS, JS, font, icone) → Stale-while-revalidate
+  //    Risposta immediata dalla cache + aggiornamento in background
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request).then((networkResponse) => {
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, networkResponse.clone());
-        });
-        return networkResponse;
-      });
-      return cachedResponse || fetchPromise;
-    })
+    (async () => {
+      const version   = await fetchCurrentVersion();
+      const cacheName = CACHE_PREFIX + (version || 'dev');
+      const cache     = await caches.open(cacheName);
+
+      const cached = await cache.match(req);
+
+      const networkFetch = fetch(req)
+        .then(networkRes => {
+          if (networkRes && networkRes.status === 200) {
+            cache.put(req, networkRes.clone());
+          }
+          return networkRes;
+        })
+        .catch(() => cached);
+
+      // Usa la cache subito se disponibile, aggiorna in background
+      return cached || networkFetch;
+    })()
   );
+});
+
+// ── Messaggi dal client (es. "forza aggiornamento") ─────────────────────────
+self.addEventListener('message', event => {
+  if (event.data === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+  if (event.data === 'CHECK_UPDATE') {
+    // Il client può chiedere esplicitamente di controllare gli aggiornamenti
+    fetchCurrentVersion().then(version => {
+      event.source?.postMessage({ type: 'VERSION', version });
+    });
+  }
 });

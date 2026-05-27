@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, render_template, session
+from flask import Flask, request, jsonify, render_template, session, make_response
 from MastercomAPI import MastercomAPI
 import os
 import requests
@@ -22,6 +22,10 @@ except ImportError:
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
+
+# Versione app: usa il commit SHA di Vercel (aggiornato ad ogni git push)
+# Fallback su un timestamp fisso solo in sviluppo locale
+APP_VERSION = os.environ.get("VERCEL_GIT_COMMIT_SHA", "dev")[:8]
 
 GLOBAL_CACHE = {}
 CACHE_DURATION = 3600
@@ -79,11 +83,22 @@ def fetch_data_sequential(api):
     return data
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", app_version=APP_VERSION)
 
 @app.route('/sw.js')
 def service_worker():
-    return app.send_static_file('sw.js')
+    """Serve il Service Worker con header no-cache: il browser lo ricarica sempre
+    e confronta il contenuto — se CACHE_NAME è cambiato, si aggiorna da solo."""
+    response = make_response(app.send_static_file('sw.js'))
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
+    return response
+
+@app.route('/api/version')
+def api_version():
+    """Endpoint usato dal Service Worker per controllare se c'è una nuova versione."""
+    return jsonify({"version": APP_VERSION})
 
 @app.route('/robots.txt')
 def robots():

@@ -26,15 +26,20 @@
     flex-direction: column;
     align-items: center;
     width: min(380px, 92vw);
+    padding: 0 16px;
+    box-sizing: border-box;
 }
 
 .sync-subjects {
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 36px;
     height: 72px;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow: hidden;
 }
 .sync-subject-icon {
     width: 44px; height: 44px;
@@ -155,6 +160,9 @@
     overflow: visible;
     margin: 0 auto 10px;
     position: relative;
+    box-sizing: border-box;
+    /* prevent glow from causing horizontal scroll/clip */
+    isolation: isolate;
 }
 .sync-progress-fill {
     height: 100%;
@@ -210,6 +218,38 @@
     0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
     70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
     100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+/* Sync screen: responsive per schermi piccoli */
+@media (max-width: 400px) {
+    .sync-wrap {
+        padding: 0 12px;
+    }
+    .sync-subjects {
+        gap: 5px;
+        margin-bottom: 24px;
+    }
+    .sync-subject-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+    }
+    .sync-subject-icon--center {
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+        font-size: 1.2rem;
+    }
+    .sync-title {
+        font-size: 1.25rem;
+    }
+    .sync-step {
+        padding: 8px 10px;
+    }
+    .sync-step-label {
+        font-size: 0.78rem;
+    }
 }
 
 .view-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 12px;}
@@ -810,6 +850,30 @@
         height: 28px;
     }
 }
+@media (max-width: 600px) {
+    /* Monitoraggio toolbar: layout colonnare su mobile */
+    .monit-toolbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+    .monit-toolbar-actions {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        width: 100%;
+    }
+    .monit-toolbar-actions #monit-periodo-filter {
+        width: 100% !important;
+        min-width: unset !important;
+        box-sizing: border-box;
+    }
+    #btn-export-zip {
+        width: 100% !important;
+        justify-content: center !important;
+        white-space: nowrap !important;
+        box-sizing: border-box !important;
+    }
+}
+
 @media (max-width: 480px) {
     .monit-kpi-row { grid-template-columns: repeat(2, 1fr); }
     .monit-sim-result-grid { grid-template-columns: 1fr 1fr; }

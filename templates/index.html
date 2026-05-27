@@ -1375,13 +1375,13 @@
             <section class="view" id="view-monitoraggio">
 
                 
-                <div class="view-toolbar" style="flex-wrap:wrap; gap:12px;">
+                <div class="view-toolbar monit-toolbar" style="flex-wrap:wrap; gap:12px;">
                     <div>
                         <h2 style="font-weight:900; letter-spacing:-1px; margin:0;">Monitoraggio Avanzato</h2>
                         <p style="margin:4px 0 0; font-size:0.85rem; color:var(--c-muted); font-weight:600;">Analisi completa del tuo rendimento scolastico</p>
                     </div>
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        <select id="monit-periodo-filter" class="styled-select" style="min-width:180px;">
+                    <div class="monit-toolbar-actions" style="display:flex;align-items:center;gap:10px;">
+                        <select id="monit-periodo-filter" class="styled-select" style="min-width:160px;">
                             <option value="anno">Intero Anno</option>
                             <option value="1">1° Quadrimestre (Set-Gen)</option>
                             <option value="2">2° Quadrimestre (Feb-Giu)</option>
@@ -1963,13 +1963,73 @@
 
 <script src="{{ url_for('static', filename='script.js') }}"></script>
 <script>
-    
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').then((reg) => {
-        console.log('EduTrack PWA - Service Worker Iniziato!', reg.scope);
+      // ?v= forza il browser a ri-scaricare sw.js ad ogni deploy
+      navigator.serviceWorker.register('/sw.js?v={{ app_version }}').then(reg => {
+        console.log('[EduTrack] SW registrato, versione deploy: {{ app_version }}');
+
+        // Controlla subito se c'è un aggiornamento in attesa
+        reg.addEventListener('updatefound', () => {
+          const newSW = reg.installing;
+          newSW.addEventListener('statechange', () => {
+            if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
+              // Nuovo SW pronto — mostra il toast di aggiornamento
+              _showUpdateToast(newSW);
+            }
+          });
+        });
+
+        // Controlla aggiornamenti ogni volta che la tab torna in primo piano
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update();
+        });
+      }).catch(err => console.warn('[EduTrack] SW error:', err));
+
+      // Quando il nuovo SW prende il controllo, ricarica la pagina
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) { refreshing = true; window.location.reload(); }
       });
     });
+  }
+
+  function _showUpdateToast(newSW) {
+    // Riutilizza showToast se disponibile, altrimenti crea UI minimale
+    const show = () => {
+      if (typeof showToast === 'function') {
+        // Toast personalizzato con pulsante
+        const el = document.createElement('div');
+        el.style.cssText = `
+          position:fixed; bottom:calc(80px + var(--safe-bottom, 0px)); left:50%;
+          transform:translateX(-50%); background:var(--c-surface);
+          border:1px solid var(--c-primary); border-radius:14px;
+          padding:14px 20px; display:flex; align-items:center; gap:14px;
+          box-shadow:0 8px 32px rgba(37,99,235,.25); z-index:9999;
+          font-family:inherit; animation:fadeUp .35s ease both;
+          white-space:nowrap;
+        `;
+        el.innerHTML = `
+          <i class="fa-solid fa-rotate" style="color:var(--c-primary);font-size:1.1rem;"></i>
+          <span style="font-size:.88rem;font-weight:700;color:var(--c-text);">Nuova versione disponibile!</span>
+          <button onclick="this.closest('div').remove(); document.querySelector('[data-sw-update]')?.click();"
+            style="background:var(--c-primary);color:#fff;border:none;border-radius:8px;
+                   padding:7px 14px;font-size:.82rem;font-weight:800;cursor:pointer;">
+            Aggiorna
+          </button>
+        `;
+        // Bottone invisibile per triggerare skipWaiting
+        const trigger = document.createElement('button');
+        trigger.dataset.swUpdate = '1';
+        trigger.style.display = 'none';
+        trigger.addEventListener('click', () => newSW.postMessage('SKIP_WAITING'));
+        document.body.appendChild(trigger);
+        document.body.appendChild(el);
+      }
+    };
+    // Aspetta che il DOM sia pronto
+    if (document.readyState === 'complete') show();
+    else window.addEventListener('load', show);
   }
 </script>
 </body>
