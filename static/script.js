@@ -2448,6 +2448,24 @@ function startRecapAfterConsent() {
     set('recap-note-title', note.length === 0 ? 'Zero note quest\'anno!' : 'Note ricevute quest\'anno');
     set('recap-phrase-note', getFrase(FRASI_NOTE, note.length));
 
+    const NOTE_LEVELS = [
+        { min: 0,  max: 0,  icon: '👻', name: 'Fantasma',              range: '0 note' },
+        { min: 1,  max: 5,  icon: '🕊️', name: 'Osservato Speciale',    range: '1–5 note' },
+        { min: 6,  max: 10, icon: '😈', name: 'Ribelle in Formazione', range: '6–10 note' },
+        { min: 11, max: 15, icon: '🔥', name: 'Leggenda del Corridoio',range: '11–15 note' },
+        { min: 16, max: 20, icon: '💀', name: 'Maestro del Caos',      range: '16–20 note' },
+        { min: 21, max: 25, icon: '⚡', name: 'Monumento Scolastico',  range: '21–25 note' },
+        { min: 26, max: 99, icon: '🏴‍☠️', name: 'Fenomeno Immortale',  range: '26+ note' },
+    ];
+    const nNote = note.length;
+    const level = nNote === 0
+        ? NOTE_LEVELS[0]
+        : NOTE_LEVELS.find(l => nNote >= l.min && nNote <= l.max) || NOTE_LEVELS[NOTE_LEVELS.length - 1];
+    const levelIdx = NOTE_LEVELS.indexOf(level);
+    const levelNum = levelIdx + 1;
+
+    State._noteThermoTarget = levelNum;
+
     
     buildRanking(materieMap);
 
@@ -2526,7 +2544,56 @@ function showRecapSlide(index) {
             setTimeout(() => animateCount(el, target, 1400), 300);
         }
     }
-    
+
+    if (index === 6) {
+        for (let n = 1; n <= 7; n++) {
+            const dot  = document.getElementById('thermo-dot-'  + n);
+            const icon = document.getElementById('thermo-icon-' + n);
+            const name = document.getElementById('thermo-name-' + n);
+            if (dot)  { dot.style.transition = 'none'; dot.style.background = 'rgba(255,255,255,0.08)'; dot.style.borderColor = 'rgba(255,255,255,0.12)'; dot.style.transform = 'scale(1)'; dot.style.boxShadow = 'none'; }
+            if (icon) { icon.style.transition = 'none'; icon.style.opacity = '0.18'; icon.style.transform = 'scale(1)'; }
+            if (name) { name.style.transition = 'none'; name.style.opacity = '0.18'; name.style.fontWeight = '800'; }
+        }
+        const fillEl = document.getElementById('recap-thermo-fill');
+        if (fillEl) { fillEl.style.transition = 'none'; fillEl.style.height = '0%'; }
+        const levelNum = State._noteThermoTarget || 1;
+        const levelIdx = levelNum - 1;
+        const TOTAL = 7;
+        setTimeout(() => {
+            for (let n = 1; n <= 7; n++) {
+                const dot  = document.getElementById('thermo-dot-'  + n);
+                const icon = document.getElementById('thermo-icon-' + n);
+                const name = document.getElementById('thermo-name-' + n);
+                if (dot)  dot.style.transition  = 'all 0.3s ease';
+                if (icon) icon.style.transition = 'all 0.3s';
+                if (name) name.style.transition = 'opacity 0.3s';
+            }
+            const finalPct = levelIdx === 0 ? 0 : (levelIdx / (TOTAL - 1)) * 100;
+            const animMs   = levelIdx === 0 ? 0 : 300 + levelIdx * 230;
+            if (fillEl) {
+                fillEl.style.transition = `height ${animMs}ms ease-out`;
+                fillEl.style.height = finalPct + '%';
+            }
+            for (let n = 1; n <= levelNum; n++) {
+                const isTop = n === levelNum;
+                const stepDelay = levelNum <= 1 ? 0 : ((n - 1) / (levelNum - 1)) * animMs * 0.88;
+                setTimeout(() => {
+                    const dot  = document.getElementById('thermo-dot-'  + n);
+                    const icon = document.getElementById('thermo-icon-' + n);
+                    const name = document.getElementById('thermo-name-' + n);
+                    if (dot) {
+                        dot.style.background  = isTop ? '#ef4444' : 'rgba(239,68,68,0.55)';
+                        dot.style.borderColor = isTop ? '#fca5a5' : '#ef4444';
+                        dot.style.transform   = isTop ? 'scale(1.7)' : 'scale(1.1)';
+                        dot.style.boxShadow   = isTop ? '0 0 0 5px rgba(239,68,68,0.3)' : 'none';
+                    }
+                    if (icon) { icon.style.opacity = '1'; icon.style.transform = isTop ? 'scale(1.15)' : 'scale(1)'; }
+                    if (name) { name.style.opacity = '1'; name.style.fontWeight = isTop ? '900' : '700'; }
+                }, stepDelay);
+            }
+        }, 80);
+    }
+
     if (index === 8) {
         setTimeout(spawnConfetti, 400);
     }
