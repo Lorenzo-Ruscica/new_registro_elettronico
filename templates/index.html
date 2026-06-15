@@ -865,11 +865,11 @@
                 </div>
 
                 <div class="card" style="background: var(--c-surface-2); border-left: 4px solid var(--c-primary); margin-bottom: 24px; padding: 20px; display: flex; align-items: center; gap: 16px; border-radius: var(--radius-m);">
-                    <i class="fa-solid fa-screwdriver-wrench" style="color: var(--c-primary); font-size: 1.4rem;"></i>
+                    <i class="fa-solid fa-envelope-open-text" style="color: var(--c-primary); font-size: 1.4rem;"></i>
                     <div style="flex: 1;">
-                        <h4 style="margin: 0; font-weight: 800; font-size: 1rem; color:var(--c-text);">Notizie: Anteprima Limitata</h4>
+                        <h4 style="margin: 0; font-weight: 800; font-size: 1rem; color:var(--c-text);">Notizie &amp; Comunicazioni</h4>
                         <p style="margin: 4px 0 0; font-size: 0.85rem; color: var(--c-muted); line-height: 1.4;">
-                            Questa sezione è attualmente <b>in costruzione</b>. Al momento è possibile visualizzare solo l'anteprima dei messaggi; le funzioni di lettura estesa e download allegati arriveranno nelle prossime versioni Beta.
+                            Clicca su una comunicazione per leggerne il contenuto e scaricare eventuali allegati.
                         </p>
                     </div>
                 </div>
@@ -883,8 +883,23 @@
                     
                     <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-                            <h3 style="font-size: 1.3rem;">v0.33.0 (Export & Riorganizzazione)</h3>
+                            <h3 style="font-size: 1.3rem;">v0.34.0 (Notizie Funzionanti)</h3>
                             <span class="badge badge-primary">Ultima release</span>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Lettura Messaggi &amp; Fix Sezione Comunicazioni</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Lettura Notizie Completa:</strong> Cliccando su una comunicazione si apre un modal con il contenuto completo del messaggio, estratto dal thread del registro scolastico.</li>
+                            <li><strong>Mittente, Oggetto e Data nel Modal:</strong> Il popup mostra mittente, oggetto e data già in cache senza attendere il caricamento del testo.</li>
+                            <li><strong>Parsing HTML Normalizzato:</strong> Rimossi gli attributi <code>class</code>/<code>style</code> dal corpo del messaggio per un formato coerente tra tutte le comunicazioni.</li>
+                            <li><strong>Allegati Rilevati:</strong> Il sistema individua gli allegati con link S3 diretto. Il download è attualmente in fase di sviluppo.</li>
+                            <li><strong>Rilevamento Errori con Debug:</strong> Se un messaggio non si carica correttamente, il modal mostra l'errore con dettagli tecnici invece di un alert generico.</li>
+                            <li><strong>Banner Avviso Download:</strong> Aggiunto avviso giallo nel modal quando un messaggio contiene allegati, per indicare che il download è ancora in sviluppo.</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v0.33.0 (Export & Riorganizzazione)</h3>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Esportazione Dati, Navigazione Migliorata & Pulizia Codice</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">

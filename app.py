@@ -299,7 +299,8 @@ def api_notizia(notizia_id):
     api = MastercomAPI(session['user'], session['password'])
     if not api.login(): return jsonify({"error":"Sessione scolastica scaduta"}),401
     
-    dati = api.leggi_notizia(notizia_id)
+    id_tread = request.args.get('id_tread', '')
+    dati = api.leggi_notizia(notizia_id, id_tread=id_tread)
     return jsonify(dati)
 
 @app.route('/api/notizia/download')

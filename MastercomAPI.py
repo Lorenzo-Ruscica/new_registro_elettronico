@@ -315,7 +315,7 @@ class MastercomAPI:
                     "stato": stato
                 })
         return risultati
-    
+
     def get_notizie(self):
         extra = {
             'stato_secondario': (None, 'in_arrivo'),
@@ -340,67 +340,193 @@ class MastercomAPI:
                 if len(divs) >= 2:
                     mittente = divs[0].get_text(strip=True)
                     oggetto = divs[1].get_text(separator=" ", strip=True)
-                    
                     oggetto = re.sub(r'^\d+\s+', '', oggetto)
-                    
                     has_attachment = bool(tds[1].find('i', class_='fa-paperclip'))
                     data_str = tds[2].get_text(strip=True)
-                    
+
+                    # --- Cerca id_tread con molteplici strategie ---
+                    id_tread = ''
+
+                    # 1. Attributo diretto sulla riga (varie varianti del nome)
+                    for attr_name in ('data-idtread', 'data-id-tread', 'data-tread',
+                                      'data-idtred', 'data-thread'):
+                        val = r.get(attr_name, '')
+                        if val:
+                            id_tread = val
+                            break
+
+                    # 2. Onclick sulla riga o nei suoi figli
+                    if not id_tread:
+                        # Cerca in riga + tutti i figli
+                        nodes = [r] + r.find_all(True)
+                        for node in nodes:
+                            oc = node.get('onclick', '') or ''
+                            # Pattern: apriTread('21105','30614',...) o apriMessaggio(21105,...)
+                            m_oc = re.search(
+                                r"(?:apriTread|apriMessaggio|openTread|apri_tread)"
+                                r"\(['\"]?(\d+)",
+                                oc, re.IGNORECASE
+                            )
+                            if m_oc:
+                                id_tread = m_oc.group(1)
+                                break
+
+                    # 3. href su link della riga
+                    if not id_tread:
+                        for a in r.find_all('a', href=True):
+                            m_href = re.search(r'id_tread[=:]?(\d+)', a['href'])
+                            if m_href:
+                                id_tread = m_href.group(1)
+                                break
+
                     notizie.append({
-                        "id": r.get('data-idmess'),
+                        "id":       r.get('data-idmess'),
+                        "id_tread": id_tread,
                         "mittente": mittente,
-                        "oggetto": oggetto,
-                        "data": data_str,
+                        "oggetto":  oggetto,
+                        "data":     data_str,
                         "allegati": has_attachment
                     })
         return notizie
 
-    def leggi_notizia(self, id_messaggio):
-        extra = {
-            'stato_secondario': (None, ''),
-            'operazione': (None, 'leggi'),
-            'id_messaggio': (None, id_messaggio)
+    def leggi_notizia(self, id_messaggio, id_tread=''):
+        if not self.data_session:
+            return {"error": "Sessione non inizializzata", "html": "", "allegati": []}
+
+        # POST diretta — bypass _safe_request per evitare falsi positivi
+        # sulla parola "sincronizzazione" che appare normalmente nell'HTML del tread.
+        files = {
+            'filtro_cerca':    (None, ''),
+            'pagina':          (None, '1'),
+            'start_messenger': (None, '0'),
+            'form_stato':      (None, 'studente'),
+            'stato_principale':(None, 'messenger'),
+            'stato_secondario':(None, 'in_arrivo'),
+            'operazione':      (None, ''),
+            'chat':            (None, 'SI'),
+            'id_tread':        (None, str(id_tread)),
+            'id_messaggio':    (None, str(id_messaggio)),
+            'db_messaggio':    (None, self.data_session.get('db_key', 'mastercom_2025_2026')),
+            'tipo_messaggio':  (None, 'NORMALE'),
+            'current_user':    (None, self.data_session['current_user']),
+            'current_key':     (None, self.data_session['current_key']),
+            'from_app':        (None, '1'),
+            'padding-bottom':  (None, '15'),
+            'header':          (None, 'SI'),
         }
-        res = self._safe_request('messenger', extra_files=extra)
-        if not res: return {"error": "Network error", "html": "", "allegati": []}
+
+        try:
+            res = self.session.post(self.url, headers=self.ajax_headers, files=files)
+        except Exception as e:
+            return {"error": f"Errore di rete: {e}", "html": "", "allegati": []}
+
+        # Sessione scaduta
+        if not res.text or 'form_login' in res.text.lower():
+            if self.login():
+                files['current_user'] = (None, self.data_session['current_user'])
+                files['current_key']  = (None, self.data_session['current_key'])
+                try:
+                    res = self.session.post(self.url, headers=self.ajax_headers, files=files)
+                except Exception as e:
+                    return {"error": f"Errore rete dopo re-login: {e}", "html": "", "allegati": []}
+            else:
+                return {"error": "Sessione scolastica scaduta", "html": "", "allegati": []}
 
         soup = BeautifulSoup(res.text, 'html.parser')
-        
-        # Estrarre testo html dal <div class="corpo">
+
+        # --- Rileva se il server ha risposto con la lista invece del tread ---
+        # Questo succede se id_tread è mancante o errato.
+        if soup.find('table', id='tabella_messaggi'):
+            debug_snippet = res.text[:500].replace('\n', ' ')
+            return {
+                "error": (
+                    f"Il server ha restituito la lista messaggi invece del contenuto del messaggio. "
+                    f"id_tread ricevuto: '{id_tread}', id_messaggio: '{id_messaggio}'. "
+                    f"Snippet HTML: {debug_snippet}"
+                ),
+                "html": "",
+                "allegati": [],
+                "debug": {
+                    "id_tread": id_tread,
+                    "id_messaggio": id_messaggio,
+                    "html_snippet": debug_snippet
+                }
+            }
+
+        # --- Corpo del messaggio ---
         testo_div = soup.find('div', class_='corpo')
         if not testo_div:
-            # Fallback
             testo_div = soup.find(id='testo_messaggio')
-            if not testo_div:
-                testo_div = soup.find('div', class_=re.compile(r'contenuto|body|card-body'))
-            
+        if not testo_div:
+            testo_div = soup.find('div', class_=re.compile(r'contenuto|body|card-body'))
+
         if testo_div:
+            # Strip attributi class/style/id per non ereditare lo stile della scuola
+            for tag in testo_div.find_all(True):
+                for attr in list(tag.attrs.keys()):
+                    if attr.lower() in ('class', 'style', 'id', 'bgcolor', 'color',
+                                        'background', 'width', 'height', 'align', 'valign'):
+                        del tag.attrs[attr]
             html_content = "".join([str(t) for t in testo_div.contents])
         else:
-            html_content = soup.get_text(separator="<br>")
+            # Fallback estremo: cerca almeno il testo del messaggio-tread
+            msg_div = soup.find('div', class_='messaggio-tread')
+            if msg_div:
+                html_content = msg_div.get_text(separator='<br>', strip=True)
+            else:
+                # Nessun contenuto trovato — ritorna debug
+                debug_snippet = res.text[:800].replace('\n', ' ')
+                return {
+                    "error": (
+                        f"Struttura HTML non riconosciuta. "
+                        f"id_tread: '{id_tread}', id_messaggio: '{id_messaggio}'. "
+                        f"Snippet: {debug_snippet}"
+                    ),
+                    "html": "",
+                    "allegati": [],
+                    "debug": {"html_snippet": debug_snippet}
+                }
 
-        # Pulizia stringhe/script pericolosi
-        html_content = re.sub(r'<script.*?>.*?</script>', '', html_content, flags=re.DOTALL|re.IGNORECASE)
+        # Pulizia script e tag inutili
+        html_content = re.sub(r'<script.*?>.*?</script>', '', html_content,
+                               flags=re.DOTALL | re.IGNORECASE)
 
-        # Estrarre allegati leggendo i div.allegato e le chiamate downloadFile(id, app)
+        # --- Allegati ---
         allegati = []
         for all_div in soup.find_all('div', class_='allegato'):
-            onclick = all_div.get('onclick', '')
+            # Pattern 1: onclick downloadFile('id','app')
+            onclick = all_div.get('onclick', '') or ''
             m = re.search(r"downloadFile\('([^']+)',\s*'([^']+)'\)", onclick)
             if m:
-                id_file = m.group(1)
+                id_file  = m.group(1)
                 app_name = m.group(2)
-                td_name = all_div.find('td', colspan="2")
-                nome = td_name.get_text(strip=True) if td_name else f"Allegato {id_file}"
-                
-                # Questa API dovrà ricostruire la richiesta POST originaria o far scaricare il file.
+                td_name  = all_div.find('td', colspan='2')
+                nome     = td_name.get_text(strip=True) if td_name else f"Allegato {id_file}"
                 allegati.append({
                     "nome": nome,
-                    "url": f"/api/notizia/download?id_file={max(id_file, '')}&app={max(app_name, '')}"
+                    "url":  f"/api/notizia/download?id_file={id_file}&app={app_name}"
                 })
-        
+                continue
+
+            # Pattern 2: link S3 diretto <a href="https://s3...">
+            link_tag = all_div.find('a', href=True)
+            if link_tag:
+                url_direct = link_tag['href']
+                td_name    = all_div.find('td', colspan='2')
+                if td_name:
+                    nome = td_name.get_text(strip=True)
+                else:
+                    nome = all_div.get_text(separator=' ', strip=True)[:80] or 'Allegato'
+                # Pulisce il nome da dimensioni (es '130353') e testo Scarica
+                nome = re.sub(r'\b\d{4,}\b', '', nome).strip()
+                allegati.append({
+                    "nome":   nome or 'Allegato',
+                    "url":    url_direct,
+                    "direct": True
+                })
+
         return {
-            "html": html_content.strip() or "Nessun testo presente in questo messaggio.",
+            "html":     html_content.strip() or "Nessun testo presente in questo messaggio.",
             "allegati": allegati
         }
 
