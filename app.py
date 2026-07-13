@@ -25,7 +25,7 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_static
 
 # Versione app: usa il commit SHA di Vercel (aggiornato ad ogni git push)
 # Fallback su un timestamp fisso solo in sviluppo locale
-APP_VERSION = os.environ.get("VERCEL_GIT_COMMIT_SHA", "dev")[:8]
+APP_VERSION = "v1.0.0"
 
 GLOBAL_CACHE = {}
 CACHE_DURATION = 3600
@@ -60,6 +60,15 @@ def init_leaderboard_db():
                 user_hash  TEXT PRIMARY KEY,
                 lb_consent TEXT NOT NULL,
                 updated_at TEXT DEFAULT (datetime('now','localtime'))
+            )
+        """)
+        # Conteggio messaggi AI giornalieri per utente
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ai_usage (
+                user_hash  TEXT,
+                usage_date TEXT,
+                count      INTEGER DEFAULT 0,
+                PRIMARY KEY (user_hash, usage_date)
             )
         """)
         conn.commit()
@@ -232,6 +241,19 @@ Oggi è il: {context_data.get('oggi', '')}
     # Se il loop finisce significa che tutti hanno dato 404
     return jsonify({"success": False, "error": "Errore API: 404 - Nessun modello Gemini trovato o supportato con questa chiave."})
 
+@app.route("/api/ai/usage", methods=["GET"])
+def get_ai_usage():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT count FROM ai_usage 
+            WHERE user_hash = ? AND usage_date = date('now', 'localtime')
+        """, (user_hash,)).fetchone()
+    current_count = row['count'] if row else 0
+    return jsonify({"success": True, "remaining": max(0, 10 - current_count)})
+
 @app.route("/api/ai/chat", methods=["POST"])
 def ai_chat():
     if 'user' not in session:
@@ -240,6 +262,16 @@ def ai_chat():
     api_key = os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         return jsonify({"success": False, "error": "Chiave API Mancante."})
+
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT count FROM ai_usage 
+            WHERE user_hash = ? AND usage_date = date('now', 'localtime')
+        """, (user_hash,)).fetchone()
+    current_count = row['count'] if row else 0
+    if current_count >= 10:
+        return jsonify({"success": False, "error": "Hai raggiunto il limite di 10 messaggi al giorno per EduTrack AI."}), 429
     
     user_message = data.get("message", "")
     context_data = data.get("context", {})
@@ -267,7 +299,17 @@ Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
             r = requests.post(url, json=payload, headers=headers)
             if r.status_code == 200:
                 resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
-                return jsonify({"success": True, "reply": resp_txt})
+                
+                new_count = current_count + 1
+                with get_db() as conn:
+                    conn.execute("""
+                        INSERT INTO ai_usage (user_hash, usage_date, count)
+                        VALUES (?, date('now', 'localtime'), 1)
+                        ON CONFLICT(user_hash, usage_date) DO UPDATE SET count = count + 1
+                    """, (user_hash,))
+                    conn.commit()
+                
+                return jsonify({"success": True, "reply": resp_txt, "remaining": 10 - new_count})
             elif r.status_code == 404:
                 continue
             else:

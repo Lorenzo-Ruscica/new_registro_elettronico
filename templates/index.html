@@ -53,7 +53,7 @@
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge badge-primary" style="font-size: 0.8rem; vertical-align: middle; margin-left: 8px;">Beta</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge" style="font-size: 0.8rem; vertical-align: middle; margin-left: 8px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border: none;">v1.0.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
@@ -328,6 +328,9 @@
                     <i class="fa-solid fa-sign-out-alt"></i><span class="act-label">Esci</span>
                 </button>
             </div>
+            <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--c-muted); opacity: 0.85; letter-spacing: 0.5px;">
+                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.0.0 Stable</span>
+            </div>
         </div>
     </aside>
 
@@ -347,7 +350,7 @@
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" style="background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px rgba(168,85,247,0.4); font-size: 0.9rem; margin-right: 8px;"><i class="fa-solid fa-film"></i></button>
-                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: linear-gradient(135deg, var(--c-primary), #8b5cf6); color: #fff; width: 36px; height: 36px; border-radius: 11px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s var(--ease-spring); box-shadow: 0 4px 16px var(--c-primary-l), 0 0 20px rgba(139,92,246,0.25); font-size: 1rem; position: relative; overflow: hidden;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: linear-gradient(135deg, var(--c-primary), #60a5fa); color: #fff; width: 36px; height: 36px; border-radius: 11px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s var(--ease-spring); box-shadow: 0 4px 16px var(--c-primary-l), 0 0 20px rgba(37,99,235,0.25); font-size: 1rem; position: relative; overflow: hidden;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="tb-user">
                     <button class="tb-theme-btn" id="theme-toggle-mobile" title="Cambia tema"><i class="fa-solid fa-moon"></i></button>
@@ -908,10 +911,25 @@
                 <div class="card" style="padding: 32px;">
                     <h2 style="margin-bottom: 24px;">Cronologia Aggiornamenti</h2>
                     
-                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-primary); padding-left: 20px;">
+                    <div class="card" style="margin-bottom: 32px; border: 1.5px solid #0ea5e9; background: linear-gradient(135deg, var(--c-surface-2) 0%, var(--c-surface) 100%); padding: 24px; border-radius: var(--radius-m); box-shadow: 0 8px 30px rgba(14, 165, 233, 0.1);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <h3 style="font-size: 1.6rem; font-weight: 900; color: #0ea5e9; letter-spacing: -0.5px;">v1.0.0 (Release Stabile)</h3>
+                            </div>
+                            <span class="badge" style="background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border: none; font-weight: 800; padding: 6px 14px; font-size: 0.8rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);">STABILE</span>
+                        </div>
+                        <p style="color: var(--c-text); font-size: 1.05rem; margin-bottom: 16px; font-weight: 700;">EduTrack esce dalla Beta ed entra in versione Stabile!</p>
+                        <ul style="color: var(--c-muted); font-size: 0.95rem; line-height: 1.65; list-style-type: disc; padding-left: 18px; font-weight: 500;">
+                            <li style="margin-bottom: 6px;"><strong style="color: var(--c-text);">Fine della Beta:</strong> L'applicazione è ufficialmente stabile, matura e pronta per l'uso quotidiano.</li>
+                            <li style="margin-bottom: 6px;"><strong style="color: var(--c-text);">EduTrack AI Chat Overhaul:</strong> Riprogettato completamente l'assistente IA integrando una chat conversazionale in tempo reale con cronologia e supporto avanzato.</li>
+                            <li style="margin-bottom: 6px;"><strong style="color: var(--c-text);">Design Empty State Unificato:</strong> Tutte le sezioni vuote (voti, compiti, agenda, corsi, note, notizie) ora seguono un'unica linea stilistica con bellissimi placeholder grafici, animazioni e messaggi contestuali.</li>
+                            <li style="margin-bottom: 6px;"><strong style="color: var(--c-text);">Rilevamento Fine Anno Scolastico:</strong> La dashboard riconosce in automatico quando il registro è formattato e vuoto (in estate o prima del riavvio) impostando un overlay celebrativo e calcolando la fascia temporale futura (es. 2026/2027).</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
                             <h3 style="font-size: 1.3rem;">v0.34.0 (Notizie Funzionanti)</h3>
-                            <span class="badge badge-primary">Ultima release</span>
                         </div>
                         <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Lettura Messaggi &amp; Fix Sezione Comunicazioni</p>
                         <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">

@@ -2038,9 +2038,36 @@ function getTimeNow() {
     return new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
 
+async function updateAiUsageRemaining() {
+    try {
+        const res = await fetch('/api/ai/usage');
+        const data = await res.json();
+        if (data.success) {
+            updateInputState(data.remaining);
+        }
+    } catch (e) {
+        console.error("Error updating AI usage:", e);
+    }
+}
+
+function updateInputState(remaining) {
+    if (aiChatInput) {
+        if (remaining <= 0) {
+            aiChatInput.disabled = true;
+            aiChatInput.placeholder = "Hai esaurito i 10 messaggi giornalieri.";
+            if (aiChatSend) aiChatSend.disabled = true;
+        } else {
+            aiChatInput.disabled = false;
+            aiChatInput.placeholder = `Chiedi qualcosa... (${remaining} rimasti)`;
+            if (aiChatSend) aiChatSend.disabled = false;
+        }
+    }
+}
+
 const openAiPanel = () => {
     aiPanel.classList.add('active');
     aiOverlay.classList.add('active');
+    updateAiUsageRemaining();
     if (!aiInsightsFetched && aiChatHistory.length === 0) {
         fetchAiInsights();
     }
@@ -2206,10 +2233,16 @@ async function sendChatMessage() {
         if (data.success && data.reply) {
             renderMessage('ai', data.reply, 'text');
             aiChatHistory.push({ role: 'ai', content: data.reply, type: 'text' });
+            if (data.remaining !== undefined) {
+                updateInputState(data.remaining);
+            } else {
+                updateAiUsageRemaining();
+            }
         } else {
             const errMsg = '❌ ' + (data.error || 'Errore nella risposta.');
             renderMessage('ai', errMsg, 'text');
             aiChatHistory.push({ role: 'ai', content: errMsg, type: 'text' });
+            updateAiUsageRemaining();
         }
     } catch (err) {
         console.error(err);
@@ -2217,9 +2250,12 @@ async function sendChatMessage() {
         const errMsg = '❌ Errore di connessione.';
         renderMessage('ai', errMsg, 'text');
         aiChatHistory.push({ role: 'ai', content: errMsg, type: 'text' });
+        updateAiUsageRemaining();
     }
 
-    aiChatSend.disabled = false;
+    if (!aiChatInput.disabled) {
+        aiChatSend.disabled = false;
+    }
     aiChatInput.focus();
 }
 
