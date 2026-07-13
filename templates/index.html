@@ -347,7 +347,7 @@
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" style="background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px rgba(168,85,247,0.4); font-size: 0.9rem; margin-right: 8px;"><i class="fa-solid fa-film"></i></button>
-                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: var(--c-primary); color: #fff; width: 34px; height: 34px; border-radius: 10px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s; box-shadow: 0 4px 12px var(--c-primary-l); opacity: 0.65; font-size: 0.9rem;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: linear-gradient(135deg, var(--c-primary), #8b5cf6); color: #fff; width: 36px; height: 36px; border-radius: 11px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s var(--ease-spring); box-shadow: 0 4px 16px var(--c-primary-l), 0 0 20px rgba(139,92,246,0.25); font-size: 1rem; position: relative; overflow: hidden;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="tb-user">
                     <button class="tb-theme-btn" id="theme-toggle-mobile" title="Cambia tema"><i class="fa-solid fa-moon"></i></button>
@@ -362,7 +362,34 @@
 
             
             <section class="view is-active" id="view-dashboard">
-                
+
+                <!-- Overlay Anno Concluso — appare quando il registro è vuoto -->
+                <div class="anno-concluso-overlay" id="anno-concluso-overlay" style="display:none;">
+                    <div class="anno-concluso-bg"></div>
+                    <div class="anno-concluso-content">
+                        <div class="anno-concluso-icon-wrap">
+                            <div class="anno-concluso-icon-ring">
+                                <i class="fa-solid fa-flag-checkered"></i>
+                            </div>
+                        </div>
+                        <h2 class="anno-concluso-title">Anno Concluso</h2>
+                        <p class="anno-concluso-sub">Il registro è stato azzerato.<br>Preparati al prossimo anno scolastico!</p>
+                        <div class="anno-concluso-year" id="anno-concluso-year">2026 / 2027</div>
+                        <div class="anno-concluso-hint">
+                            <i class="fa-solid fa-circle-info"></i>
+                            Questa schermata scomparirà automaticamente quando verranno inseriti nuovi dati nel registro.
+                        </div>
+                    </div>
+                    <div class="anno-concluso-particles">
+                        <div class="ac-particle ac-p1"></div>
+                        <div class="ac-particle ac-p2"></div>
+                        <div class="ac-particle ac-p3"></div>
+                        <div class="ac-particle ac-p4"></div>
+                        <div class="ac-particle ac-p5"></div>
+                        <div class="ac-particle ac-p6"></div>
+                    </div>
+                </div>
+
                 <div class="kpi-row" id="kp-row">
                     <div class="kpi-card" id="kpi-media">
                         <div class="kpi-icon"><i class="fa-solid fa-star"></i></div>
@@ -1722,57 +1749,25 @@
     </div>
 </div>
 
-<div id="ai-insights-panel" class="ai-insights-panel">
-    <div class="ai-ins-header">
-        <div class="ai-ins-title">
-            <div class="ai-sparkle-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+<div id="ai-insights-panel" class="ai-chat-panel">
+    <div class="ai-chat-header">
+        <div class="ai-chat-header-info">
+            <div class="ai-chat-header-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
             <div>
-                <h3 style="font-size:1.15rem; font-weight:800; letter-spacing:-0.5px; line-height:1.2;">EduTrack AI</h3>
-                <span style="font-size:0.75rem; color:var(--c-muted); text-transform:uppercase; letter-spacing:0.5px; font-weight:700;">Analisi Strategica</span>
+                <h3 class="ai-chat-header-title">EduTrack AI</h3>
+                <span class="ai-chat-header-sub">Assistente Scolastico</span>
             </div>
         </div>
-        <div class="ai-ins-actions">
-            <button id="ai-ins-close" class="ai-ins-btn"><i class="fa-solid fa-xmark"></i></button>
-        </div>
+        <button id="ai-ins-close" class="ai-chat-close"><i class="fa-solid fa-xmark"></i></button>
     </div>
 
-    <div class="ai-ins-scroll">
-        <div id="ai-ins-loader" class="ai-ins-loader" style="display:flex;">
-            <div class="ai-orb-pulse"></div>
-            <p style="font-size:1.1rem; font-weight:800; color:var(--c-text);">Generazione in corso...</p>
-            <p style="font-size:0.85rem; color:var(--c-muted); font-weight:600; line-height:1.4;">EduTrack AI sta valutando rendimento, orari e agenda imminente per consigliarti al meglio.</p>
-        </div>
-        
-        <div id="ai-ins-error" class="ai-card" style="display:none; border-left:4px solid var(--c-danger);">
-            <p style="color:var(--c-danger); font-size:0.95rem; font-weight:700;" id="ai-ins-error-text">Errore.</p>
-            <button id="ai-ins-retry" class="btn-pill" style="margin-top:12px; font-size:0.8rem; height: 32px;"><i class="fa-solid fa-rotate-right"></i> Riprova</button>
-        </div>
+    <div class="ai-chat-messages" id="ai-chat-messages">
+        <!-- Chat messages will be rendered here by JS -->
+    </div>
 
-        <div id="ai-ins-content" class="ai-ins-content" style="display:none;">
-            <div class="ai-card ai-motivational">
-                <i class="fa-solid fa-quote-left"></i>
-                <p id="ai-motivazione">...</p>
-            </div>
-
-            <div class="ai-card">
-                <div class="ai-card-head"><i class="fa-solid fa-fire" style="color:var(--c-danger);"></i> Priorità Assolute</div>
-                <ul id="ai-priorita" class="ai-list warning-list"></ul>
-            </div>
-
-            <div class="ai-card">
-                <div class="ai-card-head"><i class="fa-solid fa-crosshairs" style="color:var(--c-warn);"></i> Aree Critiche</div>
-                <ul id="ai-focus" class="ai-list info-list"></ul>
-            </div>
-
-            <div class="ai-card ai-advice">
-                <div class="ai-card-head"><i class="fa-solid fa-lightbulb" style="color:var(--c-ok);"></i> Strategia Consigliata</div>
-                <p id="ai-consiglio">...</p>
-            </div>
-            
-            <button id="ai-ins-refresh" class="btn-pill" style="width:100%; justify-content:center; margin-top:20px; font-size: 0.9rem;">
-                <i class="fa-solid fa-rotate-right"></i> Ricalcola Analisi
-            </button>
-        </div>
+    <div class="ai-chat-input-bar">
+        <input type="text" id="ai-chat-input" placeholder="Scrivi un messaggio…" autocomplete="off">
+        <button id="ai-chat-send" class="ai-chat-send-btn" title="Invia"><i class="fa-solid fa-paper-plane"></i></button>
     </div>
 </div>
 <div id="ai-ins-overlay" class="ai-ins-overlay"></div>

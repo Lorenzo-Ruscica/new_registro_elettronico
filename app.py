@@ -232,6 +232,50 @@ Oggi è il: {context_data.get('oggi', '')}
     # Se il loop finisce significa che tutti hanno dato 404
     return jsonify({"success": False, "error": "Errore API: 404 - Nessun modello Gemini trovato o supportato con questa chiave."})
 
+@app.route("/api/ai/chat", methods=["POST"])
+def ai_chat():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    data = request.json
+    api_key = os.environ.get("GEMINI_API_KEY", "")
+    if not api_key:
+        return jsonify({"success": False, "error": "Chiave API Mancante."})
+    
+    user_message = data.get("message", "")
+    context_data = data.get("context", {})
+    
+    system_prompt = f"""Sei EduTrack AI, l'assistente scolastico personale dello studente {context_data.get('nome', 'Studente')}.
+Rispondi in italiano, in modo amichevole, conciso e utile.
+Hai accesso ai dati scolastici dello studente:
+- Voti recenti: {context_data.get('voti', 'non disponibili')}
+- Agenda: {context_data.get('agenda', 'non disponibile')}
+- Argomenti/Compiti: {context_data.get('argomenti', 'non disponibili')}
+- Data di oggi: {context_data.get('oggi', '')}
+Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
+    
+    headers = {"Content-Type": "application/json"}
+    payload = {
+        "system_instruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"parts": [{"text": user_message}]}],
+        "generationConfig": {"temperature": 0.7}
+    }
+    
+    models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-latest", "gemini-pro"]
+    for model_name in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        try:
+            r = requests.post(url, json=payload, headers=headers)
+            if r.status_code == 200:
+                resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
+                return jsonify({"success": True, "reply": resp_txt})
+            elif r.status_code == 404:
+                continue
+            else:
+                return jsonify({"success": False, "error": f"Errore API: {r.status_code}"})
+        except Exception as e:
+            return jsonify({"success": False, "error": str(e)})
+    return jsonify({"success": False, "error": "Nessun modello AI disponibile."})
+
 @app.route('/api/share/generate', methods=['POST'])
 def generate_share_code():
     if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401

@@ -41,6 +41,27 @@ function truncate(str, n = 50) {
     return str && str.length > n ? str.substring(0, n) + '…' : (str || '');
 }
 
+/**
+ * Genera un empty state unificato e omogeneo per tutte le sezioni.
+ * @param {string} icon     - Classe FontAwesome (es. 'fa-solid fa-star-half-stroke')
+ * @param {string} title    - Titolo (es. 'Nessun voto')
+ * @param {string} subtitle - Sottotitolo descrittivo
+ * @param {object} opts     - { colspan: N per contesto <tbody>, positive: true per colore verde }
+ */
+function emptyStateHTML(icon, title, subtitle, opts = {}) {
+    const accentClass = opts.positive ? 'empty-state--positive' : '';
+    const inner = `
+        <div class="empty-state ${accentClass}">
+            <div class="empty-state-icon"><i class="${icon}"></i></div>
+            <div class="empty-state-title">${title}</div>
+            <div class="empty-state-sub">${subtitle}</div>
+        </div>`;
+    if (opts.colspan) {
+        return `<tr><td colspan="${opts.colspan}" style="padding:0;border:none">${inner}</td></tr>`;
+    }
+    return inner;
+}
+
 function formatDate(str) {
     if (!str) return '—';
     try { 
@@ -554,6 +575,49 @@ async function runSync(showUI = true) {
     }
 })();
 
+/**
+ * Rileva se il registro è stato svuotato (anno concluso).
+ * Mostra l'overlay "Anno Concluso" con l'anno scolastico prossimo
+ * calcolato automaticamente. Si disattiva appena c'è anche solo
+ * un voto, un argomento/compito, o un evento in agenda.
+ */
+function checkAnnoConclusoMode(data) {
+    const overlay = $('anno-concluso-overlay');
+    const dashSection = $('view-dashboard');
+    if (!overlay || !dashSection) return;
+
+    const voti = Array.isArray(data.voti) ? data.voti : [];
+    const argomenti = Array.isArray(data.argomenti) ? data.argomenti : [];
+    const agenda = Array.isArray(data.agenda) ? data.agenda : [];
+
+    const hasContent = voti.length > 0 || argomenti.length > 0 || agenda.length > 0;
+
+    if (hasContent) {
+        // Ci sono dati — nascondi overlay
+        overlay.style.display = 'none';
+        dashSection.classList.remove('anno-concluso-active');
+        return;
+    }
+
+    // Registro vuoto → calcola il prossimo anno scolastico
+    const now = new Date();
+    const month = now.getMonth() + 1; // 1-12
+    const year = now.getFullYear();
+    // L'anno scolastico parte a settembre.
+    // Se siamo tra gennaio e agosto, il prossimo anno è year/year+1
+    // Se siamo tra settembre e dicembre, il prossimo anno è year/year+1 (siamo già nel nuovo anno)
+    // Ma se il registro è vuoto a settembre+, probabilmente stiamo per iniziare quest'anno
+    const startYear = month >= 9 ? year : year;
+    const endYear = startYear + 1;
+
+    const yearLabel = `${startYear} / ${endYear}`;
+    const yearEl = $('anno-concluso-year');
+    if (yearEl) yearEl.textContent = yearLabel;
+
+    overlay.style.display = '';
+    dashSection.classList.add('anno-concluso-active');
+}
+
 function populateAll(data) {
     State.data = data;
     updateDynamicTheme();
@@ -574,6 +638,9 @@ function populateAll(data) {
             }
         }
     }
+
+    // Controlla se il registro è vuoto → Anno Concluso
+    checkAnnoConclusoMode(data);
 
     populateDashboard(data);
     populateVoti(data.voti);
@@ -619,6 +686,9 @@ function populateDashboard(data) {
     if (recentVotiEl) {
         recentVotiEl.innerHTML = '';
         const recentVoti = [...data.voti].slice(0, 4);
+        if (!recentVoti.length) {
+            recentVotiEl.innerHTML = emptyStateHTML('fa-solid fa-star-half-stroke', 'Nessun voto', 'I voti appariranno qui non appena saranno registrati.');
+        }
         recentVoti.forEach(v => {
             const n = parseVoto(v.voto);
             const cls = votoClass(n);
@@ -638,7 +708,7 @@ function populateDashboard(data) {
     agendaEl.innerHTML = '';
     const items = data.agenda.slice(0, 5);
     if (!items.length) {
-        agendaEl.innerHTML = `<li class="ev-item"><div class="ev-body"><div class="ev-title" style="color:var(--c-muted)">Nessun impegno in agenda</div></div></li>`;
+        agendaEl.innerHTML = `<li>${emptyStateHTML('fa-regular fa-calendar-days', 'Nessun impegno', 'L\'agenda è vuota, nessun evento programmato.')}</li>`;
     } else {
         items.forEach(a => {
             const isVerifica = /ver/i.test(a.tipo);
@@ -705,7 +775,7 @@ function renderSubjectBars(voti) {
     }
 
     if (entries.length === 0) {
-        sbEl.innerHTML = `<div style="text-align:center;padding:24px;color:var(--c-muted);font-weight:600">Nessun voto in questo periodo.</div>`;
+        sbEl.innerHTML = emptyStateHTML('fa-solid fa-chart-bar', 'Nessun voto nel periodo', 'Non ci sono voti registrati per il periodo selezionato.');
         return;
     }
 
@@ -740,7 +810,7 @@ function renderVotiTable(voti) {
     const tbody = $('voti-body');
     tbody.innerHTML = '';
     if (!voti.length) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--c-muted)">Nessun voto registrato.</td></tr>`;
+        tbody.innerHTML = emptyStateHTML('fa-solid fa-star-half-stroke', 'Nessun voto registrato', 'I voti compariranno qui quando saranno disponibili.', {colspan: 5});
         return;
     }
     voti.forEach(v => {
@@ -792,7 +862,7 @@ function renderAgenda(agenda, filter) {
     });
 
     if (!filtered.length) {
-        cont.innerHTML = `<p style="color:var(--c-muted);padding:20px">Nessun evento trovato.</p>`;
+        cont.innerHTML = emptyStateHTML('fa-regular fa-calendar-xmark', 'Nessun evento trovato', 'Non ci sono eventi per il filtro selezionato.');
         return;
     }
 
@@ -929,10 +999,7 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
     if (filterMateria !== 'all')  items = items.filter(a => a.materia === filterMateria);
 
     if (!items.length) {
-        tl.innerHTML = `<div class="card" style="padding:40px; text-align:center; color:var(--c-muted);">
-            <i class="fa-solid fa-calendar-xmark" style="font-size:2rem; margin-bottom:12px; display:block; opacity:0.5;"></i>
-            Nessun argomento o compito trovato.
-        </div>`;
+        tl.innerHTML = emptyStateHTML('fa-solid fa-book-open', 'Nessun argomento o compito', 'Non ci sono argomenti o compiti per il filtro selezionato.');
         return;
     }
 
@@ -1201,7 +1268,7 @@ function populateAssenze(assenze) {
         setTimeout(() => {
             tbody.innerHTML = '';
             if (!list.length) {
-                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--c-muted)">Nessun risultato.</td></tr>`;
+                tbody.innerHTML = emptyStateHTML('fa-solid fa-user-check', 'Nessuna assenza trovata', 'Non ci sono assenze per il filtro selezionato.', {colspan: 6});
                 tbody.style.opacity = '1';
                 return;
             }
@@ -1250,12 +1317,7 @@ function populateNote(note) {
     const cont = $('note-body');
     cont.innerHTML = '';
     if (!note || !note.length) {
-        cont.innerHTML = `
-        <div class="note-card" style="border-left-color:var(--c-ok);border-color:var(--c-ok-l)">
-            <i class='fa-solid fa-face-smile' style="color:var(--c-ok)"></i>
-            <div><div class="note-head" style="color:var(--c-ok)">Nessuna nota disciplinare</div>
-            <div class="note-text" style="font-style:normal">Condotta esemplare, nessuna annotazione nel registro.</div></div>
-        </div>`;
+        cont.innerHTML = emptyStateHTML('fa-solid fa-face-smile', 'Nessuna nota disciplinare', 'Condotta esemplare! Nessuna annotazione nel registro.', {positive: true});
         return;
     }
     note.forEach(n => {
@@ -1288,14 +1350,7 @@ function renderNotizie(lista) {
     cont.innerHTML = '';
     
     if (!lista || lista.length === 0) {
-        cont.innerHTML = `
-        <div class="note-card" style="border-left-color:var(--c-muted);border-color:var(--c-surface-3)">
-            <i class='fa-solid fa-inbox' style="color:var(--c-muted)"></i>
-            <div>
-                <div class="note-head" style="color:var(--c-muted)">Nessuna notizia</div>
-                <div class="note-text" style="font-style:normal">Non hai messaggi o comunicazioni in arrivo.</div>
-            </div>
-        </div>`;
+        cont.innerHTML = emptyStateHTML('fa-solid fa-envelope', 'Nessuna notizia', 'Non hai messaggi o comunicazioni in arrivo.');
         return;
     }
     
@@ -1768,7 +1823,7 @@ function renderOrario() {
     container.innerHTML = '';
     
     if (allOrario.length === 0) {
-        container.innerHTML = '<div style="color:var(--c-muted); padding:20px;">Nessun orario trovato.</div>';
+        container.innerHTML = emptyStateHTML('fa-solid fa-clock', 'Nessun orario trovato', 'L\'orario scolastico non è ancora disponibile.');
         return;
     }
     
@@ -1808,7 +1863,7 @@ function renderOrario() {
     });
     
     if (container.innerHTML === '') {
-        container.innerHTML = '<div style="color:var(--c-muted); padding:20px;">Nessuna materia per il filtro selezionato.</div>';
+        container.innerHTML = emptyStateHTML('fa-solid fa-clock', 'Nessuna materia', 'Nessuna materia corrisponde al filtro selezionato.');
     }
 }
 
@@ -1827,7 +1882,7 @@ function renderCorsi() {
     container.innerHTML = '';
     
     if (allCorsi.length === 0) {
-        container.innerHTML = '<div style="color:var(--c-muted); padding:20px;">Nessun corso trovato.</div>';
+        container.innerHTML = emptyStateHTML('fa-solid fa-chalkboard-user', 'Nessun corso trovato', 'Non ci sono corsi disponibili al momento.');
         return;
     }
     
@@ -1870,7 +1925,7 @@ function renderCorsi() {
     });
     
     if (renderedCount === 0) {
-        container.innerHTML = '<div style="color:var(--c-muted); padding:20px;">Nessun corso soddisfa il filtro.</div>';
+        container.innerHTML = emptyStateHTML('fa-solid fa-chalkboard-user', 'Nessun corso trovato', 'Nessun corso corrisponde al filtro selezionato.');
     }
 }
 
@@ -1962,13 +2017,34 @@ $('clear-search').addEventListener('click', () => {
 const aiPanel = $('ai-insights-panel');
 const aiOverlay = $('ai-ins-overlay');
 const aiClose = $('ai-ins-close');
+const aiChatMessages = $('ai-chat-messages');
+const aiChatInput = $('ai-chat-input');
+const aiChatSend = $('ai-chat-send');
+
+const aiChatHistory = []; // {role:'ai'|'user', content:string, type:'insight'|'text'}
+let aiInsightsFetched = false;
+
+function getAiContext() {
+    return {
+        nome: (State.data && State.data.utente) ? State.data.utente.name : 'Studente',
+        voti: (State.data && State.data.voti) ? State.data.voti.slice(0, 15).map(v => `${v.materia}:${v.voto}`).join(',') : '',
+        agenda: (State.data && State.data.agenda) ? State.data.agenda.slice(0, 5).map(a => `${a.data}:${a.titolo}`).join('|') : '',
+        argomenti: (State.data && State.data.argomenti) ? State.data.argomenti.slice(0, 5).map(a => `${a.data}:${a.materia}`).join('|') : '',
+        oggi: new Date().toLocaleDateString('it-IT')
+    };
+}
+
+function getTimeNow() {
+    return new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+}
 
 const openAiPanel = () => {
     aiPanel.classList.add('active');
     aiOverlay.classList.add('active');
-    if (!$('ai-motivazione').textContent || $('ai-motivazione').textContent === '...') {
+    if (!aiInsightsFetched && aiChatHistory.length === 0) {
         fetchAiInsights();
     }
+    setTimeout(() => aiChatInput && aiChatInput.focus(), 400);
 };
 
 const closeAiPanel = () => {
@@ -1982,25 +2058,99 @@ if (aiBtnMain) aiBtnMain.addEventListener('click', openAiPanel);
 const aiFabAlternative = $('ai-fab');
 if (aiFabAlternative) aiFabAlternative.addEventListener('click', openAiPanel);
 
-if(aiClose) aiClose.addEventListener('click', closeAiPanel);
-if(aiOverlay) aiOverlay.addEventListener('click', closeAiPanel);
-$('ai-ins-retry').addEventListener('click', fetchAiInsights);
-$('ai-ins-refresh').addEventListener('click', fetchAiInsights);
+if (aiClose) aiClose.addEventListener('click', closeAiPanel);
+if (aiOverlay) aiOverlay.addEventListener('click', closeAiPanel);
+
+function renderMessage(role, content, type) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `ai-msg ai-msg--${role}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'ai-msg-content';
+
+    if (type === 'insight' && role === 'ai') {
+        bubble.innerHTML = content; // Already formatted HTML
+    } else {
+        bubble.textContent = content;
+    }
+
+    const time = document.createElement('div');
+    time.className = 'ai-msg-time';
+    time.textContent = getTimeNow();
+
+    wrapper.appendChild(bubble);
+    wrapper.appendChild(time);
+    aiChatMessages.appendChild(wrapper);
+
+    aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+    return wrapper;
+}
+
+function showTypingIndicator() {
+    const typing = document.createElement('div');
+    typing.className = 'ai-typing';
+    typing.id = 'ai-typing-indicator';
+    typing.innerHTML = '<div class="ai-typing-dot"></div><div class="ai-typing-dot"></div><div class="ai-typing-dot"></div>';
+    aiChatMessages.appendChild(typing);
+    aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+    return typing;
+}
+
+function removeTypingIndicator() {
+    const el = $('ai-typing-indicator');
+    if (el) el.remove();
+}
+
+function buildInsightCardHTML(insights) {
+    const motivazione = insights.motivazione || "Continua così, ogni passo è una vittoria!";
+    const priorita = insights.priorita || [];
+    const focusMaterie = insights.focus_materie || [];
+    const consiglio = insights.consiglio_studio || "Mantieni una routine logica e organizzata.";
+
+    let html = '<div class="ai-insight-card">';
+
+    // Motivazione section
+    html += '<div class="ai-ic-section">';
+    html += '<div class="ai-ic-label"><i class="fa-solid fa-quote-left"></i> Motivazione</div>';
+    html += `<div class="ai-ic-quote">${motivazione}</div>`;
+    html += '</div>';
+
+    // Priorità section
+    if (priorita.length) {
+        html += '<div class="ai-ic-section">';
+        html += '<div class="ai-ic-label"><i class="fa-solid fa-fire" style="color:var(--c-danger)"></i> Priorità</div>';
+        html += '<ol class="ai-ic-list danger">';
+        priorita.forEach((p, i) => { html += `<li><span style="font-weight:800;color:var(--c-danger);min-width:18px;">${i+1}.</span> ${p}</li>`; });
+        html += '</ol></div>';
+    }
+
+    // Focus materie section
+    if (focusMaterie.length) {
+        html += '<div class="ai-ic-section">';
+        html += '<div class="ai-ic-label"><i class="fa-solid fa-crosshairs" style="color:var(--c-warn)"></i> Aree Critiche</div>';
+        html += '<ul class="ai-ic-list warn">';
+        focusMaterie.forEach(f => { html += `<li><i class="fa-solid fa-triangle-exclamation" style="color:var(--c-warn);margin-top:2px;font-size:0.75rem;"></i> ${f}</li>`; });
+        html += '</ul></div>';
+    }
+
+    // Consiglio section
+    html += '<div class="ai-ic-section">';
+    html += '<div class="ai-ic-label"><i class="fa-solid fa-lightbulb" style="color:var(--c-ok)"></i> Strategia</div>';
+    html += `<div class="ai-ic-tip">${consiglio}</div>`;
+    html += '</div>';
+
+    // Refresh button
+    html += '<button class="ai-ic-refresh" onclick="fetchAiInsights()"><i class="fa-solid fa-rotate-right"></i> Ricalcola Analisi</button>';
+
+    html += '</div>';
+    return html;
+}
 
 async function fetchAiInsights() {
-    $('ai-ins-content').style.display = 'none';
-    $('ai-ins-error').style.display = 'none';
-    $('ai-ins-loader').style.display = 'flex';
-    
-    
-    const context = {
-        nome: (State.data && State.data.utente) ? State.data.utente.name : 'Studente',
-        voti: (State.data && State.data.voti) ? State.data.voti.slice(0, 15).map(v => `${v.materia}:${v.voto}`).join(',') : '',
-        agenda: (State.data && State.data.agenda) ? State.data.agenda.slice(0, 5).map(a => `${a.data}:${a.titolo}`).join('|') : '',
-        argomenti: (State.data && State.data.argomenti) ? State.data.argomenti.slice(0, 5).map(a => `${a.data}:${a.materia}`).join('|') : '',
-        oggi: new Date().toLocaleDateString('it-IT')
-    };
-    
+    const typing = showTypingIndicator();
+
+    const context = getAiContext();
+
     try {
         const res = await fetch('/api/insights', {
             method: 'POST',
@@ -2008,54 +2158,79 @@ async function fetchAiInsights() {
             body: JSON.stringify({ context: context })
         });
         const data = await res.json();
-        
+
+        removeTypingIndicator();
+
         if (data.success && data.insights) {
-            renderAiInsights(data.insights);
-            $('ai-ins-loader').style.display = 'none';
-            $('ai-ins-content').style.display = 'flex';
+            const cardHTML = buildInsightCardHTML(data.insights);
+            const msgContent = '<span style="display:block;margin-bottom:8px;font-weight:700;">📊 Ecco la tua analisi strategica:</span>' + cardHTML;
+            renderMessage('ai', msgContent, 'insight');
+            aiChatHistory.push({ role: 'ai', content: msgContent, type: 'insight' });
+            aiInsightsFetched = true;
         } else {
-            throw new Error(data.error || "Formato invalido.");
+            const errMsg = '❌ ' + (data.error || 'Errore nel generare le analisi.');
+            renderMessage('ai', errMsg, 'text');
+            aiChatHistory.push({ role: 'ai', content: errMsg, type: 'text' });
         }
     } catch (err) {
         console.error(err);
-        $('ai-ins-loader').style.display = 'none';
-        $('ai-ins-error').style.display = 'block';
-        $('ai-ins-error-text').textContent = err.message || "Errore di connessione a EduTrack AI.";
+        removeTypingIndicator();
+        const errMsg = '❌ Errore di connessione a EduTrack AI.';
+        renderMessage('ai', errMsg, 'text');
+        aiChatHistory.push({ role: 'ai', content: errMsg, type: 'text' });
     }
 }
 
-function renderAiInsights(insights) {
-    $('ai-motivazione').textContent = insights.motivazione || "Continua così, ogni passo è una vittoria!";
-    
-    
-    const ulPriorita = $('ai-priorita');
-    ulPriorita.innerHTML = '';
-    if (insights.priorita && insights.priorita.length) {
-        insights.priorita.forEach(p => {
-            const li = document.createElement('li');
-            li.innerHTML = p;
-            ulPriorita.appendChild(li);
+async function sendChatMessage() {
+    const text = aiChatInput.value.trim();
+    if (!text) return;
+
+    // Add user bubble
+    renderMessage('user', text, 'text');
+    aiChatHistory.push({ role: 'user', content: text, type: 'text' });
+    aiChatInput.value = '';
+    aiChatSend.disabled = true;
+
+    // Show typing
+    showTypingIndicator();
+
+    try {
+        const res = await fetch('/api/ai/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: text, context: getAiContext() })
         });
-    } else {
-        ulPriorita.innerHTML = '<li>Nessuna priorità urgente al momento!</li>';
+        const data = await res.json();
+        removeTypingIndicator();
+
+        if (data.success && data.reply) {
+            renderMessage('ai', data.reply, 'text');
+            aiChatHistory.push({ role: 'ai', content: data.reply, type: 'text' });
+        } else {
+            const errMsg = '❌ ' + (data.error || 'Errore nella risposta.');
+            renderMessage('ai', errMsg, 'text');
+            aiChatHistory.push({ role: 'ai', content: errMsg, type: 'text' });
+        }
+    } catch (err) {
+        console.error(err);
+        removeTypingIndicator();
+        const errMsg = '❌ Errore di connessione.';
+        renderMessage('ai', errMsg, 'text');
+        aiChatHistory.push({ role: 'ai', content: errMsg, type: 'text' });
     }
 
-    
-    const ulFocus = $('ai-focus');
-    ulFocus.innerHTML = '';
-    if (insights.focus_materie && insights.focus_materie.length) {
-        insights.focus_materie.forEach(f => {
-            const li = document.createElement('li');
-            li.innerHTML = f;
-            ulFocus.appendChild(li);
-        });
-    } else {
-        ulFocus.innerHTML = '<li>Nessun punto critico rilevato.</li>';
-    }
-
-    
-    $('ai-consiglio').textContent = insights.consiglio_studio || "Mantieni una routine logica e organizzata.";
+    aiChatSend.disabled = false;
+    aiChatInput.focus();
 }
+
+// Event listeners
+if (aiChatSend) aiChatSend.addEventListener('click', sendChatMessage);
+if (aiChatInput) aiChatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+    }
+});
 
 let marcoInterval = null;
 const marcoBtn = $('marco-mode-btn');
