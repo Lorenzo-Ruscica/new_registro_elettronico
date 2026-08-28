@@ -610,44 +610,225 @@ def cron_check_updates():
                             "voto": voto_val
                         })
 
-                # 2. Diffing Compiti / Assegnazioni
+                # 2. Diffing Compiti & Argomenti
                 old_argomenti = old_data.get("argomenti", [])
-                old_compiti_set = {
+                old_argomenti_set = {
                     (
                         a.get("materia", ""),
                         a.get("data", ""),
-                        a.get("contenuto", "")
+                        a.get("contenuto", ""),
+                        a.get("tipo", "")
                     )
-                    for a in old_argomenti if isinstance(a, dict) and a.get("tipo") == "assegnazione"
+                    for a in old_argomenti if isinstance(a, dict)
                 }
 
                 new_argomenti = fresh_data.get("argomenti", [])
                 for a in new_argomenti:
-                    if not isinstance(a, dict) or a.get("tipo") != "assegnazione":
+                    if not isinstance(a, dict):
                         continue
+                    tipo_arg = a.get("tipo", "argomento")
                     a_key = (
                         a.get("materia", ""),
                         a.get("data", ""),
-                        a.get("contenuto", "")
+                        a.get("contenuto", ""),
+                        tipo_arg
                     )
-                    if a_key not in old_compiti_set:
+                    if a_key not in old_argomenti_set:
                         materia = a.get("materia", "Materia")
-                        data_compito = a.get("data", "")
+                        data_str = a.get("data", "").strip()
                         contenuto = a.get("contenuto", "").strip()
-                        title = f"Nuovo Compito: {materia}"
-                        message = f"Per il {data_compito}: {contenuto}"
+                        docente = a.get("docente", "").strip()
+
+                        if tipo_arg == "assegnazione":
+                            title = f"Nuovo Compito: {materia}"
+                            message = f"Per il {data_str}: {contenuto}" if data_str else f"Compito: {contenuto}"
+                            item_type = "compito"
+                        else:
+                            title = f"Nuovo Argomento: {materia}"
+                            doc_txt = f" - Prof. {docente}" if docente else ""
+                            message = f"({data_str}): {contenuto}{doc_txt}" if data_str else f"{contenuto}{doc_txt}"
+                            item_type = "argomento"
+
                         send_push_notification(
                             user_hash,
                             title,
                             message,
-                            data_payload={"view": "argomenti", "materia": materia}
+                            data_payload={"view": "compiti", "materia": materia}
                         )
                         notifications_count += 1
                         notified_items.append({
-                            "type": "compito",
+                            "type": item_type,
                             "user_hash": user_hash,
                             "materia": materia,
-                            "data": data_compito
+                            "data": data_str
+                        })
+
+                # 3. Diffing Agenda
+                old_agenda = old_data.get("agenda", [])
+                old_agenda_set = {
+                    (
+                        ag.get("data", ""),
+                        ag.get("titolo", ""),
+                        ag.get("tipo", ""),
+                        ag.get("docente", "")
+                    )
+                    for ag in old_agenda if isinstance(ag, dict)
+                }
+
+                new_agenda = fresh_data.get("agenda", [])
+                for ag in new_agenda:
+                    if not isinstance(ag, dict):
+                        continue
+                    ag_key = (
+                        ag.get("data", ""),
+                        ag.get("titolo", ""),
+                        ag.get("tipo", ""),
+                        ag.get("docente", "")
+                    )
+                    if ag_key not in old_agenda_set:
+                        data_ag = ag.get("data", "").strip()
+                        titolo_ag = ag.get("titolo", "Nuovo Evento").strip()
+                        orario_ag = ag.get("orario", "").strip()
+                        docente_ag = ag.get("docente", "").strip()
+
+                        title = f"Agenda: {titolo_ag}"
+                        dettagli = []
+                        if data_ag:
+                            dettagli.append(f"Data: {data_ag}")
+                        if orario_ag:
+                            dettagli.append(f"Ore {orario_ag}")
+                        if docente_ag:
+                            dettagli.append(f"Prof. {docente_ag}")
+                        message = " | ".join(dettagli) if dettagli else titolo_ag
+
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "agenda", "data": data_ag}
+                        )
+                        notifications_count += 1
+                        notified_items.append({
+                            "type": "agenda",
+                            "user_hash": user_hash,
+                            "titolo": titolo_ag,
+                            "data": data_ag
+                        })
+
+                # 4. Diffing Notizie & Comunicazioni
+                old_notizie = old_data.get("notizie", [])
+                old_notizie_set = {
+                    (
+                        n.get("id_tread") or n.get("oggetto", ""),
+                        n.get("mittente", ""),
+                        n.get("data", "")
+                    )
+                    for n in old_notizie if isinstance(n, dict)
+                }
+
+                new_notizie = fresh_data.get("notizie", [])
+                for n in new_notizie:
+                    if not isinstance(n, dict):
+                        continue
+                    n_key = (
+                        n.get("id_tread") or n.get("oggetto", ""),
+                        n.get("mittente", ""),
+                        n.get("data", "")
+                    )
+                    if n_key not in old_notizie_set:
+                        mittente = n.get("mittente", "Scuola").strip()
+                        oggetto = n.get("oggetto", "Nuova Comunicazione").strip()
+                        data_notizia = n.get("data", "").strip()
+
+                        title = f"Comunicazione: {mittente}"
+                        message = f"{oggetto}" + (f" ({data_notizia})" if data_notizia else "")
+
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")}
+                        )
+                        notifications_count += 1
+                        notified_items.append({
+                            "type": "notizia",
+                            "user_hash": user_hash,
+                            "mittente": mittente,
+                            "oggetto": oggetto
+                        })
+
+                # 5. Diffing Assenze & Ritardi
+                old_assenze = old_data.get("assenze", [])
+                old_assenze_set = {
+                    (
+                        ass.get("data", ""),
+                        ass.get("tipo", ""),
+                        ass.get("descrizione", "")
+                    )
+                    for ass in old_assenze if isinstance(ass, dict)
+                }
+
+                new_assenze = fresh_data.get("assenze", [])
+                for ass in new_assenze:
+                    if not isinstance(ass, dict):
+                        continue
+                    ass_key = (
+                        ass.get("data", ""),
+                        ass.get("tipo", ""),
+                        ass.get("descrizione", "")
+                    )
+                    if ass_key not in old_assenze_set:
+                        tipo_ass = ass.get("tipo", "Assenza").strip()
+                        data_ass = ass.get("data", "").strip()
+                        desc_ass = ass.get("descrizione", "").strip()
+                        giustificata = ass.get("giustificata", False)
+
+                        title = f"Registro: {tipo_ass}"
+                        giust_txt = " • Giustificata" if giustificata else " • Da giustificare"
+                        dett_txt = f" ({desc_ass})" if desc_ass else ""
+                        message = f"Registrata {tipo_ass} il {data_ass}{dett_txt}{giust_txt}"
+
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "assenze"}
+                        )
+                        notifications_count += 1
+                        notified_items.append({
+                            "type": "assenza",
+                            "user_hash": user_hash,
+                            "tipo": tipo_ass,
+                            "data": data_ass
+                        })
+
+                # 6. Diffing Note Disciplinari
+                old_note = old_data.get("note", [])
+                old_note_set = {
+                    nt.get("contenuto", "").strip()
+                    for nt in old_note if isinstance(nt, dict)
+                }
+
+                new_note = fresh_data.get("note", [])
+                for nt in new_note:
+                    if not isinstance(nt, dict):
+                        continue
+                    testo_nota = nt.get("contenuto", "").strip()
+                    if testo_nota and testo_nota not in old_note_set:
+                        title = "Nuova Nota Disciplinare"
+                        message = testo_nota[:120] + ("..." if len(testo_nota) > 120 else "")
+
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "note"}
+                        )
+                        notifications_count += 1
+                        notified_items.append({
+                            "type": "nota",
+                            "user_hash": user_hash,
+                            "testo": testo_nota
                         })
 
                 # Aggiornamento cache e database con il nuovo snapshot
