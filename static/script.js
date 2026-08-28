@@ -4043,3 +4043,129 @@ async function exportRegistroZip() {
         if (origLabel) origLabel.textContent = 'Esporta ZIP';
     }
 }
+
+// ── Notification Preferences Modal Controller ────────────────────────────────
+const notifyPrefsModal = $('notify-prefs-modal');
+const openNotifyBtn = $('open-notify-modal-btn');
+const closeNotifyBtn = $('close-notify-modal-btn');
+const closeNotifyDoneBtn = $('close-notify-modal-done-btn');
+const sendTestPushBtn = $('send-test-push-btn');
+const notifyDot = $('notify-indicator-dot');
+
+const notifyKeys = ['all', 'voti', 'compiti', 'argomenti', 'agenda', 'notizie', 'assenze', 'note'];
+
+function getLocalNotifyPrefs() {
+    try {
+        const saved = JSON.parse(localStorage.getItem('edu-notify-prefs') || '{}');
+        const res = { all: true, voti: true, compiti: true, argomenti: true, agenda: true, notizie: true, assenze: true, note: true };
+        return Object.assign(res, saved);
+    } catch (e) {
+        return { all: true, voti: true, compiti: true, argomenti: true, agenda: true, notizie: true, assenze: true, note: true };
+    }
+}
+
+function updateNotifyUI() {
+    const prefs = getLocalNotifyPrefs();
+    notifyKeys.forEach(k => {
+        const el = $('notify-pref-' + k);
+        if (el) el.checked = Boolean(prefs[k]);
+    });
+
+    const catsWrap = $('notify-categories-wrap');
+    if (catsWrap) {
+        catsWrap.style.opacity = prefs.all ? '1' : '0.4';
+        catsWrap.style.pointerEvents = prefs.all ? 'auto' : 'none';
+    }
+
+    if (openNotifyBtn) {
+        const hasAnyEnabled = prefs.all && (prefs.voti || prefs.compiti || prefs.argomenti || prefs.agenda || prefs.notizie || prefs.assenze || prefs.note);
+        openNotifyBtn.classList.toggle('is-muted', !hasAnyEnabled);
+    }
+}
+
+async function saveNotifyPrefs(prefs) {
+    localStorage.setItem('edu-notify-prefs', JSON.stringify(prefs));
+    updateNotifyUI();
+    try {
+        await fetch('/api/user/notify-preferences', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(prefs)
+        });
+    } catch (e) {
+        console.warn('Sync notify prefs error:', e);
+    }
+}
+
+function openNotifyModal() {
+    if (notifyPrefsModal) {
+        updateNotifyUI();
+        notifyPrefsModal.style.display = 'flex';
+    }
+}
+
+function closeNotifyModal() {
+    if (notifyPrefsModal) {
+        notifyPrefsModal.style.display = 'none';
+    }
+}
+
+if (openNotifyBtn) openNotifyBtn.addEventListener('click', (e) => { e.preventDefault(); openNotifyModal(); });
+if (closeNotifyBtn) closeNotifyBtn.addEventListener('click', closeNotifyModal);
+if (closeNotifyDoneBtn) closeNotifyDoneBtn.addEventListener('click', () => {
+    closeNotifyModal();
+    showToast('🔔 Preferenze notifiche salvate!', 'success');
+});
+
+if (notifyPrefsModal) {
+    notifyPrefsModal.addEventListener('click', (e) => {
+        if (e.target === notifyPrefsModal) closeNotifyModal();
+    });
+}
+
+notifyKeys.forEach(k => {
+    const el = $('notify-pref-' + k);
+    if (el) {
+        el.addEventListener('change', () => {
+            const current = getLocalNotifyPrefs();
+            current[k] = el.checked;
+            saveNotifyPrefs(current);
+        });
+    }
+});
+
+if (sendTestPushBtn) {
+    sendTestPushBtn.addEventListener('click', async () => {
+        sendTestPushBtn.disabled = true;
+        const origText = sendTestPushBtn.innerHTML;
+        sendTestPushBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
+        try {
+            const res = await fetch('/api/user/test-push', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                showToast('🚀 Notifica di prova inviata con successo!', 'success');
+            } else {
+                throw new Error(data.error || 'Errore durante l\'invio');
+            }
+        } catch (err) {
+            showToast('❌ ' + err.message, 'error');
+        } finally {
+            sendTestPushBtn.disabled = false;
+            sendTestPushBtn.innerHTML = origText;
+        }
+    });
+}
+
+(async function initNotifyPrefs() {
+    updateNotifyUI();
+    try {
+        const res = await fetch('/api/user/notify-preferences');
+        if (res.ok) {
+            const data = await res.json();
+            if (data.preferences) {
+                localStorage.setItem('edu-notify-prefs', JSON.stringify(data.preferences));
+                updateNotifyUI();
+            }
+        }
+    } catch (e) {}
+})();

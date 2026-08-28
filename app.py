@@ -93,11 +93,67 @@ def init_db():
                 updated_at TEXT DEFAULT (datetime('now','localtime'))
             )
         """)
+        # Preferenze notifiche utente (categoria per categoria)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_notify_prefs (
+                user_hash  TEXT PRIMARY KEY,
+                prefs_json TEXT NOT NULL,
+                updated_at TEXT DEFAULT (datetime('now','localtime'))
+            )
+        """)
         conn.commit()
 
 
 init_leaderboard_db = init_db
 init_db()
+
+
+DEFAULT_NOTIFY_PREFS = {
+    "all": True,
+    "voti": True,
+    "compiti": True,
+    "argomenti": True,
+    "agenda": True,
+    "notizie": True,
+    "assenze": True,
+    "note": True
+}
+
+def get_user_notify_prefs(user_hash: str) -> dict:
+    if not user_hash:
+        return dict(DEFAULT_NOTIFY_PREFS)
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT prefs_json FROM user_notify_prefs WHERE user_hash = ?",
+                (user_hash,)
+            ).fetchone()
+            if row and row["prefs_json"]:
+                saved = json.loads(row["prefs_json"])
+                res = dict(DEFAULT_NOTIFY_PREFS)
+                res.update(saved)
+                return res
+    except Exception as e:
+        app.logger.warning(f"Errore lettura user_notify_prefs per {user_hash}: {e}")
+    return dict(DEFAULT_NOTIFY_PREFS)
+
+def save_user_notify_prefs(user_hash: str, prefs: dict) -> bool:
+    if not user_hash or not isinstance(prefs, dict):
+        return False
+    try:
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO user_notify_prefs (user_hash, prefs_json, updated_at)
+                VALUES (?, ?, datetime('now','localtime'))
+                ON CONFLICT(user_hash) DO UPDATE SET
+                    prefs_json = excluded.prefs_json,
+                    updated_at = excluded.updated_at
+            """, (user_hash, json.dumps(prefs, ensure_ascii=False)))
+            conn.commit()
+            return True
+    except Exception as e:
+        app.logger.error(f"Errore salvataggio user_notify_prefs per {user_hash}: {e}")
+        return False
 
 
 def get_cached_user_data(user_hash):
@@ -389,6 +445,42 @@ def robots():
 def sitemap():
     return app.send_static_file('sitemap.xml')
 
+@app.route("/api/user/notify-preferences", methods=["GET", "POST"])
+def user_notify_preferences():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user = session['user']
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+
+    if request.method == "POST":
+        data = request.json or {}
+        prefs = get_user_notify_prefs(user_hash)
+        for k in ("all", "voti", "compiti", "argomenti", "agenda", "notizie", "assenze", "note"):
+            if k in data:
+                prefs[k] = bool(data[k])
+        save_user_notify_prefs(user_hash, prefs)
+        return jsonify({"success": True, "preferences": prefs})
+
+    prefs = get_user_notify_prefs(user_hash)
+    return jsonify({"success": True, "preferences": prefs})
+
+@app.route("/api/user/test-push", methods=["POST"])
+def user_test_push():
+    if 'user' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user = session['user']
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    success = send_push_notification(
+        user_hash,
+        "Notifica di Prova — EduTrack",
+        "Le tue notifiche push su EduTrack funzionano alla perfezione! 🎉",
+        data_payload={"view": "dashboard"}
+    )
+    if success:
+        return jsonify({"success": True, "message": "Notifica di prova inviata con successo!"})
+    else:
+        return jsonify({"success": False, "error": "Invio notifica fallito. Verifica i permessi o la configurazione OneSignal."}), 500
+
 @app.route("/api/login", methods=["POST"])
 def login():
     data = request.json or {}
@@ -568,6 +660,17 @@ def cron_check_updates():
                     GLOBAL_CACHE[username] = fresh_data
                     continue
 
+                # Preferenze notifiche studente
+                user_prefs = get_user_notify_prefs(user_hash)
+                allow_all = user_prefs.get("all", True)
+                allow_voti = allow_all and user_prefs.get("voti", True)
+                allow_compiti = allow_all and user_prefs.get("compiti", True)
+                allow_argomenti = allow_all and user_prefs.get("argomenti", True)
+                allow_agenda = allow_all and user_prefs.get("agenda", True)
+                allow_notizie = allow_all and user_prefs.get("notizie", True)
+                allow_assenze = allow_all and user_prefs.get("assenze", True)
+                allow_note = allow_all and user_prefs.get("note", True)
+
                 # 1. Diffing Voti
                 old_voti = old_data.get("voti", [])
                 old_voti_set = {
@@ -596,18 +699,22 @@ def cron_check_updates():
                         desc = v.get("descrizione", "").strip()
                         title = f"Nuovo Voto - {materia}"
                         message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
-                        send_push_notification(
-                            user_hash,
-                            title,
-                            message,
-                            data_payload={"view": "voti", "materia": materia}
-                        )
-                        notifications_count += 1
+                        
+                        if allow_voti:
+                            send_push_notification(
+                                user_hash,
+                                title,
+                                message,
+                                data_payload={"view": "voti", "materia": materia}
+                            )
+                            notifications_count += 1
+                        
                         notified_items.append({
                             "type": "voto",
                             "user_hash": user_hash,
                             "materia": materia,
-                            "voto": voto_val
+                            "voto": voto_val,
+                            "sent": allow_voti
                         })
 
                 # 2. Diffing Compiti & Argomenti
@@ -643,24 +750,29 @@ def cron_check_updates():
                             title = f"Nuovo Compito: {materia}"
                             message = f"Per il {data_str}: {contenuto}" if data_str else f"Compito: {contenuto}"
                             item_type = "compito"
+                            should_send = allow_compiti
                         else:
                             title = f"Nuovo Argomento: {materia}"
                             doc_txt = f" - Prof. {docente}" if docente else ""
                             message = f"({data_str}): {contenuto}{doc_txt}" if data_str else f"{contenuto}{doc_txt}"
                             item_type = "argomento"
+                            should_send = allow_argomenti
 
-                        send_push_notification(
-                            user_hash,
-                            title,
-                            message,
-                            data_payload={"view": "compiti", "materia": materia}
-                        )
-                        notifications_count += 1
+                        if should_send:
+                            send_push_notification(
+                                user_hash,
+                                title,
+                                message,
+                                data_payload={"view": "compiti", "materia": materia}
+                            )
+                            notifications_count += 1
+
                         notified_items.append({
                             "type": item_type,
                             "user_hash": user_hash,
                             "materia": materia,
-                            "data": data_str
+                            "data": data_str,
+                            "sent": should_send
                         })
 
                 # 3. Diffing Agenda
@@ -701,18 +813,21 @@ def cron_check_updates():
                             dettagli.append(f"Prof. {docente_ag}")
                         message = " | ".join(dettagli) if dettagli else titolo_ag
 
-                        send_push_notification(
-                            user_hash,
-                            title,
-                            message,
-                            data_payload={"view": "agenda", "data": data_ag}
-                        )
-                        notifications_count += 1
+                        if allow_agenda:
+                            send_push_notification(
+                                user_hash,
+                                title,
+                                message,
+                                data_payload={"view": "agenda", "data": data_ag}
+                            )
+                            notifications_count += 1
+
                         notified_items.append({
                             "type": "agenda",
                             "user_hash": user_hash,
                             "titolo": titolo_ag,
-                            "data": data_ag
+                            "data": data_ag,
+                            "sent": allow_agenda
                         })
 
                 # 4. Diffing Notizie & Comunicazioni
@@ -743,18 +858,21 @@ def cron_check_updates():
                         title = f"Comunicazione: {mittente}"
                         message = f"{oggetto}" + (f" ({data_notizia})" if data_notizia else "")
 
-                        send_push_notification(
-                            user_hash,
-                            title,
-                            message,
-                            data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")}
-                        )
-                        notifications_count += 1
+                        if allow_notizie:
+                            send_push_notification(
+                                user_hash,
+                                title,
+                                message,
+                                data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")}
+                            )
+                            notifications_count += 1
+
                         notified_items.append({
                             "type": "notizia",
                             "user_hash": user_hash,
                             "mittente": mittente,
-                            "oggetto": oggetto
+                            "oggetto": oggetto,
+                            "sent": allow_notizie
                         })
 
                 # 5. Diffing Assenze & Ritardi
@@ -788,18 +906,21 @@ def cron_check_updates():
                         dett_txt = f" ({desc_ass})" if desc_ass else ""
                         message = f"Registrata {tipo_ass} il {data_ass}{dett_txt}{giust_txt}"
 
-                        send_push_notification(
-                            user_hash,
-                            title,
-                            message,
-                            data_payload={"view": "assenze"}
-                        )
-                        notifications_count += 1
+                        if allow_assenze:
+                            send_push_notification(
+                                user_hash,
+                                title,
+                                message,
+                                data_payload={"view": "assenze"}
+                            )
+                            notifications_count += 1
+
                         notified_items.append({
                             "type": "assenza",
                             "user_hash": user_hash,
                             "tipo": tipo_ass,
-                            "data": data_ass
+                            "data": data_ass,
+                            "sent": allow_assenze
                         })
 
                 # 6. Diffing Note Disciplinari
@@ -818,17 +939,20 @@ def cron_check_updates():
                         title = "Nuova Nota Disciplinare"
                         message = testo_nota[:120] + ("..." if len(testo_nota) > 120 else "")
 
-                        send_push_notification(
-                            user_hash,
-                            title,
-                            message,
-                            data_payload={"view": "note"}
-                        )
-                        notifications_count += 1
+                        if allow_note:
+                            send_push_notification(
+                                user_hash,
+                                title,
+                                message,
+                                data_payload={"view": "note"}
+                            )
+                            notifications_count += 1
+
                         notified_items.append({
                             "type": "nota",
                             "user_hash": user_hash,
-                            "testo": testo_nota
+                            "testo": testo_nota,
+                            "sent": allow_note
                         })
 
                 # Aggiornamento cache e database con il nuovo snapshot
