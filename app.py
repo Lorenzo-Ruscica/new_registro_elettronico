@@ -178,9 +178,41 @@ def fetch_data_sequential(api):
     data["timestamp"] = now
     data["last_sync"] = now
     return data
+
+def _format_onesignal_auth(key: str) -> str:
+    if not key:
+        return ""
+    k = key.strip()
+    if k.startswith("Key ") or k.startswith("Bearer ") or k.startswith("Basic "):
+        return k
+    if k.startswith("os_v2_"):
+        return f"Key {k}"
+    return f"Key {k}"
+
+def _execute_onesignal_request(url: str, payload: dict, rest_key: str):
+    """
+    Invia la richiesta a OneSignal provando prima con header 'Key <KEY>' (richiesto per nuove chiavi os_v2_)
+    e facendo fallback su 'Basic <KEY>' per chiavi legacy se necessario.
+    """
+    k = rest_key.strip()
+    primary_auth = _format_onesignal_auth(k)
+    headers = {
+        "Authorization": primary_auth,
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    res = requests.post(url, headers=headers, json=payload, timeout=10)
+    if res.status_code in (401, 403):
+        # Prova alternativa se la prima modalità di autorizzazione viene rifiutata
+        alt_auth = f"Basic {k}" if not primary_auth.startswith("Basic ") else f"Key {k}"
+        headers["Authorization"] = alt_auth
+        retry_res = requests.post(url, headers=headers, json=payload, timeout=10)
+        if retry_res.status_code in (200, 201):
+            return retry_res
+    return res
+
 def send_push_notification(user_hash: str, title: str, message: str, data_payload: dict = None):
     """
-    Invia una notifica push tramite le REST API di OneSignal.
+    Invia una notifica push tramite le REST API di OneSignal a un singolo utente.
     """
     onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID")
     onesignal_rest_key = os.environ.get("ONESIGNAL_REST_KEY")
@@ -189,12 +221,8 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
         return False
 
     url = "https://onesignal.com/api/v1/notifications"
-    headers = {
-        "Authorization": f"Basic {onesignal_rest_key}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
     payload = {
-        "app_id": onesignal_app_id,
+        "app_id": onesignal_app_id.strip(),
         "include_aliases": {"external_id": [user_hash]},
         "target_channel": "push",
         "headings": {"en": title, "it": title},
@@ -204,7 +232,7 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
         payload["data"] = data_payload
 
     try:
-        res = requests.post(url, headers=headers, json=payload, timeout=10)
+        res = _execute_onesignal_request(url, payload, onesignal_rest_key)
         if res.status_code in (200, 201):
             app.logger.info(f"[PUSH] Notifica inviata con successo a {user_hash}: {title}")
             return True
@@ -213,6 +241,8 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
             return False
     except Exception as e:
         app.logger.error(f"[PUSH] Errore rete invio notifica OneSignal: {e}")
+        return False
+
 def send_broadcast_push_notification(title: str, message: str, url: str = None, data_payload: dict = None):
     """
     Invia una notifica push a TUTTI gli utenti registrati su OneSignal.
@@ -224,13 +254,9 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         return False, "OneSignal non configurato sul server (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY mancanti)"
 
     endpoint = "https://onesignal.com/api/v1/notifications"
-    headers = {
-        "Authorization": f"Basic {onesignal_rest_key}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
     payload = {
-        "app_id": onesignal_app_id,
-        "included_segments": ["All", "Total Subscriptions"],
+        "app_id": onesignal_app_id.strip(),
+        "included_segments": ["Total Subscriptions", "All"],
         "target_channel": "push",
         "headings": {"en": title, "it": title},
         "contents": {"en": message, "it": message}
@@ -241,7 +267,7 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         payload["data"] = data_payload
 
     try:
-        res = requests.post(endpoint, headers=headers, json=payload, timeout=10)
+        res = _execute_onesignal_request(endpoint, payload, onesignal_rest_key)
         resp_data = res.json() if res.content else {}
         if res.status_code in (200, 201):
             recipients = resp_data.get("recipients", 0)
