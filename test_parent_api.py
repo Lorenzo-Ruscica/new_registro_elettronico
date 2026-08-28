@@ -58,7 +58,7 @@ print("=== TEST token-based: aggiungi mastercom come query param ===")
 r = requests.get(BASE + "/?mastercom=agnelli-to", headers=app_headers, timeout=8)
 print(f"[{r.status_code}] GET /?mastercom=agnelli-to -> {r.text[:300]}")
 
-print()
+print() 
 print("=== TEST: /api/v3/<mastercom>/ ===")
 for path in ["/agnelli-to/", "/scuole/agnelli-to/"]:
     for method in ["GET", "POST"]:
