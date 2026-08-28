@@ -437,154 +437,186 @@ def get_all_data():
 def cron_check_updates():
     """
     Endpoint di Diffing e Polling per notifiche push automatiche in background.
-    Confronta lo snapshot attuale con l'ultimo salvato per nuovi voti o nuovi compiti.
+    Compatibile con webhook esterni (cron-job.org, GitHub Actions, Vercel).
     """
-    cron_secret = os.environ.get("CRON_SECRET_KEY", os.environ.get("CRON_SECRET", ""))
-    if cron_secret:
-        auth_header = request.headers.get("Authorization", "")
-        x_cron_key = request.headers.get("X-Cron-Key", "")
-        bearer_match = (auth_header == f"Bearer {cron_secret}" or auth_header == cron_secret)
-        if x_cron_key != cron_secret and not bearer_match:
-            return jsonify({"error": "Non autorizzato"}), 401
+    try:
+        cron_secret = os.environ.get("CRON_SECRET_KEY", os.environ.get("CRON_SECRET", ""))
+        if cron_secret:
+            auth_header = request.headers.get("Authorization", "")
+            x_cron_key = request.headers.get("X-Cron-Key", "")
+            query_key = request.args.get("key", "")
+            bearer_match = (auth_header == f"Bearer {cron_secret}" or auth_header == cron_secret)
+            if x_cron_key != cron_secret and not bearer_match and query_key != cron_secret:
+                return jsonify({"error": "Unauthorized"}), 401
 
-    users_to_check = []
-    req_json = request.get_json(silent=True) or {}
-    payload_users = req_json.get("users", [])
-    if payload_users:
-        for u in payload_users:
-            if isinstance(u, dict) and u.get("username") and u.get("password"):
-                users_to_check.append((u["username"], u["password"]))
+        users_to_check = []
+        req_json = request.get_json(silent=True) or {}
+        
+        # 1. Lettura da JSON body (se presente)
+        if isinstance(req_json, dict):
+            if req_json.get("username") and req_json.get("password"):
+                users_to_check.append((req_json["username"].strip(), req_json["password"]))
+            elif req_json.get("users"):
+                for u in req_json.get("users", []):
+                    if isinstance(u, dict) and u.get("username") and u.get("password"):
+                        users_to_check.append((u["username"].strip(), u["password"]))
 
-    # Se non forniti nel body, leggi gli utenti registrati da push_subscribers
-    if not users_to_check:
-        try:
-            with get_db() as conn:
-                rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
-                for r in rows:
-                    if r["username"] and r["password"]:
-                        users_to_check.append((r["username"], r["password"]))
-        except Exception as e:
-            app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
+        # 2. Lettura da query params (se presente via GET)
+        if not users_to_check:
+            q_user = request.args.get("username", "").strip()
+            q_pass = request.args.get("password", "")
+            if q_user and q_pass:
+                users_to_check.append((q_user, q_pass))
 
-    if not users_to_check:
-        return jsonify({
-            "success": True,
-            "message": "Nessun utente da verificare",
-            "checked": 0,
-            "notifications_sent": 0
-        })
+        # 3. Fallback: lettura degli utenti registrati nel database locale
+        if not users_to_check:
+            try:
+                with get_db() as conn:
+                    rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
+                    for r in rows:
+                        if r["username"] and r["password"]:
+                            users_to_check.append((r["username"], r["password"]))
+            except Exception as e:
+                app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
 
-    checked_count = 0
-    notifications_count = 0
-    errors = []
+        if not users_to_check:
+            return jsonify({
+                "success": True,
+                "message": "Nessun utente da verificare",
+                "checked": 0,
+                "notifications_sent": 0,
+                "notified_items": []
+            })
 
-    for username, password in users_to_check:
-        user_hash = hashlib.sha256(username.encode()).hexdigest()[:20]
-        try:
-            api = MastercomAPI(username, password)
-            if not api.login():
-                app.logger.warning(f"[CRON] Login fallito su Mastercom per {username} ({user_hash})")
-                errors.append(f"Login fallito per {username}")
-                continue
+        checked_count = 0
+        notifications_count = 0
+        notified_items = []
+        errors = []
 
-            fresh_data = fetch_data_sequential(api)
-            now = time.time()
-            fresh_data["timestamp"] = now
-            fresh_data["last_sync"] = now
-            checked_count += 1
+        for username, password in users_to_check:
+            user_hash = hashlib.sha256(username.encode()).hexdigest()[:20]
+            try:
+                api = MastercomAPI(username, password)
+                if not api.login():
+                    app.logger.warning(f"[CRON] Login fallito su Mastercom per {username} ({user_hash})")
+                    errors.append(f"Login fallito per {username}")
+                    continue
 
-            old_data, _ = get_cached_user_data(user_hash)
+                fresh_data = fetch_data_sequential(api)
+                now = time.time()
+                fresh_data["timestamp"] = now
+                fresh_data["last_sync"] = now
+                checked_count += 1
 
-            # Se old_data non esiste (primo avvio / nessuno storico), salviamo senza spammare
-            if not old_data:
+                old_data, _ = get_cached_user_data(user_hash)
+
+                # Se old_data non esiste (primo snapshot dello studente), memorizziamo senza spammare
+                if not old_data:
+                    save_user_data(user_hash, fresh_data)
+                    GLOBAL_CACHE[username] = fresh_data
+                    continue
+
+                # 1. Diffing Voti
+                old_voti = old_data.get("voti", [])
+                old_voti_set = {
+                    (
+                        v.get("materia", ""),
+                        v.get("data", ""),
+                        str(v.get("voto", "")),
+                        v.get("descrizione", "")
+                    )
+                    for v in old_voti if isinstance(v, dict)
+                }
+
+                new_voti = fresh_data.get("voti", [])
+                for v in new_voti:
+                    if not isinstance(v, dict):
+                        continue
+                    v_key = (
+                        v.get("materia", ""),
+                        v.get("data", ""),
+                        str(v.get("voto", "")),
+                        v.get("descrizione", "")
+                    )
+                    if v_key not in old_voti_set:
+                        materia = v.get("materia", "Materia")
+                        voto_val = str(v.get("voto", ""))
+                        desc = v.get("descrizione", "").strip()
+                        title = f"Nuovo Voto - {materia}"
+                        message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "voti", "materia": materia}
+                        )
+                        notifications_count += 1
+                        notified_items.append({
+                            "type": "voto",
+                            "user_hash": user_hash,
+                            "materia": materia,
+                            "voto": voto_val
+                        })
+
+                # 2. Diffing Compiti / Assegnazioni
+                old_argomenti = old_data.get("argomenti", [])
+                old_compiti_set = {
+                    (
+                        a.get("materia", ""),
+                        a.get("data", ""),
+                        a.get("contenuto", "")
+                    )
+                    for a in old_argomenti if isinstance(a, dict) and a.get("tipo") == "assegnazione"
+                }
+
+                new_argomenti = fresh_data.get("argomenti", [])
+                for a in new_argomenti:
+                    if not isinstance(a, dict) or a.get("tipo") != "assegnazione":
+                        continue
+                    a_key = (
+                        a.get("materia", ""),
+                        a.get("data", ""),
+                        a.get("contenuto", "")
+                    )
+                    if a_key not in old_compiti_set:
+                        materia = a.get("materia", "Materia")
+                        data_compito = a.get("data", "")
+                        contenuto = a.get("contenuto", "").strip()
+                        title = f"Nuovo Compito: {materia}"
+                        message = f"Per il {data_compito}: {contenuto}"
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "argomenti", "materia": materia}
+                        )
+                        notifications_count += 1
+                        notified_items.append({
+                            "type": "compito",
+                            "user_hash": user_hash,
+                            "materia": materia,
+                            "data": data_compito
+                        })
+
+                # Aggiornamento cache e database con il nuovo snapshot
                 save_user_data(user_hash, fresh_data)
                 GLOBAL_CACHE[username] = fresh_data
-                continue
 
-            # 1. Diffing Voti
-            old_voti = old_data.get("voti", [])
-            old_voti_set = {
-                (
-                    v.get("materia", ""),
-                    v.get("data", ""),
-                    str(v.get("voto", "")),
-                    v.get("descrizione", "")
-                )
-                for v in old_voti if isinstance(v, dict)
-            }
+            except Exception as ex:
+                app.logger.error(f"[CRON] Eccezione controllo aggiornamenti per {username}: {ex}")
+                errors.append(f"Errore per {username}: {str(ex)}")
 
-            new_voti = fresh_data.get("voti", [])
-            for v in new_voti:
-                if not isinstance(v, dict):
-                    continue
-                v_key = (
-                    v.get("materia", ""),
-                    v.get("data", ""),
-                    str(v.get("voto", "")),
-                    v.get("descrizione", "")
-                )
-                if v_key not in old_voti_set:
-                    materia = v.get("materia", "Materia")
-                    voto_val = str(v.get("voto", ""))
-                    desc = v.get("descrizione", "").strip()
-                    title = f"Nuovo Voto - {materia}"
-                    message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
-                    send_push_notification(
-                        user_hash,
-                        title,
-                        message,
-                        data_payload={"view": "voti", "materia": materia}
-                    )
-                    notifications_count += 1
+        return jsonify({
+            "success": True,
+            "checked": checked_count,
+            "notifications_sent": notifications_count,
+            "notified_items": notified_items,
+            "errors": errors
+        })
 
-            # 2. Diffing Compiti / Assegnazioni
-            old_argomenti = old_data.get("argomenti", [])
-            old_compiti_set = {
-                (
-                    a.get("materia", ""),
-                    a.get("data", ""),
-                    a.get("contenuto", "")
-                )
-                for a in old_argomenti if isinstance(a, dict) and a.get("tipo") == "assegnazione"
-            }
-
-            new_argomenti = fresh_data.get("argomenti", [])
-            for a in new_argomenti:
-                if not isinstance(a, dict) or a.get("tipo") != "assegnazione":
-                    continue
-                a_key = (
-                    a.get("materia", ""),
-                    a.get("data", ""),
-                    a.get("contenuto", "")
-                )
-                if a_key not in old_compiti_set:
-                    materia = a.get("materia", "Materia")
-                    data_compito = a.get("data", "")
-                    contenuto = a.get("contenuto", "").strip()
-                    title = f"Nuovo Compito: {materia}"
-                    message = f"Per il {data_compito}: {contenuto}"
-                    send_push_notification(
-                        user_hash,
-                        title,
-                        message,
-                        data_payload={"view": "argomenti", "materia": materia}
-                    )
-                    notifications_count += 1
-
-            # Aggiornamento cache e database con il nuovo snapshot
-            save_user_data(user_hash, fresh_data)
-            GLOBAL_CACHE[username] = fresh_data
-
-        except Exception as ex:
-            app.logger.error(f"[CRON] Eccezione controllo aggiornamenti per {username}: {ex}")
-            errors.append(f"Errore per {username}: {str(ex)}")
-
-    return jsonify({
-        "success": True,
-        "checked": checked_count,
-        "notifications_sent": notifications_count,
-        "errors": errors
-    })
+    except Exception as global_ex:
+        app.logger.error(f"[CRON GLOBAL ERROR] {global_ex}")
+        return jsonify({"success": False, "error": str(global_ex)}), 500
 
 
 
