@@ -55,7 +55,7 @@
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.0.0 Stable</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.1.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
@@ -331,7 +331,7 @@
                 </button>
             </div>
             <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--c-muted); opacity: 0.85; letter-spacing: 0.5px;">
-                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.0.0 Stable</span>
+                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.1.0 Stable</span>
             </div>
         </div>
     </aside>
@@ -913,6 +913,25 @@
                 <div class="card" style="padding: 32px;">
                     <h2 style="margin-bottom: 24px;">Cronologia Aggiornamenti</h2>
                     
+                    <!-- v1.1.0 — VERSIONE ATTUALE -->
+                    <div class="card" style="margin-bottom: 24px; border: 1px solid rgba(37, 99, 235, 0.45); background: var(--c-surface); padding: 22px; border-radius: var(--radius-m); box-shadow: 0 4px 20px rgba(37, 99, 235, 0.08);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--c-text); letter-spacing: -0.3px;">v1.1.0 (Smart Sync &amp; Turbo Cache)</h3>
+                            </div>
+                            <span class="badge" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; font-weight: 700; padding: 4px 10px; font-size: 0.72rem; border-radius: 6px; letter-spacing: 0.4px;"><i class="fa-solid fa-circle-check" style="margin-right: 4px; font-size: 0.7rem;"></i>ATTUALE</span>
+                        </div>
+                        <p style="color: var(--c-muted); font-size: 0.95rem; margin-bottom: 14px; font-weight: 600;">Sincronizzazione istantanea, persistenza database e grafica mobile perfezionata</p>
+                        <ul style="color: var(--c-text); font-size: 0.92rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li style="margin-bottom: 5px;"><strong>Sincronizzazione Istantanea (Cache-First / Stale-While-Revalidate):</strong> Introdotto un layer di caching persistente su database (SQLite). All'accesso, i dati dello studente vengono caricati a tempo zero senza attendere lo scraping sequenziale di Mastercom.</li>
+                            <li style="margin-bottom: 5px;"><strong>Persistenza Serverless &amp; Tolleranza Riavvi:</strong> I dati rimangono memorizzati nel database per 2 ore (o fino a refresh forzato) resistendo ai riavvii del server e garantendo fluidità immediata.</li>
+                            <li style="margin-bottom: 5px;"><strong>Modalità Offline Fallback:</strong> Se i server Mastercom risultano momentaneamente lenti o irraggiungibili, l'app mostra in automatico l'ultima versione memorizzata senza bloccare la navigazione.</li>
+                            <li style="margin-bottom: 5px;"><strong>Schermata di Accesso Mobile Ottimizzata:</strong> Riprogettato completamente il layout della schermata di login su smartphone con proporzioni ergonomiche e fix dello sfondo autofill del browser.</li>
+                            <li style="margin-bottom: 5px;"><strong>Icone PWA e Favicon HD:</strong> Generata l'icona ufficiale del tocco di laurea con trasparenza alpha nativa a tutte le risoluzioni per l'installazione dell'app da Chrome/Android e schermata home iOS.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.0.0 — RELEASE STABILE (EVIDENZIATA) -->
                     <div class="card" style="margin-bottom: 32px; border: 1.5px solid #0ea5e9; background: linear-gradient(135deg, var(--c-surface-2) 0%, var(--c-surface) 100%); padding: 24px; border-radius: var(--radius-m); box-shadow: 0 8px 30px rgba(14, 165, 233, 0.1);">
                         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
                             <div style="display: flex; align-items: center; gap: 12px;">

@@ -25,7 +25,7 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_static
 
 # Versione app: usa il commit SHA di Vercel (aggiornato ad ogni git push)
 # Fallback su un timestamp fisso solo in sviluppo locale
-APP_VERSION = "v1.0.0"
+APP_VERSION = "v1.1.0"
 
 GLOBAL_CACHE = {}
 CACHE_DURATION = int(os.environ.get("CACHE_DURATION", 7200)) # 2 ore (7200 secondi)
