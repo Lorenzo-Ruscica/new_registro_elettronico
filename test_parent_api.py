@@ -63,7 +63,7 @@ print("=== TEST: /api/v3/<mastercom>/ ===")
 for path in ["/agnelli-to/", "/scuole/agnelli-to/"]:
     for method in ["GET", "POST"]:
         h = {**app_headers} 
-        if method == "POST":
+        if method == "POST": 
             h["Content-Type"] = "application/json"
             r = requests.post(BASE + path, json={}, headers=h, timeout=8)
         else:
