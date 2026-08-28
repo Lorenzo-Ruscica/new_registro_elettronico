@@ -179,50 +179,68 @@ def fetch_data_sequential(api):
     data["last_sync"] = now
     return data
 
-def _format_onesignal_auth(key: str) -> str:
-    if not key:
+def _clean_onesignal_val(val: str) -> str:
+    if not val:
         return ""
-    k = key.strip()
-    if k.startswith("Key ") or k.startswith("Bearer ") or k.startswith("Basic "):
-        return k
-    if k.startswith("os_v2_"):
-        return f"Key {k}"
-    return f"Key {k}"
+    v = val.strip().strip("'").strip('"')
+    if v.lower().startswith("authorization:"):
+        v = v.split(":", 1)[1].strip()
+    for prefix in ("key ", "bearer ", "basic "):
+        if v.lower().startswith(prefix):
+            v = v[len(prefix):].strip()
+    return v
 
 def _execute_onesignal_request(url: str, payload: dict, rest_key: str):
     """
-    Invia la richiesta a OneSignal provando prima con header 'Key <KEY>' (richiesto per nuove chiavi os_v2_)
-    e facendo fallback su 'Basic <KEY>' per chiavi legacy se necessario.
+    Invia la richiesta a OneSignal provando i vari schemi di autorizzazione supportati (Key, Basic, Bearer)
+    e provando sia il nuovo endpoint api.onesignal.com che onesignal.com.
     """
-    k = rest_key.strip()
-    primary_auth = _format_onesignal_auth(k)
-    headers = {
-        "Authorization": primary_auth,
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    res = requests.post(url, headers=headers, json=payload, timeout=10)
-    if res.status_code in (401, 403):
-        # Prova alternativa se la prima modalità di autorizzazione viene rifiutata
-        alt_auth = f"Basic {k}" if not primary_auth.startswith("Basic ") else f"Key {k}"
-        headers["Authorization"] = alt_auth
-        retry_res = requests.post(url, headers=headers, json=payload, timeout=10)
-        if retry_res.status_code in (200, 201):
-            return retry_res
-    return res
+    clean_k = _clean_onesignal_val(rest_key)
+    if not clean_k:
+        return None
+
+    # Ordine di preferenza in base al prefisso della chiave
+    if clean_k.startswith("os_v2_"):
+        auth_variants = [f"Key {clean_k}", f"Bearer {clean_k}", f"Basic {clean_k}"]
+    else:
+        auth_variants = [f"Basic {clean_k}", f"Key {clean_k}", f"Bearer {clean_k}"]
+
+    endpoints = [url]
+    if "api.onesignal.com" not in url:
+        endpoints.append("https://api.onesignal.com/notifications")
+    else:
+        endpoints.append("https://onesignal.com/api/v1/notifications")
+
+    last_res = None
+    for ep in endpoints:
+        for auth_h in auth_variants:
+            try:
+                headers = {
+                    "Authorization": auth_h,
+                    "Content-Type": "application/json; charset=utf-8"
+                }
+                res = requests.post(ep, headers=headers, json=payload, timeout=10)
+                if res.status_code in (200, 201):
+                    return res
+                last_res = res
+            except Exception as ex:
+                app.logger.warning(f"[PUSH TRY] Errore connessione a {ep} con {auth_h[:8]}...: {ex}")
+
+    return last_res
 
 def send_push_notification(user_hash: str, title: str, message: str, data_payload: dict = None):
     """
     Invia una notifica push tramite le REST API di OneSignal a un singolo utente.
     """
-    onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID")
-    onesignal_rest_key = os.environ.get("ONESIGNAL_REST_KEY")
+    onesignal_app_id = _clean_onesignal_val(os.environ.get("ONESIGNAL_APP_ID", ""))
+    onesignal_rest_key = _clean_onesignal_val(os.environ.get("ONESIGNAL_REST_KEY", ""))
     if not onesignal_app_id or not onesignal_rest_key:
         app.logger.warning(f"[PUSH] OneSignal non configurato (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY assenti). Notifica per {user_hash}: '{title}' - '{message}'")
         return False
 
     url = "https://onesignal.com/api/v1/notifications"
     payload = {
-        "app_id": onesignal_app_id.strip(),
+        "app_id": onesignal_app_id,
         "include_aliases": {"external_id": [user_hash]},
         "target_channel": "push",
         "headings": {"en": title, "it": title},
@@ -233,11 +251,12 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
 
     try:
         res = _execute_onesignal_request(url, payload, onesignal_rest_key)
-        if res.status_code in (200, 201):
+        if res and res.status_code in (200, 201):
             app.logger.info(f"[PUSH] Notifica inviata con successo a {user_hash}: {title}")
             return True
         else:
-            app.logger.error(f"[PUSH] Errore risposta OneSignal ({res.status_code}): {res.text}")
+            err_text = res.text if res else "Nessuna risposta"
+            app.logger.error(f"[PUSH] Errore risposta OneSignal: {err_text}")
             return False
     except Exception as e:
         app.logger.error(f"[PUSH] Errore rete invio notifica OneSignal: {e}")
@@ -247,16 +266,16 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
     """
     Invia una notifica push a TUTTI gli utenti registrati su OneSignal.
     """
-    onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID")
-    onesignal_rest_key = os.environ.get("ONESIGNAL_REST_KEY")
+    onesignal_app_id = _clean_onesignal_val(os.environ.get("ONESIGNAL_APP_ID", ""))
+    onesignal_rest_key = _clean_onesignal_val(os.environ.get("ONESIGNAL_REST_KEY", ""))
     if not onesignal_app_id or not onesignal_rest_key:
         app.logger.warning(f"[PUSH BROADCAST] OneSignal non configurato. Notifica: '{title}' - '{message}'")
-        return False, "OneSignal non configurato sul server (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY mancanti)"
+        return False, "OneSignal non configurato sul server (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY mancanti nelle Environment Variables)"
 
     endpoint = "https://onesignal.com/api/v1/notifications"
     payload = {
-        "app_id": onesignal_app_id.strip(),
-        "included_segments": ["Total Subscriptions", "All"],
+        "app_id": onesignal_app_id,
+        "included_segments": ["Total Subscriptions"],
         "target_channel": "push",
         "headings": {"en": title, "it": title},
         "contents": {"en": message, "it": message}
@@ -268,17 +287,18 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
 
     try:
         res = _execute_onesignal_request(endpoint, payload, onesignal_rest_key)
-        resp_data = res.json() if res.content else {}
-        if res.status_code in (200, 201):
+        resp_data = res.json() if (res and res.content) else {}
+        if res and res.status_code in (200, 201):
             recipients = resp_data.get("recipients", 0)
             app.logger.info(f"[PUSH BROADCAST] Inviata a {recipients} dispositivi: {title}")
             return True, f"Notifica inviata con successo! ({recipients} destinatari)"
         else:
-            err_msg = resp_data.get("errors", [res.text])
+            err_msg = resp_data.get("errors", [res.text if res else "Errore connessione"])
             if isinstance(err_msg, list):
                 err_msg = err_msg[0]
-            app.logger.error(f"[PUSH BROADCAST] Errore OneSignal ({res.status_code}): {err_msg}")
-            return False, f"Errore OneSignal: {err_msg}"
+            masked_key = f"{onesignal_rest_key[:6]}...{onesignal_rest_key[-4:] if len(onesignal_rest_key)>6 else ''} (len={len(onesignal_rest_key)})"
+            app.logger.error(f"[PUSH BROADCAST] Errore OneSignal ({res.status_code if res else 'N/A'}): {err_msg}")
+            return False, f"Errore OneSignal: {err_msg} [Chiave configurata: {masked_key}]"
     except Exception as e:
         app.logger.error(f"[PUSH BROADCAST] Eccezione: {e}")
         return False, f"Errore di rete: {str(e)}"
