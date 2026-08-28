@@ -18,13 +18,13 @@
     <meta property="og:title" content="EduTrack — Registro Elettronico Istituto Edoardo Agnelli">
     <meta property="og:description" content="La piattaforma moderna per gestire il tuo percorso scolastico all'Istituto Agnelli di Torino.">
     <meta property="og:url" content="https://{{ request.host }}">
-    <meta property="og:image" content="{{ url_for('static', filename='icons/mia_icona.png') }}">
+    <meta property="og:image" content="{{ url_for('static', filename='icons/logo.png') }}">
 
-    
-    
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='icons/favicon.ico') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/mia_icona.png') }}">
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/mia_icona.png') }}">
     
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -48,28 +48,30 @@
 <div id="login-screen" class="screen is-active">
 
     <div class="login-bg">
+        <div class="login-orb orb-1"></div>
+        <div class="login-orb orb-2"></div>
     </div>
-    <div class="login-card reveal-card">
+    <div class="login-card">
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge" style="font-size: 0.8rem; vertical-align: middle; margin-left: 8px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border: none;">v1.0.0 Stable</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.0.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
             <div class="field-group">
-                <label class="field-label">Codice Studente</label>
+                <label class="field-label" for="username">Codice Studente</label>
                 <div class="field-wrap">
                     <i class="fa-regular fa-id-card field-ico"></i>
                     <input type="text" id="username" class="field-input" placeholder="Es. 616709" required autocomplete="username">
                 </div>
             </div>
             <div class="field-group">
-                <label class="field-label">Password</label>
+                <label class="field-label" for="password">Password</label>
                 <div class="field-wrap">
                     <i class="fa-solid fa-lock field-ico"></i>
                     <input type="password" id="password" class="field-input" placeholder="••••••••" required autocomplete="current-password">
-                    <button type="button" id="toggle-pwd" class="field-eye"><i class="fa-solid fa-eye"></i></button>
+                    <button type="button" id="toggle-pwd" class="field-eye" aria-label="Mostra/Nascondi password"><i class="fa-solid fa-eye"></i></button>
                 </div>
             </div>
             <div class="remember-row">
@@ -83,16 +85,16 @@
                 <span class="cta-loader" hidden><i class="fa-solid fa-circle-notch fa-spin"></i> Connessione...</span>
             </button>
 
-            <div style="text-align:center; margin-top:14px;">
-                <button type="button" onclick="document.getElementById('cred-help-modal').classList.add('active')" style="background:none;border:none;cursor:pointer;font-size:0.82rem;font-weight:700;color:var(--c-primary);text-decoration:underline;text-underline-offset:3px;opacity:0.85;transition:opacity 0.2s;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.85'">
-                    <i class="fa-solid fa-circle-question" style="margin-right:5px;"></i>Come trovo le credenziali?
+            <div class="login-help-wrap">
+                <button type="button" class="btn-cred-help" onclick="document.getElementById('cred-help-modal').classList.add('active')">
+                    <i class="fa-solid fa-circle-question"></i>Come trovo le credenziali?
                 </button>
             </div>
         </form>
 
-        <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--c-border); text-align: center;">
-            <p style="font-size: 0.75rem; color: var(--c-muted); line-height: 1.5; margin: 0; font-weight: 500;">
-                <i class="fa-solid fa-circle-info" style="color: var(--c-primary); margin-right: 4px;"></i>
+        <div class="login-disclaimer">
+            <p>
+                <i class="fa-solid fa-circle-info"></i>
                 Questo non è il registro elettronico ufficiale, ma una versione alternativa indipendente ottimizzata per la scuola <b>Edoardo Agnelli</b>.
             </p>
         </div>

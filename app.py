@@ -188,6 +188,10 @@ def api_version():
     """Endpoint usato dal Service Worker per controllare se c'è una nuova versione."""
     return jsonify({"version": APP_VERSION})
 
+@app.route('/favicon.ico')
+def favicon():
+    return app.send_static_file('favicon.ico')
+
 @app.route('/robots.txt')
 def robots():
     return app.send_static_file('robots.txt')

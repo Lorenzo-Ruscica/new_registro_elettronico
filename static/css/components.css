@@ -13,12 +13,14 @@
 .card-badge { font-size: .8rem; font-weight: 700; padding: 5px 12px; border-radius: 20px; background: var(--c-surface-2); color: var(--c-muted); }
 
 .btn-cta {
-  width: 100%; margin-top: 10px; background: var(--c-primary); color: #fff;
-  font-size: 1.05rem; font-weight: 700; padding: 18px; border-radius: var(--radius-m);
-  transition: transform var(--t), opacity var(--t), background var(--t);
+  width: 100%; height: 48px; margin-top: 8px; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
+  font-size: .98rem; font-weight: 700; padding: 0 20px; border-radius: var(--radius-m); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  box-shadow: 0 6px 20px rgba(37,99,235,.35);
+  transition: transform var(--t), opacity var(--t), box-shadow var(--t), background var(--t);
 }
-.btn-cta:hover { transform: translateY(-2px); background: #1d4ed8; }
-.btn-cta:active { transform: scale(.97); }
+.btn-cta:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(37,99,235,.45); background: linear-gradient(135deg, #1d4ed8, #1e40af); }
+.btn-cta:active { transform: scale(.98); }
 .btn-cta:disabled { opacity: .6; transform: none; cursor: not-allowed; }
 
 .btn-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -31,18 +33,28 @@
 .btn-pill:hover { border-color: var(--c-border-2); color: var(--c-text); background: var(--c-surface-2); transform: translateY(-1px); }
 .btn-pill.active { background: var(--c-primary); color: #fff; border-color: var(--c-primary); }
 
-.field-group { margin-bottom: 20px; }
-.field-label { display: block; font-size: .88rem; font-weight: 700; color: var(--c-muted); margin-bottom: 8px; letter-spacing: .4px; text-transform: uppercase; }
+.field-group { margin-bottom: 16px; }
+.field-label { display: block; font-size: .75rem; font-weight: 700; color: var(--c-muted); margin-bottom: 6px; letter-spacing: .5px; text-transform: uppercase; }
 .field-wrap { position: relative; display: flex; align-items: center; }
-.field-ico { position: absolute; left: 18px; color: var(--c-muted); font-size: 1.1rem; pointer-events: none; }
+.field-ico { position: absolute; left: 15px; color: var(--c-muted); font-size: 1rem; pointer-events: none; transition: color var(--t); }
+.field-wrap:focus-within .field-ico { color: var(--c-primary); }
 .field-input {
-  width: 100%; background: var(--c-surface-2); border: 1.5px solid var(--c-border);
-  color: var(--c-text); font-family: inherit; font-size: 1.1rem; padding: 16px 18px 16px 48px;
+  width: 100%; height: 48px; background: var(--c-surface-2); border: 1.5px solid var(--c-border);
+  color: var(--c-text); font-family: inherit; font-size: .95rem; padding: 0 42px 0 42px;
   border-radius: var(--radius-m); outline: none; transition: all var(--t); font-weight: 500;
 }
-.field-input:focus { border-color: var(--c-primary); box-shadow: 0 0 0 4px var(--c-primary-l); background: var(--c-surface-3); }
-.field-eye { position: absolute; right: 16px; color: var(--c-muted); font-size: 1.2rem; cursor: pointer; padding: 8px; }
-.field-eye:hover { color: var(--c-text); }
+.field-input:focus { border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-l); background: var(--c-surface-3); }
+.field-input:-webkit-autofill,
+.field-input:-webkit-autofill:hover, 
+.field-input:-webkit-autofill:focus, 
+.field-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px var(--c-surface-2) inset !important;
+  -webkit-text-fill-color: var(--c-text) !important;
+  caret-color: var(--c-text);
+  transition: background-color 5000s ease-in-out 0s;
+}
+.field-eye { position: absolute; right: 10px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--c-muted); font-size: 1rem; cursor: pointer; border-radius: 8px; background: none; border: none; transition: all var(--t); }
+.field-eye:hover { color: var(--c-text); background: var(--c-surface-3); }
 
 .select-wrap { position: relative; display: flex; align-items: center; }
 .select-wrap i { position: absolute; left: 16px; color: var(--c-muted); font-size: .95rem; pointer-events: none; z-index: 1; }
