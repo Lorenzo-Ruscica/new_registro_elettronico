@@ -28,24 +28,32 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_static
 APP_VERSION = "v1.0.0"
 
 GLOBAL_CACHE = {}
-CACHE_DURATION = 3600
+CACHE_DURATION = int(os.environ.get("CACHE_DURATION", 7200)) # 2 ore (7200 secondi)
 
 
 # Database temporaneo in RAM per i codici amico
 SHARE_DB = {}
 
-# ── Leaderboard persistente su SQLite ──
-DB_PATH = os.path.join(os.path.dirname(__file__), 'leaderboard.db')
+# ── Database persistente su SQLite ──
+DB_PATH = os.environ.get("SQLITE_DB_PATH", os.path.join(os.path.dirname(__file__), 'leaderboard.db'))
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=20.0)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def init_leaderboard_db():
+def init_db():
     with get_db() as conn:
+        # Cache persistente dati studente
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_data (
+                user_hash TEXT PRIMARY KEY,
+                data      TEXT NOT NULL,
+                last_sync REAL NOT NULL
+            )
+        """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS leaderboard (
                 user_hash    TEXT PRIMARY KEY,
@@ -74,11 +82,81 @@ def init_leaderboard_db():
         conn.commit()
 
 
-init_leaderboard_db()
+init_leaderboard_db = init_db
+init_db()
+
+
+def get_cached_user_data(user_hash):
+    """
+    Recupera data (decodificato da JSON a dizionario Python) e last_sync.
+    Restituisce (data_dict, last_sync) oppure (None, 0) se l'utente non è presente.
+    """
+    if not user_hash:
+        return None, 0
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT data, last_sync FROM user_data WHERE user_hash = ?",
+                (user_hash,)
+            ).fetchone()
+            if row:
+                data_dict = json.loads(row["data"])
+                last_sync = float(row["last_sync"])
+                return data_dict, last_sync
+    except Exception as e:
+        app.logger.error(f"Errore recupero user_data per {user_hash}: {e}")
+    return None, 0
+
+
+def save_user_data(user_hash, data_dict):
+    """
+    Esegue un INSERT ... ON CONFLICT(user_hash) DO UPDATE
+    salvando il dizionario serializzato in JSON e il timestamp corrente.
+    """
+    if not user_hash or not data_dict:
+        return False
+    try:
+        now = time.time()
+        json_data = json.dumps(data_dict, ensure_ascii=False)
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO user_data (user_hash, data, last_sync)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_hash) DO UPDATE SET
+                    data = excluded.data,
+                    last_sync = excluded.last_sync
+            """, (user_hash, json_data, now))
+            conn.commit()
+        return True
+    except Exception as e:
+        app.logger.error(f"Errore salvataggio user_data per {user_hash}: {e}")
+        return False
+
+
+def get_user_cached_or_db_data(user):
+    """
+    Recupera i dati dello studente cercando prima in GLOBAL_CACHE (RAM),
+    poi nella tabella user_data di SQLite (Database).
+    Restituisce (data_dict, last_sync) oppure (None, 0).
+    """
+    if not user:
+        return None, 0
+    if user in GLOBAL_CACHE:
+        cached = GLOBAL_CACHE[user]
+        last_sync = cached.get("last_sync", cached.get("timestamp", 0))
+        return cached, last_sync
+
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    cached_db, last_sync = get_cached_user_data(user_hash)
+    if cached_db:
+        GLOBAL_CACHE[user] = cached_db
+        return cached_db, last_sync
+    return None, 0
 
 
 def fetch_data_sequential(api):
     # Esegue in modo rigorosamente sequenziale per non invalidare la current_key
+    now = time.time()
     data = {"utente": api.data_session.get("user_info", {})}
     data["voti"] = api.prendi_voti()
     data["agenda"] = api.get_agenda()
@@ -88,7 +166,8 @@ def fetch_data_sequential(api):
     data["notizie"] = api.get_notizie()
     data["orario"] = api.get_orario()
     data["corsi"] = api.get_corsi()
-    data["timestamp"] = time.time()
+    data["timestamp"] = now
+    data["last_sync"] = now
     return data
 @app.route("/")
 def index():
@@ -138,21 +217,55 @@ def get_all_data():
 
     user = session['user']
     password = session['password']
-    
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+
+    force_param = request.args.get('force', 'false').strip().lower()
+    force = force_param in ('true', '1', 'yes')
+
+    # 1. Verifica cache (RAM prima, poi Database)
+    cached_data = None
+    last_sync = 0
+
     if user in GLOBAL_CACHE:
         cached_data = GLOBAL_CACHE[user]
-        if time.time() - cached_data.get("timestamp", 0) <= CACHE_DURATION:
-            return jsonify(cached_data)
+        last_sync = cached_data.get("last_sync", cached_data.get("timestamp", 0))
+    else:
+        cached_data, last_sync = get_cached_user_data(user_hash)
+        if cached_data:
+            GLOBAL_CACHE[user] = cached_data
 
+    # 2. Se i dati esistono nel database/RAM e time.time() - last_sync <= CACHE_DURATION e force=false
+    if cached_data and not force:
+        if (time.time() - last_sync) <= CACHE_DURATION:
+            response_data = dict(cached_data)
+            response_data["source"] = "database"
+            response_data["last_sync"] = last_sync
+            return jsonify(response_data)
+
+    # 3. Sincronizzazione Live (Scraping)
     api = MastercomAPI(user, password)
     if not api.login():
+        # Fallback offline se presenti dati salvati nel database
+        if cached_data:
+            fallback_data = dict(cached_data)
+            fallback_data["source"] = "offline_fallback"
+            fallback_data["warning"] = "Sessione scaduta, mostro dati salvati"
+            fallback_data["last_sync"] = last_sync
+            return jsonify(fallback_data)
         return jsonify({"error": "Sessione scaduta"}), 401
-        
-    data = fetch_data_sequential(api)
-    GLOBAL_CACHE[user] = data
-    
-        
-    return jsonify(data)
+
+    fresh_data = fetch_data_sequential(api)
+    now = time.time()
+    fresh_data["timestamp"] = now
+    fresh_data["last_sync"] = now
+    GLOBAL_CACHE[user] = fresh_data
+    save_user_data(user_hash, fresh_data)
+
+    response_data = dict(fresh_data)
+    response_data["source"] = "live_sync"
+    response_data["last_sync"] = now
+    return jsonify(response_data)
+
 
 
 @app.route("/api/corsi/toggle", methods=["POST"])
@@ -181,13 +294,23 @@ def logout():
 
 @app.route("/api/insights", methods=["POST"])
 def get_insights():
-    data = request.json
+    data = request.json or {}
     api_key = os.environ.get("GEMINI_API_KEY", "")
     
     if not api_key:
         return jsonify({"success": False, "error": "Chiave API Mancante. Configura GEMINI_API_KEY per usare le funzioni AI."})
     
     context_data = data.get("context", {})
+    if not context_data and 'user' in session:
+        cached, _ = get_user_cached_or_db_data(session['user'])
+        if cached:
+            context_data = {
+                "nome": cached.get("utente", {}).get("name", "Studente"),
+                "voti": cached.get("voti", []),
+                "agenda": cached.get("agenda", []),
+                "argomenti": cached.get("argomenti", []),
+                "oggi": data.get("oggi", "")
+            }
     
     system_prompt = f"""Sei EduTrack AI, l'analista scolastico avanzato di uno studente.
 Il tuo scopo è produrre un REPORT TATTICO per lo studente, basato sui suoi dati.
@@ -258,12 +381,13 @@ def get_ai_usage():
 def ai_chat():
     if 'user' not in session:
         return jsonify({"error": "Non autorizzato"}), 401
-    data = request.json
+    data = request.json or {}
     api_key = os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         return jsonify({"success": False, "error": "Chiave API Mancante."})
 
-    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    user = session['user']
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
     with get_db() as conn:
         row = conn.execute("""
             SELECT count FROM ai_usage 
@@ -275,6 +399,16 @@ def ai_chat():
     
     user_message = data.get("message", "")
     context_data = data.get("context", {})
+    if not context_data:
+        cached, _ = get_user_cached_or_db_data(user)
+        if cached:
+            context_data = {
+                "nome": cached.get("utente", {}).get("name", "Studente"),
+                "voti": cached.get("voti", []),
+                "agenda": cached.get("agenda", []),
+                "argomenti": cached.get("argomenti", []),
+                "oggi": data.get("oggi", "")
+            }
     
     system_prompt = f"""Sei EduTrack AI, l'assistente scolastico personale dello studente {context_data.get('nome', 'Studente')}.
 Rispondi in italiano, in modo amichevole, conciso e utile.
@@ -322,7 +456,8 @@ Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
 def generate_share_code():
     if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401
     user = session['user']
-    if user not in GLOBAL_CACHE:
+    cached, _ = get_user_cached_or_db_data(user)
+    if not cached:
         return jsonify({"error":"Dati non disponibili, fai prima la sincronizzazione"}),400
     
     # Rimuovi eventuali codici vecchi di questo utente per non intasare la memoria
@@ -336,7 +471,6 @@ def generate_share_code():
     chars = string.ascii_uppercase + string.digits
     new_code = ''.join(random.choice(chars) for _ in range(6))
     
-    cached = GLOBAL_CACHE[user]
     voti = cached.get("voti", [])
     assenze = cached.get("assenze", [])
     assenze_count = len(assenze)
@@ -367,6 +501,7 @@ def generate_share_code():
     }
     
     return jsonify({"success": True, "code": new_code})
+
 
 @app.route('/api/share/compare/<code>', methods=['GET'])
 def compare_share_code(code):
