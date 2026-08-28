@@ -291,7 +291,8 @@ def admin_broadcast():
         return jsonify({"success": False, "error": msg}), 500
 
 
-@app.route("/admin-push")
+@app.route("/admin-push", strict_slashes=False)
+@app.route("/admin-push/", strict_slashes=False)
 def admin_push_page():
     return render_template("admin_push.html", app_version=APP_VERSION)
 
