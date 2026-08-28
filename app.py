@@ -12,6 +12,7 @@ import hashlib
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from datetime import timedelta
 
 try:
     # pyrefly: ignore [missing-import]
@@ -22,6 +23,10 @@ except ImportError:
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=365)
+app.config['SESSION_COOKIE_SECURE'] = True
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # Versione app: usa il commit SHA di Vercel (aggiornato ad ogni git push)
 # Fallback su un timestamp fisso solo in sviluppo locale
@@ -392,6 +397,7 @@ def login():
     
     api = MastercomAPI(user, password)
     if api.login():
+        session.permanent = True
         session['user'] = user
         session['password'] = password
         user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
