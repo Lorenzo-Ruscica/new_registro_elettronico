@@ -4045,13 +4045,6 @@ async function exportRegistroZip() {
 }
 
 // ── Notification Preferences Modal Controller ────────────────────────────────
-const notifyPrefsModal = $('notify-prefs-modal');
-const openNotifyBtn = $('open-notify-modal-btn');
-const closeNotifyBtn = $('close-notify-modal-btn');
-const closeNotifyDoneBtn = $('close-notify-modal-done-btn');
-const sendTestPushBtn = $('send-test-push-btn');
-const notifyDot = $('notify-indicator-dot');
-
 const notifyKeys = ['all', 'voti', 'compiti', 'argomenti', 'agenda', 'notizie', 'assenze', 'note'];
 
 function getLocalNotifyPrefs() {
@@ -4067,19 +4060,20 @@ function getLocalNotifyPrefs() {
 function updateNotifyUI() {
     const prefs = getLocalNotifyPrefs();
     notifyKeys.forEach(k => {
-        const el = $('notify-pref-' + k);
+        const el = document.getElementById('notify-pref-' + k);
         if (el) el.checked = Boolean(prefs[k]);
     });
 
-    const catsWrap = $('notify-categories-wrap');
+    const catsWrap = document.getElementById('notify-categories-wrap');
     if (catsWrap) {
         catsWrap.style.opacity = prefs.all ? '1' : '0.4';
         catsWrap.style.pointerEvents = prefs.all ? 'auto' : 'none';
     }
 
-    if (openNotifyBtn) {
+    const openBtn = document.getElementById('open-notify-modal-btn');
+    if (openBtn) {
         const hasAnyEnabled = prefs.all && (prefs.voti || prefs.compiti || prefs.argomenti || prefs.agenda || prefs.notizie || prefs.assenze || prefs.note);
-        openNotifyBtn.classList.toggle('is-muted', !hasAnyEnabled);
+        openBtn.classList.toggle('is-muted', !hasAnyEnabled);
     }
 }
 
@@ -4098,63 +4092,81 @@ async function saveNotifyPrefs(prefs) {
 }
 
 function openNotifyModal() {
-    if (notifyPrefsModal) {
+    const modal = document.getElementById('notify-prefs-modal');
+    if (modal) {
         updateNotifyUI();
-        notifyPrefsModal.style.display = 'flex';
+        modal.style.display = 'flex';
     }
 }
 
 function closeNotifyModal() {
-    if (notifyPrefsModal) {
-        notifyPrefsModal.style.display = 'none';
+    const modal = document.getElementById('notify-prefs-modal');
+    if (modal) {
+        modal.style.display = 'none';
     }
 }
 
-if (openNotifyBtn) openNotifyBtn.addEventListener('click', (e) => { e.preventDefault(); openNotifyModal(); });
-if (closeNotifyBtn) closeNotifyBtn.addEventListener('click', closeNotifyModal);
-if (closeNotifyDoneBtn) closeNotifyDoneBtn.addEventListener('click', () => {
-    closeNotifyModal();
-    showToast('🔔 Preferenze notifiche salvate!', 'success');
-});
+window.openNotifyModal = openNotifyModal;
+window.closeNotifyModal = closeNotifyModal;
 
-if (notifyPrefsModal) {
-    notifyPrefsModal.addEventListener('click', (e) => {
-        if (e.target === notifyPrefsModal) closeNotifyModal();
-    });
-}
+document.addEventListener('click', (e) => {
+    const openBtn = e.target.closest('#open-notify-modal-btn');
+    if (openBtn) {
+        e.preventDefault();
+        openNotifyModal();
+        return;
+    }
+    const closeBtn = e.target.closest('#close-notify-modal-btn');
+    if (closeBtn) {
+        e.preventDefault();
+        closeNotifyModal();
+        return;
+    }
+    const doneBtn = e.target.closest('#close-notify-modal-done-btn');
+    if (doneBtn) {
+        e.preventDefault();
+        closeNotifyModal();
+        showToast('🔔 Preferenze notifiche salvate!', 'success');
+        return;
+    }
+    const modal = document.getElementById('notify-prefs-modal');
+    if (modal && e.target === modal) {
+        closeNotifyModal();
+    }
+});
 
 notifyKeys.forEach(k => {
-    const el = $('notify-pref-' + k);
-    if (el) {
-        el.addEventListener('change', () => {
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.id === 'notify-pref-' + k) {
             const current = getLocalNotifyPrefs();
-            current[k] = el.checked;
+            current[k] = e.target.checked;
             saveNotifyPrefs(current);
-        });
-    }
-});
-
-if (sendTestPushBtn) {
-    sendTestPushBtn.addEventListener('click', async () => {
-        sendTestPushBtn.disabled = true;
-        const origText = sendTestPushBtn.innerHTML;
-        sendTestPushBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
-        try {
-            const res = await fetch('/api/user/test-push', { method: 'POST' });
-            const data = await res.json();
-            if (data.success) {
-                showToast('🚀 Notifica di prova inviata con successo!', 'success');
-            } else {
-                throw new Error(data.error || 'Errore durante l\'invio');
-            }
-        } catch (err) {
-            showToast('❌ ' + err.message, 'error');
-        } finally {
-            sendTestPushBtn.disabled = false;
-            sendTestPushBtn.innerHTML = origText;
         }
     });
-}
+});
+
+document.addEventListener('click', async (e) => {
+    const sendBtn = e.target.closest('#send-test-push-btn');
+    if (!sendBtn) return;
+    e.preventDefault();
+    sendBtn.disabled = true;
+    const origHtml = sendBtn.innerHTML;
+    sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
+    try {
+        const res = await fetch('/api/user/test-push', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            showToast('🚀 Notifica di prova inviata con successo!', 'success');
+        } else {
+            throw new Error(data.error || 'Errore durante l\'invio');
+        }
+    } catch (err) {
+        showToast('❌ ' + err.message, 'error');
+    } finally {
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = origHtml;
+    }
+});
 
 (async function initNotifyPrefs() {
     updateNotifyUI();

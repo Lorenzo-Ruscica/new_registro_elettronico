@@ -2036,79 +2036,6 @@
     </div>
 </div>
 
-<div class="sidebar-overlay" id="sidebar-overlay"></div>
-
-<script src="{{ url_for('static', filename='script.js') }}"></script>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      // ?v= forza il browser a ri-scaricare sw.js ad ogni deploy
-      navigator.serviceWorker.register('/sw.js?v={{ app_version }}').then(reg => {
-        console.log('[EduTrack] SW registrato, versione deploy: {{ app_version }}');
-
-        // Controlla subito se c'è un aggiornamento in attesa
-        reg.addEventListener('updatefound', () => {
-          const newSW = reg.installing;
-          newSW.addEventListener('statechange', () => {
-            if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
-              // Nuovo SW pronto — mostra il toast di aggiornamento
-              _showUpdateToast(newSW);
-            }
-          });
-        });
-
-        // Controlla aggiornamenti ogni volta che la tab torna in primo piano
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') reg.update();
-        });
-      }).catch(err => console.warn('[EduTrack] SW error:', err));
-
-      // Quando il nuovo SW prende il controllo, ricarica la pagina
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) { refreshing = true; window.location.reload(); }
-      });
-    });
-  }
-
-  function _showUpdateToast(newSW) {
-    // Riutilizza showToast se disponibile, altrimenti crea UI minimale
-    const show = () => {
-      if (typeof showToast === 'function') {
-        // Toast personalizzato con pulsante
-        const el = document.createElement('div');
-        el.style.cssText = `
-          position:fixed; bottom:calc(80px + var(--safe-bottom, 0px)); left:50%;
-          transform:translateX(-50%); background:var(--c-surface);
-          border:1px solid var(--c-primary); border-radius:14px;
-          padding:14px 20px; display:flex; align-items:center; gap:14px;
-          box-shadow:0 8px 32px rgba(37,99,235,.25); z-index:9999;
-          font-family:inherit; animation:fadeUp .35s ease both;
-          white-space:nowrap;
-        `;
-        el.innerHTML = `
-          <i class="fa-solid fa-rotate" style="color:var(--c-primary);font-size:1.1rem;"></i>
-          <span style="font-size:.88rem;font-weight:700;color:var(--c-text);">Nuova versione disponibile!</span>
-          <button onclick="this.closest('div').remove(); document.querySelector('[data-sw-update]')?.click();"
-            style="background:var(--c-primary);color:#fff;border:none;border-radius:8px;
-                   padding:7px 14px;font-size:.82rem;font-weight:800;cursor:pointer;">
-            Aggiorna
-          </button>
-        `;
-        // Bottone invisibile per triggerare skipWaiting
-        const trigger = document.createElement('button');
-        trigger.dataset.swUpdate = '1';
-        trigger.style.display = 'none';
-        trigger.addEventListener('click', () => newSW.postMessage('SKIP_WAITING'));
-        document.body.appendChild(trigger);
-        document.body.appendChild(el);
-      }
-    };
-    // Aspetta che il DOM sia pronto
-    if (document.readyState === 'complete') show();
-    else window.addEventListener('load', show);
-  }
-</script>
 <!-- Modal Preferenze Notifiche Push -->
 <div id="notify-prefs-modal" class="modal-overlay" style="display:none; z-index: 12000;">
     <div class="modal-content" style="max-width: 520px; padding: 28px 24px; position: relative; max-height: 90vh; overflow-y: auto;">
@@ -2161,7 +2088,7 @@
             <!-- Compiti -->
             <div class="notify-cat-item" style="background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 12px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between;">
                 <div style="display: flex; align-items: center; gap: 12px;">
-                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(16,185,129,0.12); color: #10b981; display: flex; align-items: center; justify-content: center; font-size: 0.95rem;">
+                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(160,185,129,0.12); color: #10b981; display: flex; align-items: center; justify-content: center; font-size: 0.95rem;">
                         <i class="fa-solid fa-list-check"></i>
                     </div>
                     <div>
@@ -2273,5 +2200,78 @@
     </div>
 </div>
 
+<div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      // ?v= forza il browser a ri-scaricare sw.js ad ogni deploy
+      navigator.serviceWorker.register('/sw.js?v={{ app_version }}').then(reg => {
+        console.log('[EduTrack] SW registrato, versione deploy: {{ app_version }}');
+
+        // Controlla subito se c'è un aggiornamento in attesa
+        reg.addEventListener('updatefound', () => {
+          const newSW = reg.installing;
+          newSW.addEventListener('statechange', () => {
+            if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
+              // Nuovo SW pronto — mostra il toast di aggiornamento
+              _showUpdateToast(newSW);
+            }
+          });
+        });
+
+        // Controlla aggiornamenti ogni volta che la tab torna in primo piano
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update();
+        });
+      }).catch(err => console.warn('[EduTrack] SW error:', err));
+
+      // Quando il nuovo SW prende il controllo, ricarica la pagina
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) { refreshing = true; window.location.reload(); }
+      });
+    });
+  }
+
+  function _showUpdateToast(newSW) {
+    // Riutilizza showToast se disponibile, altrimenti crea UI minimale
+    const show = () => {
+      if (typeof showToast === 'function') {
+        // Toast personalizzato con pulsante
+        const el = document.createElement('div');
+        el.style.cssText = `
+          position:fixed; bottom:calc(80px + var(--safe-bottom, 0px)); left:50%;
+          transform:translateX(-50%); background:var(--c-surface);
+          border:1px solid var(--c-primary); border-radius:14px;
+          padding:14px 20px; display:flex; align-items:center; gap:14px;
+          box-shadow:0 8px 32px rgba(37,99,235,.25); z-index:9999;
+          font-family:inherit; animation:fadeUp .35s ease both;
+          white-space:nowrap;
+        `;
+        el.innerHTML = `
+          <i class="fa-solid fa-rotate" style="color:var(--c-primary);font-size:1.1rem;"></i>
+          <span style="font-size:.88rem;font-weight:700;color:var(--c-text);">Nuova versione disponibile!</span>
+          <button onclick="this.closest('div').remove(); document.querySelector('[data-sw-update]')?.click();"
+            style="background:var(--c-primary);color:#fff;border:none;border-radius:8px;
+                   padding:7px 14px;font-size:.82rem;font-weight:800;cursor:pointer;">
+            Aggiorna
+          </button>
+        `;
+        // Bottone invisibile per triggerare skipWaiting
+        const trigger = document.createElement('button');
+        trigger.dataset.swUpdate = '1';
+        trigger.style.display = 'none';
+        trigger.addEventListener('click', () => newSW.postMessage('SKIP_WAITING'));
+        document.body.appendChild(trigger);
+        document.body.appendChild(el);
+      }
+    };
+    // Aspetta che il DOM sia pronto
+    if (document.readyState === 'complete') show();
+    else window.addEventListener('load', show);
+  }
+</script>
 </body>
 </html>
