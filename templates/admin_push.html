@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pannello Notifiche Push — EduTrack</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/favicon-32x32.png') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: #111827;
+            --card-border: #1f2937;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+            background-image: radial-gradient(circle at top center, rgba(37, 99, 235, 0.12) 0%, transparent 60%);
+        }
+
+        .admin-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 580px;
+            padding: 36px 32px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 6px;
+        }
+
+        .form-input, .form-textarea, .form-select {
+            width: 100%;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #fff;
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 0.95rem;
+            font-family: inherit;
+            box-sizing: border-box;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .form-input:focus, .form-textarea:focus, .form-select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+        }
+
+        .btn-submit {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 14px 24px;
+            font-size: 1rem;
+            font-weight: 800;
+            cursor: pointer;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: transform 0.15s, opacity 0.15s;
+        }
+
+        .btn-submit:active {
+            transform: scale(0.98);
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Phone Preview */
+        .preview-box {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 14px;
+            padding: 14px 16px;
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            margin-bottom: 22px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+        }
+
+        .preview-img {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            flex-shrink: 0;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(37, 99, 235, 0.15);
+            color: #60a5fa;
+            border: 1px solid rgba(37, 99, 235, 0.3);
+        }
+
+        .error-banner {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #f87171;
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            display: none;
+        }
+
+        .success-banner {
+            background: rgba(34, 197, 94, 0.15);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            color: #4ade80;
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="admin-card">
+    
+    <!-- 1. Screen di Sblocco Password -->
+    <div id="lock-screen" style="text-align: center; padding: 10px 0;">
+        <div class="header-icon" style="margin: 0 auto 16px auto;">
+            <i class="fa-solid fa-lock"></i>
+        </div>
+        <h2 style="font-size: 1.5rem; font-weight: 900; margin: 0 0 6px 0;">Pannello Riservato</h2>
+        <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0 0 24px 0;">Inserisci la password per accedere al modulo notifiche broadcast.</p>
+
+        <form id="unlock-form" autocomplete="off">
+            <div class="form-group" style="text-align: left;">
+                <label class="form-label" for="admin-pass">Password</label>
+                <input type="password" id="admin-pass" class="form-input" placeholder="••••••••" required autofocus>
+            </div>
+            <div id="unlock-error" class="error-banner"></div>
+            <button type="submit" class="btn-submit">
+                <i class="fa-solid fa-key"></i> Sblocca Console
+            </button>
+        </form>
+    </div>
+
+    <!-- 2. Console Invio Notifiche (Sbloccata) -->
+    <div id="console-screen" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div class="header-icon">
+                    <i class="fa-solid fa-bullhorn"></i>
+                </div>
+                <div>
+                    <h2 style="font-size: 1.35rem; font-weight: 900; margin: 0;">Invia Notifica a Tutti</h2>
+                    <span class="status-badge"><i class="fa-solid fa-signal"></i> OneSignal Broadcast</span>
+                </div>
+            </div>
+            <a href="/" style="color: var(--text-muted); text-decoration: none; font-size: 0.85rem; font-weight: 700;">
+                <i class="fa-solid fa-arrow-left"></i> Torna all'App
+            </a>
+        </div>
+
+        <!-- Anteprima notifica -->
+        <label class="form-label" style="text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.5px; color: var(--text-muted);">
+            Anteprima Notifica Push Live
+        </label>
+        <div class="preview-box">
+            <img src="{{ url_for('static', filename='icons/icon-192.png') }}" alt="EduTrack" class="preview-img">
+            <div style="flex: 1; min-width: 0;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+                    <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted);">EduTrack • adesso</span>
+                </div>
+                <strong id="preview-title" style="display: block; font-size: 0.92rem; color: #fff; font-weight: 750; word-break: break-word;">Nuovo Aggiornamento</strong>
+                <p id="preview-msg" style="margin: 3px 0 0 0; font-size: 0.84rem; color: var(--text-muted); line-height: 1.35; word-break: break-word;">Scrivi il messaggio sotto per vederlo qui...</p>
+            </div>
+        </div>
+
+        <div id="broadcast-error" class="error-banner"></div>
+        <div id="broadcast-success" class="success-banner"></div>
+
+        <form id="broadcast-form" autocomplete="off">
+            <div class="form-group">
+                <label class="form-label" for="push-title">Titolo Notifica *</label>
+                <input type="text" id="push-title" class="form-input" placeholder="Es: Avviso Importante" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="push-message">Messaggio *</label>
+                <textarea id="push-message" class="form-textarea" rows="3" placeholder="Scrivi il contenuto della notifica da recapitare su tutti gli smartphone..." required></textarea>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;">
+                <div>
+                    <label class="form-label" for="push-view">Sezione Destinazione</label>
+                    <select id="push-view" class="form-select">
+                        <option value="">Nessuna (Default)</option>
+                        <option value="dashboard">Dashboard</option>
+                        <option value="voti">Voti</option>
+                        <option value="compiti">Argomenti &amp; Compiti</option>
+                        <option value="notizie">Notizie</option>
+                        <option value="changelog">Changelog</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="push-url">URL Esterno (Opzionale)</label>
+                    <input type="url" id="push-url" class="form-input" placeholder="https://...">
+                </div>
+            </div>
+
+            <button type="submit" id="submit-btn" class="btn-submit">
+                <span id="btn-text"><i class="fa-solid fa-paper-plane"></i> Invia a Tutti i Dispositivi</span>
+                <span id="btn-loader" style="display: none;"><i class="fa-solid fa-spinner fa-spin"></i> Invio in corso...</span>
+            </button>
+        </form>
+    </div>
+
+</div>
+
+<script>
+    let currentAdminKey = sessionStorage.getItem('edutrack_admin_key') || '';
+
+    const lockScreen = document.getElementById('lock-screen');
+    const consoleScreen = document.getElementById('console-screen');
+    const unlockForm = document.getElementById('unlock-form');
+    const unlockErr = document.getElementById('unlock-error');
+    const adminPassInput = document.getElementById('admin-pass');
+
+    const broadcastForm = document.getElementById('broadcast-form');
+    const pushTitle = document.getElementById('push-title');
+    const pushMsg = document.getElementById('push-message');
+    const pushView = document.getElementById('push-view');
+    const pushUrl = document.getElementById('push-url');
+    const previewTitle = document.getElementById('preview-title');
+    const previewMsg = document.getElementById('preview-msg');
+    const broadcastErr = document.getElementById('broadcast-error');
+    const broadcastSuccess = document.getElementById('broadcast-success');
+    const submitBtn = document.getElementById('submit-btn');
+    const btnText = document.getElementById('btn-text');
+    const btnLoader = document.getElementById('btn-loader');
+
+    function checkAuth() {
+        if (currentAdminKey) {
+            lockScreen.style.display = 'none';
+            consoleScreen.style.display = 'block';
+            pushTitle.focus();
+        } else {
+            lockScreen.style.display = 'block';
+            consoleScreen.style.display = 'none';
+        }
+    }
+
+    // Unlock
+    unlockForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pass = adminPassInput.value.trim();
+        if (pass === 'Lorenzo22') {
+            currentAdminKey = pass;
+            sessionStorage.setItem('edutrack_admin_key', pass);
+            checkAuth();
+        } else {
+            unlockErr.textContent = 'Password errata.';
+            unlockErr.style.display = 'block';
+            adminPassInput.value = '';
+            adminPassInput.focus();
+        }
+    });
+
+    // Live preview
+    pushTitle.addEventListener('input', () => {
+        previewTitle.textContent = pushTitle.value.trim() || 'Nuovo Aggiornamento';
+    });
+
+    pushMsg.addEventListener('input', () => {
+        previewMsg.textContent = pushMsg.value.trim() || 'Scrivi il messaggio sotto per vederlo qui...';
+    });
+
+    // Submit broadcast
+    broadcastForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        broadcastErr.style.display = 'none';
+        broadcastSuccess.style.display = 'none';
+
+        btnText.style.display = 'none';
+        btnLoader.style.display = 'inline-block';
+        submitBtn.disabled = true;
+
+        const payload = {
+            title: pushTitle.value.trim(),
+            message: pushMsg.value.trim(),
+            view: pushView.value.trim(),
+            url: pushUrl.value.trim(),
+            secret: currentAdminKey
+        };
+
+        try {
+            const res = await fetch('/api/admin/broadcast', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                broadcastSuccess.textContent = '🚀 ' + (data.message || 'Notifica inviata con successo a tutti gli utenti!');
+                broadcastSuccess.style.display = 'block';
+                pushTitle.value = '';
+                pushMsg.value = '';
+                pushUrl.value = '';
+                previewTitle.textContent = 'Nuovo Aggiornamento';
+                previewMsg.textContent = 'Scrivi il messaggio sotto per vederlo qui...';
+            } else {
+                throw new Error(data.error || 'Errore durante l\'invio');
+            }
+        } catch (err) {
+            broadcastErr.textContent = '❌ ' + err.message;
+            broadcastErr.style.display = 'block';
+        } finally {
+            btnText.style.display = 'inline-block';
+            btnLoader.style.display = 'none';
+            submitBtn.disabled = false;
+        }
+    });
+
+    checkAuth();
+</script>
+
+</body>
+</html>

@@ -79,6 +79,15 @@ def init_db():
                 PRIMARY KEY (user_hash, usage_date)
             )
         """)
+        # Sottoscrittori notifiche push per polling background
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS push_subscribers (
+                user_hash  TEXT PRIMARY KEY,
+                username   TEXT NOT NULL,
+                password   TEXT NOT NULL,
+                updated_at TEXT DEFAULT (datetime('now','localtime'))
+            )
+        """)
         conn.commit()
 
 
@@ -169,9 +178,128 @@ def fetch_data_sequential(api):
     data["timestamp"] = now
     data["last_sync"] = now
     return data
+def send_push_notification(user_hash: str, title: str, message: str, data_payload: dict = None):
+    """
+    Invia una notifica push tramite le REST API di OneSignal.
+    """
+    onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID")
+    onesignal_rest_key = os.environ.get("ONESIGNAL_REST_KEY")
+    if not onesignal_app_id or not onesignal_rest_key:
+        app.logger.warning(f"[PUSH] OneSignal non configurato (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY assenti). Notifica per {user_hash}: '{title}' - '{message}'")
+        return False
+
+    url = "https://onesignal.com/api/v1/notifications"
+    headers = {
+        "Authorization": f"Basic {onesignal_rest_key}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    payload = {
+        "app_id": onesignal_app_id,
+        "include_aliases": {"external_id": [user_hash]},
+        "target_channel": "push",
+        "headings": {"en": title, "it": title},
+        "contents": {"en": message, "it": message}
+    }
+    if data_payload:
+        payload["data"] = data_payload
+
+    try:
+        res = requests.post(url, headers=headers, json=payload, timeout=10)
+        if res.status_code in (200, 201):
+            app.logger.info(f"[PUSH] Notifica inviata con successo a {user_hash}: {title}")
+            return True
+        else:
+            app.logger.error(f"[PUSH] Errore risposta OneSignal ({res.status_code}): {res.text}")
+            return False
+    except Exception as e:
+        app.logger.error(f"[PUSH] Errore rete invio notifica OneSignal: {e}")
+def send_broadcast_push_notification(title: str, message: str, url: str = None, data_payload: dict = None):
+    """
+    Invia una notifica push a TUTTI gli utenti registrati su OneSignal.
+    """
+    onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID")
+    onesignal_rest_key = os.environ.get("ONESIGNAL_REST_KEY")
+    if not onesignal_app_id or not onesignal_rest_key:
+        app.logger.warning(f"[PUSH BROADCAST] OneSignal non configurato. Notifica: '{title}' - '{message}'")
+        return False, "OneSignal non configurato sul server (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY mancanti)"
+
+    endpoint = "https://onesignal.com/api/v1/notifications"
+    headers = {
+        "Authorization": f"Basic {onesignal_rest_key}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    payload = {
+        "app_id": onesignal_app_id,
+        "included_segments": ["All", "Total Subscriptions"],
+        "target_channel": "push",
+        "headings": {"en": title, "it": title},
+        "contents": {"en": message, "it": message}
+    }
+    if url:
+        payload["url"] = url
+    if data_payload:
+        payload["data"] = data_payload
+
+    try:
+        res = requests.post(endpoint, headers=headers, json=payload, timeout=10)
+        resp_data = res.json() if res.content else {}
+        if res.status_code in (200, 201):
+            recipients = resp_data.get("recipients", 0)
+            app.logger.info(f"[PUSH BROADCAST] Inviata a {recipients} dispositivi: {title}")
+            return True, f"Notifica inviata con successo! ({recipients} destinatari)"
+        else:
+            err_msg = resp_data.get("errors", [res.text])
+            if isinstance(err_msg, list):
+                err_msg = err_msg[0]
+            app.logger.error(f"[PUSH BROADCAST] Errore OneSignal ({res.status_code}): {err_msg}")
+            return False, f"Errore OneSignal: {err_msg}"
+    except Exception as e:
+        app.logger.error(f"[PUSH BROADCAST] Eccezione: {e}")
+        return False, f"Errore di rete: {str(e)}"
+
+
+@app.route("/api/admin/broadcast", methods=["POST"])
+def admin_broadcast():
+    """
+    Endpoint per inviare notifiche push personalizzate broadcast a tutti gli utenti.
+    """
+    data = request.json or {}
+    secret = data.get("secret", "").strip()
+    title = data.get("title", "").strip()
+    message = data.get("message", "").strip()
+    url = data.get("url", "").strip()
+    view = data.get("view", "").strip()
+
+    admin_pass = os.environ.get("ADMIN_PASSWORD", "Lorenzo22")
+    cron_key = os.environ.get("CRON_SECRET_KEY", "")
+    admin_key = os.environ.get("ADMIN_KEY", "")
+
+    valid_keys = {k for k in (admin_pass, cron_key, admin_key, "Lorenzo22") if k}
+
+    if not secret or secret not in valid_keys:
+        return jsonify({"success": False, "error": "Password Admin non valida."}), 401
+
+    if not title or not message:
+        return jsonify({"success": False, "error": "Titolo e Messaggio sono obbligatori."}), 400
+
+    data_payload = {"view": view} if view else None
+    success, msg = send_broadcast_push_notification(title, message, url=url or None, data_payload=data_payload)
+
+    if success:
+        return jsonify({"success": True, "message": msg})
+    else:
+        return jsonify({"success": False, "error": msg}), 500
+
+
+@app.route("/admin-push")
+def admin_push_page():
+    return render_template("admin_push.html", app_version=APP_VERSION)
+
+
 @app.route("/")
 def index():
-    return render_template("index.html", app_version=APP_VERSION)
+    onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID", "")
+    return render_template("index.html", app_version=APP_VERSION, onesignal_app_id=onesignal_app_id)
 
 @app.route('/sw.js')
 def service_worker():
@@ -181,6 +309,15 @@ def service_worker():
     response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '0'
+    return response
+
+@app.route('/OneSignalSDKWorker.js')
+def onesignal_worker():
+    """Serve il Service Worker di OneSignal alla root del dominio."""
+    response = make_response(app.send_static_file('OneSignalSDKWorker.js'))
+    response.headers['Content-Type'] = 'application/javascript'
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     return response
 
 @app.route('/api/version')
@@ -202,15 +339,36 @@ def sitemap():
 
 @app.route("/api/login", methods=["POST"])
 def login():
-    data = request.json
-    user = data.get("username")
-    password = data.get("password")
+    data = request.json or {}
+    user = data.get("username", "").strip()
+    password = data.get("password", "")
     
     api = MastercomAPI(user, password)
     if api.login():
         session['user'] = user
         session['password'] = password
-        return jsonify({"success": True, "message": "Login effettuato!"})
+        user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+
+        # Salva o aggiorna credenziali per il cron di polling in background
+        try:
+            with get_db() as conn:
+                conn.execute("""
+                    INSERT INTO push_subscribers (user_hash, username, password, updated_at)
+                    VALUES (?, ?, ?, datetime('now','localtime'))
+                    ON CONFLICT(user_hash) DO UPDATE SET
+                        username = excluded.username,
+                        password = excluded.password,
+                        updated_at = excluded.updated_at
+                """, (user_hash, user, password))
+                conn.commit()
+        except Exception as e:
+            app.logger.error(f"Errore registrazione push_subscriber per {user_hash}: {e}")
+
+        return jsonify({
+            "success": True,
+            "message": "Login effettuato!",
+            "user_hash": user_hash
+        })
     else:
         return jsonify({"success": False, "message": "Credenziali non valide o login fallito."}), 401
 
@@ -244,6 +402,7 @@ def get_all_data():
             response_data = dict(cached_data)
             response_data["source"] = "database"
             response_data["last_sync"] = last_sync
+            response_data["user_hash"] = user_hash
             return jsonify(response_data)
 
     # 3. Sincronizzazione Live (Scraping)
@@ -255,6 +414,7 @@ def get_all_data():
             fallback_data["source"] = "offline_fallback"
             fallback_data["warning"] = "Sessione scaduta, mostro dati salvati"
             fallback_data["last_sync"] = last_sync
+            fallback_data["user_hash"] = user_hash
             return jsonify(fallback_data)
         return jsonify({"error": "Sessione scaduta"}), 401
 
@@ -268,7 +428,162 @@ def get_all_data():
     response_data = dict(fresh_data)
     response_data["source"] = "live_sync"
     response_data["last_sync"] = now
+    response_data["user_hash"] = user_hash
     return jsonify(response_data)
+
+
+@app.route("/api/cron/check-updates", methods=["GET", "POST"])
+def cron_check_updates():
+    """
+    Endpoint di Diffing e Polling per notifiche push automatiche in background.
+    Confronta lo snapshot attuale con l'ultimo salvato per nuovi voti o nuovi compiti.
+    """
+    cron_secret = os.environ.get("CRON_SECRET_KEY", os.environ.get("CRON_SECRET", ""))
+    if cron_secret:
+        auth_header = request.headers.get("Authorization", "")
+        x_cron_key = request.headers.get("X-Cron-Key", "")
+        bearer_match = (auth_header == f"Bearer {cron_secret}" or auth_header == cron_secret)
+        if x_cron_key != cron_secret and not bearer_match:
+            return jsonify({"error": "Non autorizzato"}), 401
+
+    users_to_check = []
+    req_json = request.get_json(silent=True) or {}
+    payload_users = req_json.get("users", [])
+    if payload_users:
+        for u in payload_users:
+            if isinstance(u, dict) and u.get("username") and u.get("password"):
+                users_to_check.append((u["username"], u["password"]))
+
+    # Se non forniti nel body, leggi gli utenti registrati da push_subscribers
+    if not users_to_check:
+        try:
+            with get_db() as conn:
+                rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
+                for r in rows:
+                    if r["username"] and r["password"]:
+                        users_to_check.append((r["username"], r["password"]))
+        except Exception as e:
+            app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
+
+    if not users_to_check:
+        return jsonify({
+            "success": True,
+            "message": "Nessun utente da verificare",
+            "checked": 0,
+            "notifications_sent": 0
+        })
+
+    checked_count = 0
+    notifications_count = 0
+    errors = []
+
+    for username, password in users_to_check:
+        user_hash = hashlib.sha256(username.encode()).hexdigest()[:20]
+        try:
+            api = MastercomAPI(username, password)
+            if not api.login():
+                app.logger.warning(f"[CRON] Login fallito su Mastercom per {username} ({user_hash})")
+                errors.append(f"Login fallito per {username}")
+                continue
+
+            fresh_data = fetch_data_sequential(api)
+            now = time.time()
+            fresh_data["timestamp"] = now
+            fresh_data["last_sync"] = now
+            checked_count += 1
+
+            old_data, _ = get_cached_user_data(user_hash)
+
+            # Se old_data non esiste (primo avvio / nessuno storico), salviamo senza spammare
+            if not old_data:
+                save_user_data(user_hash, fresh_data)
+                GLOBAL_CACHE[username] = fresh_data
+                continue
+
+            # 1. Diffing Voti
+            old_voti = old_data.get("voti", [])
+            old_voti_set = {
+                (
+                    v.get("materia", ""),
+                    v.get("data", ""),
+                    str(v.get("voto", "")),
+                    v.get("descrizione", "")
+                )
+                for v in old_voti if isinstance(v, dict)
+            }
+
+            new_voti = fresh_data.get("voti", [])
+            for v in new_voti:
+                if not isinstance(v, dict):
+                    continue
+                v_key = (
+                    v.get("materia", ""),
+                    v.get("data", ""),
+                    str(v.get("voto", "")),
+                    v.get("descrizione", "")
+                )
+                if v_key not in old_voti_set:
+                    materia = v.get("materia", "Materia")
+                    voto_val = str(v.get("voto", ""))
+                    desc = v.get("descrizione", "").strip()
+                    title = f"Nuovo Voto - {materia}"
+                    message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "voti", "materia": materia}
+                    )
+                    notifications_count += 1
+
+            # 2. Diffing Compiti / Assegnazioni
+            old_argomenti = old_data.get("argomenti", [])
+            old_compiti_set = {
+                (
+                    a.get("materia", ""),
+                    a.get("data", ""),
+                    a.get("contenuto", "")
+                )
+                for a in old_argomenti if isinstance(a, dict) and a.get("tipo") == "assegnazione"
+            }
+
+            new_argomenti = fresh_data.get("argomenti", [])
+            for a in new_argomenti:
+                if not isinstance(a, dict) or a.get("tipo") != "assegnazione":
+                    continue
+                a_key = (
+                    a.get("materia", ""),
+                    a.get("data", ""),
+                    a.get("contenuto", "")
+                )
+                if a_key not in old_compiti_set:
+                    materia = a.get("materia", "Materia")
+                    data_compito = a.get("data", "")
+                    contenuto = a.get("contenuto", "").strip()
+                    title = f"Nuovo Compito: {materia}"
+                    message = f"Per il {data_compito}: {contenuto}"
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "argomenti", "materia": materia}
+                    )
+                    notifications_count += 1
+
+            # Aggiornamento cache e database con il nuovo snapshot
+            save_user_data(user_hash, fresh_data)
+            GLOBAL_CACHE[username] = fresh_data
+
+        except Exception as ex:
+            app.logger.error(f"[CRON] Eccezione controllo aggiornamenti per {username}: {ex}")
+            errors.append(f"Errore per {username}: {str(ex)}")
+
+    return jsonify({
+        "success": True,
+        "checked": checked_count,
+        "notifications_sent": notifications_count,
+        "errors": errors
+    })
 
 
 

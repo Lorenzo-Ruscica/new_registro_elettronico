@@ -353,7 +353,54 @@ function closeMobileSidebar() { sidebar.classList.remove('is-open'); overlay.cla
 if (menuBtn) menuBtn.addEventListener('click', openMobileSidebar);
 if (overlay) overlay.addEventListener('click', closeMobileSidebar);
 
+// ── OneSignal Push Notifications ─────────────────────────────────────────────
+window.OneSignalDeferred = window.OneSignalDeferred || [];
+window.OneSignalDeferred.push(async function(OneSignal) {
+    if (window.ONESIGNAL_APP_ID && window.ONESIGNAL_APP_ID.trim() !== '') {
+        try {
+            await OneSignal.init({
+                appId: window.ONESIGNAL_APP_ID,
+                allowLocalhostAsSecureOrigin: true,
+                serviceWorkerParam: { scope: '/' },
+                serviceWorkerPath: '/OneSignalSDKWorker.js'
+            });
+            OneSignal.Notifications.addEventListener('click', (event) => {
+                const addData = event.notification?.additionalData;
+                if (addData && addData.view) {
+                    navigateTo(addData.view);
+                }
+            });
+        } catch (e) {
+            console.warn('[OneSignal] Init error:', e);
+        }
+    }
+});
+
+function syncOneSignalUser(userHash) {
+    if (!userHash) return;
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async function(OneSignal) {
+        try {
+            await OneSignal.login(userHash);
+        } catch (e) {
+            console.warn('[OneSignal] Login error:', e);
+        }
+    });
+}
+
+function logoutOneSignal() {
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async function(OneSignal) {
+        try {
+            await OneSignal.logout();
+        } catch (e) {
+            console.warn('[OneSignal] Logout error:', e);
+        }
+    });
+}
+
 const doLogout = () => {
+    logoutOneSignal();
     localStorage.removeItem('edu-creds');
     localStorage.removeItem('edu-data-cache');
     $('app-screen').style.opacity = '0';
@@ -411,7 +458,9 @@ $('login-form').addEventListener('submit', async e => {
         const data = await res.json();
 
         if (data.success) {
-            
+            if (data.user_hash) {
+                syncOneSignalUser(data.user_hash);
+            }
             if (remember) {
                 localStorage.setItem('edu-creds', JSON.stringify({ u: username, p: password }));
             } else {
@@ -507,6 +556,9 @@ async function runSync(showUI = true) {
         
         const data = await res.json();
         State.data = data;
+        if (data.user_hash) {
+            syncOneSignalUser(data.user_hash);
+        }
         
         
         localStorage.setItem('edu-data-cache', JSON.stringify(data));
