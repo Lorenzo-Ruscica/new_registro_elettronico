@@ -1492,14 +1492,6 @@ function promptModalNotizia(data) {
         });
     }
 
-    // Banner avviso download (mostrato solo se ci sono allegati)
-    const downloadWarning = (data.allegati && data.allegati.length > 0)
-        ? `<div style="display:flex;align-items:center;gap:10px;background:rgba(234,179,8,0.12);border:1px solid rgba(234,179,8,0.35);border-radius:10px;padding:10px 14px;margin-bottom:20px;font-size:0.82rem;color:var(--c-text);">
-               <i class="fa-solid fa-triangle-exclamation" style="color:#eab308;font-size:1rem;"></i>
-               <span>Il download degli allegati è ancora in fase di sviluppo e potrebbe non funzionare correttamente.</span>
-           </div>`
-        : '';
-
     overlay.innerHTML = `
         <div style="max-width:700px; width:100%; max-height:90vh; overflow-y:auto; position:relative; background:var(--c-surface); border-radius:var(--radius-l); padding:30px; box-shadow:0 10px 40px rgba(0,0,0,0.2);">
             <div style="position:absolute; top:20px; right:20px; width:36px; height:36px; background:var(--c-surface-2); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.2rem; cursor:pointer; color:var(--c-text); transition:all 0.2s;" onclick="document.getElementById('notizia-overlay').style.display='none'">
@@ -1512,8 +1504,6 @@ function promptModalNotizia(data) {
             </div>
             
             <h2 style="font-size:1.6rem; color:var(--c-text); font-weight:900; margin-bottom:20px; line-height:1.3;">${data.oggetto || 'Dettaglio Notizia'}</h2>
-            
-            ${downloadWarning}
 
             <div style="font-size:1.05rem; line-height:1.7; color:var(--c-text); border-top: 1px dashed var(--c-border); padding-top:20px; word-break:break-word;">
                 ${data.html || 'Nessun contenuto rintracciabile.'}
@@ -1526,21 +1516,11 @@ function promptModalNotizia(data) {
 }
 
 /**
- * Ri-fetcha la notizia per ottenere un URL S3 firmato fresco, poi apre il file.
- * I link S3 pre-firmati scadono in ~20 minuti: non si possono mettere come href diretti.
+ * Scarica l'allegato passando dal proxy server autenticato per evitare errori di firma S3 o scadenze.
  */
 function scaricaAllegato(notiziaId, idTread, idx) {
-    fetch('/api/notizia/' + notiziaId + '?id_tread=' + encodeURIComponent(idTread))
-        .then(r => r.json())
-        .then(data => {
-            const allegati = data.allegati || [];
-            if (allegati[idx] && allegati[idx].url) {
-                window.open(allegati[idx].url, '_blank');
-            } else {
-                alert('Allegato non disponibile o URL scaduto.');
-            }
-        })
-        .catch(() => alert('Errore nel recupero del link allegato.'));
+    const url = `/api/notizia/download?notizia_id=${encodeURIComponent(notiziaId || '')}&id_tread=${encodeURIComponent(idTread || '')}&idx=${idx}`;
+    window.open(url, '_blank');
 }
 
 function buildMaterieMap(voti) {

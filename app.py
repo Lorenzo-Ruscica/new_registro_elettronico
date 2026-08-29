@@ -10,6 +10,7 @@ import string
 import sqlite3
 import hashlib
 import smtplib
+import urllib.parse
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import timedelta
@@ -1237,38 +1238,107 @@ def api_notizia(notizia_id):
 def api_notizia_download():
     from flask import Response, request
     
+    if 'user' not in session or 'password' not in session:
+        return "Non autorizzato", 401
+    
+    notizia_id = request.args.get('notizia_id')
+    id_tread = request.args.get('id_tread', '')
+    idx = request.args.get('idx', type=int)
     id_file = request.args.get('id_file')
     app_name = request.args.get('app', 'messenger')
-    
-    if 'user' not in session: return "Non autorizzato", 401
-    if not id_file: return "ID Allegato mancante", 400
-        
+    direct_url = request.args.get('url')
+
     api = MastercomAPI(session['user'], session['password'])
-    if not api.login(): return "Sessione scaduta", 401
-    
-    # 1° Tentativo: GET su funzioni_comuni/download_documento.php
-    url_1 = f"https://agnelli-to.registroelettronico.com/mastercom/funzioni_comuni/download_documento.php?id_documento={id_file}&applicazione={app_name}"
-    res = api.session.get(url_1, stream=True)
-    
-    if not res.ok or res.headers.get('Content-Type', '').startswith('text/html'):
-        # 2° Tentativo: POST sul messenger con operazione=download
-        payload = {
-            'stato_principale': 'messenger',
-            'operazione': 'scarica_allegato',
-            'id_allegato': id_file
-        }
-        url_2 = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
-        res = api.session.post(url_2, data=payload, stream=True)
-    
-    if not res.ok: 
-        return "Errore nel download dell'allegato.", res.status_code
-    
-    headers = {
-        'Content-Type': res.headers.get('Content-Type', 'application/octet-stream'),
-        'Content-Disposition': res.headers.get('Content-Disposition', f'attachment; filename="allegato_{id_file}"')
-    }
-    
-    return Response(res.iter_content(chunk_size=1024), content_type=headers['Content-Type'], headers=headers)
+    if not api.login():
+        return "Sessione scolastica scaduta", 401
+
+    target_url = None
+    target_filename = "allegato"
+
+    # Strategia 1: notizia_id + id_tread + idx (Recupero URL fresco in tempo reale)
+    if notizia_id is not None and idx is not None:
+        try:
+            dati = api.leggi_notizia(notizia_id, id_tread=id_tread)
+            allegati = dati.get('allegati', [])
+            if 0 <= idx < len(allegati):
+                att = allegati[idx]
+                target_filename = att.get('nome', 'allegato')
+                target_url = att.get('url')
+        except Exception as e:
+            app.logger.error(f"Errore recupero allegato per notizia {notizia_id}: {e}")
+
+    # Strategia 2: direct_url passato direttamente
+    if not target_url and direct_url:
+        target_url = direct_url
+        if request.args.get('nome'):
+            target_filename = request.args.get('nome')
+
+    # Se target_url è un URL interno con id_file, estraiamo id_file
+    if target_url and target_url.startswith('/api/notizia/download'):
+        parsed_q = urllib.parse.parse_qs(urllib.parse.urlparse(target_url).query)
+        if 'id_file' in parsed_q:
+            id_file = parsed_q['id_file'][0]
+        if 'app' in parsed_q:
+            app_name = parsed_q['app'][0]
+        target_url = None
+
+    # Se target_url è un URL S3 / HTTP esterno: scarichiamo direttamente con stream senza passare dal browser
+    if target_url and (target_url.startswith('http://') or target_url.startswith('https://')):
+        try:
+            res = requests.get(target_url, stream=True, timeout=30)
+            if res.ok:
+                content_type = res.headers.get('Content-Type')
+                if not content_type or content_type == 'binary/octet-stream':
+                    if target_filename.lower().endswith('.pdf'):
+                        content_type = 'application/pdf'
+                    else:
+                        content_type = 'application/octet-stream'
+
+                safe_name = target_filename.replace('"', '').strip()
+                if not safe_name.lower().endswith(('.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.zip', '.txt')):
+                    if 'pdf' in content_type:
+                        safe_name += '.pdf'
+
+                encoded_name = urllib.parse.quote(safe_name)
+                headers = {
+                    'Content-Type': content_type,
+                    'Content-Disposition': f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}'
+                }
+                if 'Content-Length' in res.headers:
+                    headers['Content-Length'] = res.headers['Content-Length']
+
+                return Response(res.iter_content(chunk_size=8192), content_type=content_type, headers=headers)
+            else:
+                app.logger.warning(f"Download da target_url fallito con status {res.status_code}: {res.text[:200]}")
+        except Exception as ex:
+            app.logger.error(f"Errore download target_url {target_url}: {ex}")
+
+    # Strategia 3: Fallback download php di Mastercom
+    if id_file:
+        url_1 = f"https://agnelli-to.registroelettronico.com/mastercom/funzioni_comuni/download_documento.php?id_documento={id_file}&applicazione={app_name}"
+        res = api.session.get(url_1, stream=True)
+        if not res.ok or res.headers.get('Content-Type', '').startswith('text/html'):
+            payload = {
+                'stato_principale': 'messenger',
+                'operazione': 'scarica_allegato',
+                'id_allegato': id_file
+            }
+            url_2 = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
+            res = api.session.post(url_2, data=payload, stream=True)
+
+        if res.ok:
+            safe_name = target_filename.replace('"', '').strip()
+            if not safe_name or safe_name == 'allegato':
+                safe_name = f"allegato_{id_file}"
+            content_type = res.headers.get('Content-Type', 'application/octet-stream')
+            encoded_name = urllib.parse.quote(safe_name)
+            headers = {
+                'Content-Type': content_type,
+                'Content-Disposition': f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}'
+            }
+            return Response(res.iter_content(chunk_size=8192), content_type=content_type, headers=headers)
+
+    return "Allegato non trovato o non disponibile.", 404
 
 
 @app.route('/api/leaderboard/submit', methods=['POST'])
