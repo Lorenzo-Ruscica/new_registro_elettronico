@@ -1511,3 +1511,382 @@
     .anno-concluso-content { padding: 40px 20px 36px; }
     .anno-concluso-hint { font-size: 0.78rem; padding: 10px 16px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   EDUTRACK STORY & ARCHITECTURE MODAL
+   ═══════════════════════════════════════════════════════════════════════════ */
+.story-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    background: rgba(5, 8, 20, 0.82);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    animation: storyFadeIn 0.3s ease both;
+}
+
+.story-overlay.is-active {
+    display: flex;
+}
+
+.story-container {
+    width: 100%;
+    max-width: 960px;
+    max-height: 92vh;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 24px;
+    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    animation: storySlideUp 0.35s var(--ease-spring) both;
+}
+
+.story-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--c-border);
+    background: var(--c-surface-2);
+    flex-shrink: 0;
+}
+
+.story-header-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.story-brand-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+}
+
+.story-header-title {
+    font-size: 1.1rem;
+    font-weight: 850;
+    color: var(--c-text);
+    margin: 0;
+}
+
+.story-header-sub {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--c-muted);
+    margin: 0;
+}
+
+.story-close-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--c-surface-3);
+    border: 1px solid var(--c-border);
+    color: var(--c-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.story-close-btn:hover {
+    color: var(--c-text);
+    background: var(--c-primary);
+    color: #fff;
+    transform: rotate(90deg);
+}
+
+.story-body {
+    padding: 24px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.story-hero {
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(168, 85, 247, 0.08));
+    border: 1px solid rgba(37, 99, 235, 0.25);
+    border-radius: 18px;
+    padding: 24px 28px;
+    position: relative;
+    overflow: hidden;
+}
+
+.story-hero-title {
+    font-size: 1.5rem;
+    font-weight: 900;
+    margin: 0 0 8px;
+    color: var(--c-text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.story-hero-p {
+    font-size: 0.92rem;
+    color: var(--c-muted);
+    line-height: 1.6;
+    margin: 0 0 20px;
+    max-width: 800px;
+}
+
+.story-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.story-stat-card {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+.story-stat-num {
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: var(--c-primary);
+    margin-bottom: 2px;
+}
+
+.story-stat-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--c-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.story-tabs-nav {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--c-border);
+    padding-bottom: 10px;
+    overflow-x: auto;
+}
+
+.story-tab-btn {
+    padding: 10px 18px;
+    border-radius: 10px;
+    background: var(--c-surface-2);
+    border: 1px solid var(--c-border);
+    color: var(--c-muted);
+    font-size: 0.85rem;
+    font-weight: 750;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    transition: all 0.2s;
+}
+
+.story-tab-btn:hover {
+    color: var(--c-text);
+    background: var(--c-surface-3);
+}
+
+.story-tab-btn.is-active {
+    background: var(--c-primary);
+    color: #ffffff;
+    border-color: var(--c-primary);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+}
+
+.story-tab-content {
+    display: none;
+    animation: storyFadeIn 0.3s ease both;
+}
+
+.story-tab-content.is-active {
+    display: block;
+}
+
+/* Timeline Components */
+.story-timeline-wrap {
+    position: relative;
+    padding-left: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.story-timeline-wrap::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: 10px;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--c-primary), #8b5cf6, #10b981);
+    border-radius: 2px;
+}
+
+.story-timeline-step {
+    position: relative;
+    background: var(--c-surface-2);
+    border: 1px solid var(--c-border);
+    border-radius: 16px;
+    padding: 20px;
+    transition: transform 0.2s, border-color 0.2s;
+}
+
+.story-timeline-step:hover {
+    border-color: var(--c-primary);
+    transform: translateX(4px);
+}
+
+.story-timeline-step::before {
+    content: "";
+    position: absolute;
+    left: -23px;
+    top: 24px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--c-primary);
+    box-shadow: 0 0 0 4px var(--c-surface), 0 0 10px var(--c-primary);
+}
+
+.story-step-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.story-step-title {
+    font-size: 1.05rem;
+    font-weight: 850;
+    color: var(--c-text);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.story-step-badge {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: rgba(37, 99, 235, 0.12);
+    color: var(--c-primary);
+    border: 1px solid rgba(37, 99, 235, 0.25);
+}
+
+.story-step-desc {
+    font-size: 0.88rem;
+    color: var(--c-muted);
+    line-height: 1.6;
+    margin: 0 0 14px;
+}
+
+.story-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.story-tag {
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--c-surface-3);
+    color: var(--c-text);
+}
+
+/* Feature & Architecture Grid */
+.story-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+}
+
+.story-tech-card {
+    background: var(--c-surface-2);
+    border: 1px solid var(--c-border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: all 0.2s;
+}
+
+.story-tech-card:hover {
+    border-color: var(--c-primary);
+    transform: translateY(-2px);
+}
+
+.story-tech-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    margin-bottom: 4px;
+}
+
+.story-tech-title {
+    font-size: 1rem;
+    font-weight: 850;
+    color: var(--c-text);
+    margin: 0;
+}
+
+.story-tech-desc {
+    font-size: 0.85rem;
+    color: var(--c-muted);
+    line-height: 1.55;
+    margin: 0;
+}
+
+/* Keyframes */
+@keyframes storyFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes storySlideUp {
+    from { opacity: 0; transform: translateY(30px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 768px) {
+    .story-container { max-height: 96vh; border-radius: 20px; }
+    .story-body { padding: 16px; gap: 18px; }
+    .story-hero { padding: 18px 16px; }
+    .story-hero-title { font-size: 1.25rem; }
+    .story-stats-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .story-grid-2 { grid-template-columns: 1fr; }
+    .story-timeline-wrap { padding-left: 20px; }
+}

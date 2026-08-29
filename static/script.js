@@ -41,6 +41,27 @@ function truncate(str, n = 50) {
     return str && str.length > n ? str.substring(0, n) + '…' : (str || '');
 }
 
+function showToast(msg, type = 'info') {
+    let container = document.getElementById('app-toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'app-toast-container';
+        container.className = 'app-toast-container';
+        document.body.appendChild(container);
+    }
+    const item = document.createElement('div');
+    item.className = `app-toast-item ${type === 'success' || type === 'ok' ? 'toast-success' : type === 'error' ? 'toast-error' : ''}`;
+    item.textContent = msg;
+    container.appendChild(item);
+    setTimeout(() => {
+        item.style.opacity = '0';
+        item.style.transform = 'translate3d(-50%, 15px, 0)';
+        item.style.transition = 'all 0.3s ease';
+        setTimeout(() => item.remove(), 300);
+    }, 3200);
+}
+window.showToast = showToast;
+
 /**
  * Genera un empty state unificato e omogeneo per tutte le sezioni.
  * @param {string} icon     - Classe FontAwesome (es. 'fa-solid fa-star-half-stroke')
@@ -4132,28 +4153,6 @@ notifyKeys.forEach(k => {
     });
 });
 
-document.addEventListener('click', async (e) => {
-    const sendBtn = e.target.closest('#send-test-push-btn');
-    if (!sendBtn) return;
-    e.preventDefault();
-    sendBtn.disabled = true;
-    const origHtml = sendBtn.innerHTML;
-    sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Invio...';
-    try {
-        const res = await fetch('/api/user/test-push', { method: 'POST' });
-        const data = await res.json();
-        if (data.success) {
-            showToast('🚀 Notifica di prova inviata con successo!', 'success');
-        } else {
-            throw new Error(data.error || 'Errore durante l\'invio');
-        }
-    } catch (err) {
-        showToast('❌ ' + err.message, 'error');
-    } finally {
-        sendBtn.disabled = false;
-        sendBtn.innerHTML = origHtml;
-    }
-});
 
 // ── Richiesta Nativa Permesso Notifiche Push di Sistema ───────────────────────
 function checkNotificationOnboarding() {
@@ -4283,3 +4282,61 @@ if ('serviceWorker' in navigator) {
         }
     } catch (e) {}
 })();
+
+// ── EduTrack Story & Architecture Modal Controller ───────────────────────────
+function openEduTrackStory() {
+    const overlay = document.getElementById('edutrack-story-overlay');
+    if (overlay) {
+        overlay.classList.add('is-active');
+        document.body.style.overflow = 'hidden';
+    }
+}
+
+function closeEduTrackStory() {
+    const overlay = document.getElementById('edutrack-story-overlay');
+    if (overlay) {
+        overlay.classList.remove('is-active');
+        document.body.style.overflow = '';
+    }
+}
+
+function switchStoryTab(tabId) {
+    const tabBtns = document.querySelectorAll('.story-tab-btn');
+    const tabPanes = document.querySelectorAll('.story-tab-content');
+    
+    tabBtns.forEach(btn => {
+        if (btn.dataset.storyTab === tabId) {
+            btn.classList.add('is-active');
+        } else {
+            btn.classList.remove('is-active');
+        }
+    });
+
+    tabPanes.forEach(pane => {
+        if (pane.id === `story-tab-${tabId}`) {
+            pane.classList.add('is-active');
+        } else {
+            pane.classList.remove('is-active');
+        }
+    });
+}
+
+window.openEduTrackStory = openEduTrackStory;
+window.closeEduTrackStory = closeEduTrackStory;
+window.switchStoryTab = switchStoryTab;
+
+document.addEventListener('click', (e) => {
+    const overlay = document.getElementById('edutrack-story-overlay');
+    if (overlay && e.target === overlay) {
+        closeEduTrackStory();
+    }
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const overlay = document.getElementById('edutrack-story-overlay');
+        if (overlay && overlay.classList.contains('is-active')) {
+            closeEduTrackStory();
+        }
+    }
+});
