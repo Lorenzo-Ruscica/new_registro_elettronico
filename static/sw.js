@@ -1,7 +1,9 @@
-// ─── EduTrack Service Worker ───────────────────────────────────────────────
-// Si aggiorna automaticamente ad ogni git push su Vercel:
-// il server inietta il commit SHA in CACHE_NAME tramite /api/version.
-// ────────────────────────────────────────────────────────────────────────────
+// Importa OneSignal Service Worker SDK in modo da avere un unico Service Worker condiviso
+try {
+  importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
+} catch (e) {
+  // Ignora se offline o se script fallisce
+}
 
 const CACHE_PREFIX = 'edutrack-';
 const VERSION_URL  = '/api/version';
@@ -46,13 +48,11 @@ self.addEventListener('install', event => {
     fetchCurrentVersion().then(async version => {
       const cacheName = CACHE_PREFIX + (version || 'dev');
       const cache = await caches.open(cacheName);
-      // addAll non blocca l'install se un asset esterno fallisce
       try {
         await cache.addAll(STATIC_ASSETS);
       } catch (e) {
         console.warn('[SW] Alcuni asset non pre-caricati:', e);
       }
-      return self.skipWaiting();
     })
   );
 });
@@ -142,9 +142,31 @@ self.addEventListener('message', event => {
     self.skipWaiting();
   }
   if (event.data === 'CHECK_UPDATE') {
-    // Il client può chiedere esplicitamente di controllare gli aggiornamenti
     fetchCurrentVersion().then(version => {
       event.source?.postMessage({ type: 'VERSION', version });
     });
   }
+});
+
+// ── Gestione Click Notifiche Push ──────────────────────────────────────────
+self.addEventListener('notificationclick', function(event) {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : '/';
+  
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(clientList) {
+      for (let i = 0; i < clientList.length; i++) {
+        let client = clientList[i];
+        if (client.url && 'focus' in client) {
+          if (event.notification.data && event.notification.data.view) {
+            client.postMessage({ type: 'NAVIGATE_VIEW', view: event.notification.data.view });
+          }
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

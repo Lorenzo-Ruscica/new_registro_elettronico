@@ -362,7 +362,7 @@ window.OneSignalDeferred.push(async function(OneSignal) {
                 appId: window.ONESIGNAL_APP_ID,
                 allowLocalhostAsSecureOrigin: true,
                 serviceWorkerParam: { scope: '/' },
-                serviceWorkerPath: '/OneSignalSDKWorker.js'
+                serviceWorkerPath: '/sw.js'
             });
             OneSignal.Notifications.addEventListener('click', (event) => {
                 const addData = event.notification?.additionalData;
@@ -578,6 +578,7 @@ async function runSync(showUI = true) {
             setTimeout(() => {
                 switchScreen('app-screen');
                 navigateTo('dashboard');
+                checkNotificationOnboarding();
             }, 200);
         } else {
             
@@ -608,7 +609,7 @@ async function runSync(showUI = true) {
             initWrappedVisibility();
             switchScreen('app-screen');
             navigateTo('dashboard');
-            
+            checkNotificationOnboarding();
             
             console.log('Using cache, starting background sync...');
             runSync(false); 
@@ -4124,6 +4125,9 @@ notifyKeys.forEach(k => {
             const current = getLocalNotifyPrefs();
             current[k] = e.target.checked;
             saveNotifyPrefs(current);
+            if (k === 'all') {
+                updateSettingsPushToggleState(e.target.checked);
+            }
         }
     });
 });
@@ -4151,8 +4155,122 @@ document.addEventListener('click', async (e) => {
     }
 });
 
+// ── Richiesta Nativa Permesso Notifiche Push di Sistema ───────────────────────
+function checkNotificationOnboarding() {
+    try {
+        if (localStorage.getItem("notification_prompt_shown") === "true") return;
+        if (typeof Notification === 'undefined' || Notification.permission !== 'default') {
+            localStorage.setItem("notification_prompt_shown", "true");
+            return;
+        }
+        const userCreds = localStorage.getItem('edu-creds') || localStorage.getItem('edu-data-cache');
+        if (!userCreds) return;
+
+        localStorage.setItem("notification_prompt_shown", "true");
+        setTimeout(() => {
+            requestPushNotificationPermission(false);
+        }, 1200);
+    } catch (e) {
+        console.warn('Error checking notification onboarding:', e);
+    }
+}
+
+async function requestPushNotificationPermission(showToastFeedback = true) {
+    const userHash = localStorage.getItem("user_hash") || (State && State.data && State.data.user_hash);
+    
+    if (window.OneSignalDeferred) {
+        window.OneSignalDeferred.push(async function(OneSignal) {
+            try {
+                await OneSignal.Notifications.requestPermission();
+                if (userHash) {
+                    await OneSignal.login(userHash);
+                }
+                const isGranted = (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+                if (isGranted) {
+                    if (showToastFeedback) showToast('🔔 Notifiche attivate con successo!', 'success');
+                    updateSettingsPushToggleState(true);
+                } else {
+                    updateSettingsPushToggleState(false);
+                }
+            } catch (err) {
+                console.warn('[OneSignal] Permesso fallito:', err);
+            }
+        });
+    } else if (typeof Notification !== 'undefined') {
+        try {
+            const perm = await Notification.requestPermission();
+            if (perm === 'granted') {
+                if (showToastFeedback) showToast('🔔 Notifiche attivate con successo!', 'success');
+                updateSettingsPushToggleState(true);
+            } else {
+                updateSettingsPushToggleState(false);
+            }
+        } catch (e) {}
+    }
+}
+
+// ── Sincronizzazione Notifiche nelle Impostazioni ─────────────────────────────
+function updateSettingsPushToggleState(forceState) {
+    const toggle = document.getElementById('settings-push-toggle');
+    const statusTxt = document.getElementById('settings-push-status');
+    if (!toggle) return;
+
+    let isEnabled = false;
+    if (typeof forceState === 'boolean') {
+        isEnabled = forceState;
+    } else if (typeof Notification !== 'undefined') {
+        const prefs = getLocalNotifyPrefs();
+        isEnabled = (Notification.permission === 'granted') && (prefs.all !== false);
+    }
+    
+    toggle.checked = isEnabled;
+    if (statusTxt) {
+        if (isEnabled) {
+            statusTxt.textContent = 'Stato: Attive su questo dispositivo';
+            statusTxt.style.color = 'var(--c-ok, #10b981)';
+        } else {
+            statusTxt.textContent = 'Stato: Non attive';
+            statusTxt.style.color = 'var(--c-muted)';
+        }
+    }
+}
+
+document.addEventListener('change', async (e) => {
+    if (e.target && e.target.id === 'settings-push-toggle') {
+        if (e.target.checked) {
+            const prefs = getLocalNotifyPrefs();
+            prefs.all = true;
+            saveNotifyPrefs(prefs);
+            await requestPushNotificationPermission();
+        } else {
+            const prefs = getLocalNotifyPrefs();
+            prefs.all = false;
+            saveNotifyPrefs(prefs);
+            updateSettingsPushToggleState(false);
+            showToast('🔕 Notifiche disattivate nelle preferenze', 'info');
+        }
+    }
+});
+
+document.addEventListener('click', (e) => {
+    if (e.target.closest('#settings-manage-notify-btn')) {
+        e.preventDefault();
+        openNotifyModal();
+    }
+});
+
+// ── Service Worker Client Message Listener (NAVIGATE_VIEW) ───────────────────
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'NAVIGATE_VIEW' && event.data.view) {
+            navigateTo(event.data.view);
+        }
+    });
+}
+
 (async function initNotifyPrefs() {
     updateNotifyUI();
+    updateSettingsPushToggleState();
     try {
         const res = await fetch('/api/user/notify-preferences');
         if (res.ok) {
@@ -4160,6 +4278,7 @@ document.addEventListener('click', async (e) => {
             if (data.preferences) {
                 localStorage.setItem('edu-notify-prefs', JSON.stringify(data.preferences));
                 updateNotifyUI();
+                updateSettingsPushToggleState();
             }
         }
     } catch (e) {}

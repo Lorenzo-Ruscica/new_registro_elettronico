@@ -1,39 +1,27 @@
 {
   "name": "EduTrack - Registro Elettronico",
   "short_name": "EduTrack",
-  "description": "Il tuo registro elettronico personale di nuova generazione.",
-  "start_url": "/",
+  "description": "Registro Elettronico con notifiche e statistiche AI",
+  "start_url": "/?mode=pwa",
   "scope": "/",
   "id": "/",
   "display": "standalone",
-  "background_color": "#0a0a0f",
-  "theme_color": "#0a0a0f",
   "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
   "categories": ["education", "productivity"],
   "icons": [
     {
       "src": "/static/icons/icon-192.png",
-      "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any"
-    },
-    {
-      "src": "/static/icons/icon-192-maskable.png",
       "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "maskable"
+      "purpose": "any maskable"
     },
     {
       "src": "/static/icons/icon-512.png",
-      "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any"
-    },
-    {
-      "src": "/static/icons/icon-512-maskable.png",
       "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "maskable"
+      "purpose": "any maskable"
     }
   ]
 }
