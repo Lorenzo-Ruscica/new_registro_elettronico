@@ -3,6 +3,7 @@ import time
 import re
 from bs4 import BeautifulSoup
 import json
+import urllib.parse
 
 class MastercomAPI:
     def __init__(self, user, password):
@@ -493,36 +494,104 @@ class MastercomAPI:
 
         # --- Allegati ---
         allegati = []
-        for all_div in soup.find_all('div', class_='allegato'):
-            # Pattern 1: onclick downloadFile('id','app')
-            onclick = all_div.get('onclick', '') or ''
-            m = re.search(r"downloadFile\('([^']+)',\s*'([^']+)'\)", onclick)
-            if m:
-                id_file  = m.group(1)
-                app_name = m.group(2)
-                td_name  = all_div.find('td', colspan='2')
-                nome     = td_name.get_text(strip=True) if td_name else f"Allegato {id_file}"
-                allegati.append({
-                    "nome": nome,
-                    "url":  f"/api/notizia/download?id_file={id_file}&app={app_name}"
-                })
-                continue
+        seen_keys = set()
 
-            # Pattern 2: link S3 diretto <a href="https://s3...">
-            link_tag = all_div.find('a', href=True)
-            if link_tag:
-                url_direct = link_tag['href']
-                td_name    = all_div.find('td', colspan='2')
-                if td_name:
-                    nome = td_name.get_text(strip=True)
+        # Raccoglie tutti i div/elementi allegato e tag <a>
+        div_allegati = soup.find_all(lambda tag: tag.name in ('div', 'tr', 'li') and any('allegat' in c.lower() for c in tag.get('class', [])))
+        link_allegati = soup.find_all('a', href=True)
+        
+        candidate_elements = list(div_allegati)
+        for a_tag in link_allegati:
+            href_low = a_tag['href'].lower()
+            if any(k in href_low for k in ('next-api/v1/download', 'download_documento.php', 's3.', 'io.cloud.ovh.net', 'scarica_allegato', 'id_allegato', 'id_documento', 'attachment')):
+                if a_tag not in candidate_elements:
+                    candidate_elements.append(a_tag)
+
+        for el in candidate_elements:
+            id_file = None
+            app_name = 'messenger'
+            url_direct = None
+            nome = ''
+
+            # 1. Ricerca del nome dell'allegato
+            td_name = el.find('td', colspan=True) if hasattr(el, 'find') else None
+            if td_name:
+                nome = td_name.get_text(strip=True)
+            elif hasattr(el, 'get_text'):
+                raw_txt = el.get_text(separator=' ', strip=True)
+                clean_txt = re.sub(r'(?i)\bscarica\b|\b\d{4,}\b|\bdownload\b', '', raw_txt).strip()
+                if clean_txt and len(clean_txt) < 150:
+                    nome = clean_txt
+
+            # 2. Check onclick
+            onclick = el.get('onclick', '') if hasattr(el, 'get') else ''
+            if onclick:
+                m1 = re.search(r"downloadFile\('([^']+)',\s*'([^']+)'\)", onclick)
+                if m1:
+                    id_file = m1.group(1)
+                    app_name = m1.group(2)
                 else:
-                    nome = all_div.get_text(separator=' ', strip=True)[:80] or 'Allegato'
-                # Pulisce il nome da dimensioni (es '130353') e testo Scarica
-                nome = re.sub(r'\b\d{4,}\b', '', nome).strip()
+                    m2 = re.search(r"next-api/v1/download/(\d+)", onclick)
+                    if m2:
+                        id_file = m2.group(1)
+                    else:
+                        m3 = re.search(r"id(?:_documento|_allegato|_file)?[:=]\s*'?(\d+)'?", onclick)
+                        if m3:
+                            id_file = m3.group(1)
+
+            # 3. Check href su <a>
+            a_sub = el if el.name == 'a' else (el.find('a', href=True) if hasattr(el, 'find') else None)
+            if a_sub and a_sub.has_attr('href'):
+                href_val = a_sub['href']
+                m_next = re.search(r"next-api/v1/download/(\d+)", href_val)
+                if m_next:
+                    id_file = m_next.group(1)
+                else:
+                    m_param = re.search(r"(?:id_documento|id_allegato|id_file|attachment[s]?/)=(\d+)", href_val)
+                    if m_param:
+                        id_file = m_param.group(1)
+                    elif href_val.startswith('http://') or href_val.startswith('https://'):
+                        url_direct = href_val
+                
+                if not nome:
+                    link_txt = a_sub.get_text(strip=True)
+                    if link_txt and len(link_txt) < 150 and 'scarica' not in link_txt.lower():
+                        nome = link_txt
+
+            # 4. Check data attributes
+            if hasattr(el, 'get'):
+                for attr in ('data-id', 'data-id-allegato', 'data-id-documento', 'data-idfile', 'data-idmess'):
+                    val = el.get(attr)
+                    if val and val.isdigit():
+                        id_file = val
+                        break
+
+            # 5. Fallback nome
+            if not nome:
+                nome = f"Allegato {id_file}" if id_file else "Allegato Documento"
+
+            if url_direct:
+                url_direct = url_direct.replace('&amp;', '&')
+                if 's3.' in url_direct or 'io.cloud.ovh.net' in url_direct:
+                    url_direct = re.sub(r'[&?]visualizza_app=[^&]*', '', url_direct)
+
+            key = id_file or url_direct
+            if key and key not in seen_keys:
+                seen_keys.add(key)
+                
+                if id_file:
+                    dl_url = f"/api/notizia/download?id_file={id_file}&app={app_name}&nome={urllib.parse.quote(nome)}"
+                    next_api_url = f"https://agnelli-to.registroelettronico.com/next-api/v1/download/{id_file}?direct=true"
+                else:
+                    dl_url = f"/api/notizia/download?url={urllib.parse.quote(url_direct)}&nome={urllib.parse.quote(nome)}"
+                    next_api_url = url_direct
+
                 allegati.append({
-                    "nome":   nome or 'Allegato',
-                    "url":    url_direct,
-                    "direct": True
+                    "id_file": id_file,
+                    "nome": nome,
+                    "url": dl_url,
+                    "next_api_url": next_api_url,
+                    "raw_url": url_direct
                 })
 
         return {

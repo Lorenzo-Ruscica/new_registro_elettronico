@@ -1247,96 +1247,115 @@ def api_notizia_download():
     id_file = request.args.get('id_file')
     app_name = request.args.get('app', 'messenger')
     direct_url = request.args.get('url')
+    target_filename = request.args.get('nome', 'allegato')
 
     api = MastercomAPI(session['user'], session['password'])
     if not api.login():
         return "Sessione scolastica scaduta", 401
 
-    target_url = None
-    target_filename = "allegato"
-
-    # Strategia 1: notizia_id + id_tread + idx (Recupero URL fresco in tempo reale)
-    if notizia_id is not None and idx is not None:
+    # Se abbiamo notizia_id e idx ma non id_file / direct_url, proviamo a risolverli
+    if (not id_file and not direct_url) and notizia_id is not None:
         try:
             dati = api.leggi_notizia(notizia_id, id_tread=id_tread)
             allegati = dati.get('allegati', [])
-            if 0 <= idx < len(allegati):
+            if idx is not None and 0 <= idx < len(allegati):
                 att = allegati[idx]
-                target_filename = att.get('nome', 'allegato')
-                target_url = att.get('url')
+                id_file = att.get('id_file')
+                direct_url = att.get('raw_url') or att.get('next_api_url')
+                if att.get('nome'):
+                    target_filename = att['nome']
+            elif allegati:
+                att = allegati[0]
+                id_file = att.get('id_file')
+                direct_url = att.get('raw_url') or att.get('next_api_url')
+                if att.get('nome'):
+                    target_filename = att['nome']
         except Exception as e:
-            app.logger.error(f"Errore recupero allegato per notizia {notizia_id}: {e}")
+            app.logger.error(f"Errore recupero metadati notizia {notizia_id}: {e}")
 
-    # Strategia 2: direct_url passato direttamente
-    if not target_url and direct_url:
-        target_url = direct_url
-        if request.args.get('nome'):
-            target_filename = request.args.get('nome')
-
-    # Se target_url è un URL interno con id_file, estraiamo id_file
-    if target_url and target_url.startswith('/api/notizia/download'):
-        parsed_q = urllib.parse.parse_qs(urllib.parse.urlparse(target_url).query)
-        if 'id_file' in parsed_q:
-            id_file = parsed_q['id_file'][0]
-        if 'app' in parsed_q:
-            app_name = parsed_q['app'][0]
-        target_url = None
-
-    # Se target_url è un URL S3 / HTTP esterno: scarichiamo direttamente con stream senza passare dal browser
-    if target_url and (target_url.startswith('http://') or target_url.startswith('https://')):
-        try:
-            res = requests.get(target_url, stream=True, timeout=30)
-            if res.ok:
-                content_type = res.headers.get('Content-Type')
-                if not content_type or content_type == 'binary/octet-stream':
-                    if target_filename.lower().endswith('.pdf'):
-                        content_type = 'application/pdf'
-                    else:
-                        content_type = 'application/octet-stream'
-
-                safe_name = target_filename.replace('"', '').strip()
-                if not safe_name.lower().endswith(('.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.zip', '.txt')):
-                    if 'pdf' in content_type:
-                        safe_name += '.pdf'
-
-                encoded_name = urllib.parse.quote(safe_name)
-                headers = {
-                    'Content-Type': content_type,
-                    'Content-Disposition': f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}'
-                }
-                if 'Content-Length' in res.headers:
-                    headers['Content-Length'] = res.headers['Content-Length']
-
-                return Response(res.iter_content(chunk_size=8192), content_type=content_type, headers=headers)
+    # Helper per creare la Response Flask con streaming e corretti Content-Disposition
+    def _make_stream_response(resp, default_name):
+        content_type = resp.headers.get('Content-Type', 'application/pdf')
+        
+        cd_header = resp.headers.get('Content-Disposition', '')
+        filename = None
+        if cd_header:
+            m_fn = re.search(r'filename\*=UTF-8\'\'([^;]+)', cd_header, re.I)
+            if m_fn:
+                filename = urllib.parse.unquote(m_fn.group(1))
             else:
-                app.logger.warning(f"Download da target_url fallito con status {res.status_code}: {res.text[:200]}")
-        except Exception as ex:
-            app.logger.error(f"Errore download target_url {target_url}: {ex}")
+                m_fn2 = re.search(r'filename=["\']?([^"\';]+)["\']?', cd_header, re.I)
+                if m_fn2:
+                    filename = m_fn2.group(1)
 
-    # Strategia 3: Fallback download php di Mastercom
+        if not filename or filename == 'allegato':
+            filename = default_name
+
+        filename = urllib.parse.unquote(filename)
+        filename = filename.replace('"', '').replace('\n', '').replace('\r', '').strip()
+        if not filename.lower().endswith(('.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.zip', '.txt')):
+            if 'pdf' in content_type.lower():
+                filename += '.pdf'
+
+        encoded_fn = urllib.parse.quote(filename)
+        headers = {
+            'Content-Type': content_type,
+            'Content-Disposition': f'attachment; filename="{filename}"; filename*=UTF-8\'\'{encoded_fn}'
+        }
+        if 'Content-Length' in resp.headers:
+            headers['Content-Length'] = resp.headers['Content-Length']
+
+        return Response(resp.iter_content(chunk_size=8192), content_type=content_type, headers=headers)
+
+    # 1° Tentativo Prioritario: next-api (Endpoint moderno Mastercom: agnelli-to.registroelettronico.com/next-api/v1/download/{id}?direct=true)
     if id_file:
-        url_1 = f"https://agnelli-to.registroelettronico.com/mastercom/funzioni_comuni/download_documento.php?id_documento={id_file}&applicazione={app_name}"
-        res = api.session.get(url_1, stream=True)
-        if not res.ok or res.headers.get('Content-Type', '').startswith('text/html'):
+        next_url = f"https://agnelli-to.registroelettronico.com/next-api/v1/download/{id_file}?direct=true"
+        try:
+            res = api.session.get(next_url, stream=True, allow_redirects=True, timeout=30)
+            if res.ok and not res.headers.get('Content-Type', '').startswith('text/html'):
+                return _make_stream_response(res, target_filename)
+        except Exception as e:
+            app.logger.warning(f"Errore download next-api per {id_file}: {e}")
+
+    # 2° Tentativo: direct_url (S3 o URL remoto)
+    if direct_url and (direct_url.startswith('http://') or direct_url.startswith('https://')):
+        try:
+            clean_direct_url = direct_url.replace('&amp;', '&')
+            if 's3.' in clean_direct_url or 'io.cloud.ovh.net' in clean_direct_url:
+                clean_direct_url = re.sub(r'[&?]visualizza_app=[^&]*', '', clean_direct_url)
+
+            res = requests.get(clean_direct_url, stream=True, timeout=30)
+            if not res.ok:
+                res = api.session.get(clean_direct_url, stream=True, allow_redirects=True, timeout=30)
+            if res.ok and not res.headers.get('Content-Type', '').startswith('text/html'):
+                return _make_stream_response(res, target_filename)
+        except Exception as e:
+            app.logger.warning(f"Errore download direct_url: {e}")
+
+    # 3° Tentativo: funzioni_comuni/download_documento.php
+    if id_file:
+        url_old = f"https://agnelli-to.registroelettronico.com/mastercom/funzioni_comuni/download_documento.php?id_documento={id_file}&applicazione={app_name}"
+        try:
+            res = api.session.get(url_old, stream=True, allow_redirects=True, timeout=30)
+            if res.ok and not res.headers.get('Content-Type', '').startswith('text/html'):
+                return _make_stream_response(res, target_filename)
+        except Exception as e:
+            app.logger.warning(f"Errore download funzioni_comuni per {id_file}: {e}")
+
+    # 4° Tentativo: POST messenger scarica_allegato
+    if id_file:
+        try:
             payload = {
                 'stato_principale': 'messenger',
                 'operazione': 'scarica_allegato',
                 'id_allegato': id_file
             }
-            url_2 = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
-            res = api.session.post(url_2, data=payload, stream=True)
-
-        if res.ok:
-            safe_name = target_filename.replace('"', '').strip()
-            if not safe_name or safe_name == 'allegato':
-                safe_name = f"allegato_{id_file}"
-            content_type = res.headers.get('Content-Type', 'application/octet-stream')
-            encoded_name = urllib.parse.quote(safe_name)
-            headers = {
-                'Content-Type': content_type,
-                'Content-Disposition': f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{encoded_name}'
-            }
-            return Response(res.iter_content(chunk_size=8192), content_type=content_type, headers=headers)
+            url_post = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
+            res = api.session.post(url_post, data=payload, stream=True, allow_redirects=True, timeout=30)
+            if res.ok and not res.headers.get('Content-Type', '').startswith('text/html'):
+                return _make_stream_response(res, target_filename)
+        except Exception as e:
+            app.logger.warning(f"Errore download POST messenger per {id_file}: {e}")
 
     return "Allegato non trovato o non disponibile.", 404
 

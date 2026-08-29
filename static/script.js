@@ -1484,11 +1484,14 @@ function promptModalNotizia(data) {
     let btnHtml = '';
     if (data.allegati && data.allegati.length > 0) {
         data.allegati.forEach((a, idx) => {
-            btnHtml += `<button
-                onclick="scaricaAllegato('${nId}','${nTread}',${idx})"
+            const dlTarget = a.url || `/api/notizia/download?notizia_id=${encodeURIComponent(nId)}&id_tread=${encodeURIComponent(nTread)}&idx=${idx}`;
+            btnHtml += `<a
+                href="${dlTarget}"
+                target="_blank"
+                download
                 class="btn-pill"
-                style="margin-top:15px;margin-right:10px;background:var(--c-primary);color:#fff;display:inline-flex;align-items:center;gap:8px;border:none;cursor:pointer;padding:10px 18px;border-radius:999px;font-weight:700;"
-            ><i class="fa-solid fa-download"></i> Scarica ${a.nome}</button>`;
+                style="margin-top:15px;margin-right:10px;background:var(--c-primary);color:#fff;display:inline-flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer;padding:10px 18px;border-radius:999px;font-weight:700;"
+            ><i class="fa-solid fa-download"></i> Scarica ${a.nome || 'Allegato'}</a>`;
         });
     }
 
