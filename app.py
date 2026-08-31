@@ -31,7 +31,7 @@ app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # Versione app: traccia il commit SHA o versione
-APP_VERSION = "v1.1.0"
+APP_VERSION = "v1.3.0"
 
 def get_app_build_info():
     commit = os.environ.get("VERCEL_GIT_COMMIT_SHA")
@@ -114,6 +114,15 @@ def init_db():
                 updated_at TEXT DEFAULT (datetime('now','localtime'))
             )
         """)
+        # Codici di condivisione e confronto persistenti
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS share_codes (
+                code       TEXT PRIMARY KEY,
+                user_hash  TEXT NOT NULL,
+                data_json  TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )
+        """)
         conn.commit()
 
 
@@ -167,6 +176,12 @@ def save_user_notify_prefs(user_hash: str, prefs: dict) -> bool:
     except Exception as e:
         app.logger.error(f"Errore salvataggio user_notify_prefs per {user_hash}: {e}")
         return False
+
+
+def hash_user(user: str) -> str:
+    if not user:
+        return ""
+    return hashlib.sha256(str(user).encode('utf-8')).hexdigest()[:20]
 
 
 def get_cached_user_data(user_hash):
@@ -1208,65 +1223,233 @@ Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
             return jsonify({"success": False, "error": str(e)})
     return jsonify({"success": False, "error": "Nessun modello AI disponibile."})
 
-@app.route('/api/share/generate', methods=['POST'])
-def generate_share_code():
-    if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401
-    user = session['user']
-    cached, _ = get_user_cached_or_db_data(user)
+def compute_student_stats(cached):
     if not cached:
-        return jsonify({"error":"Dati non disponibili, fai prima la sincronizzazione"}),400
-    
-    # Rimuovi eventuali codici vecchi di questo utente per non intasare la memoria
-    codes_to_delete = []
-    for code, data in SHARE_DB.items():
-        if data.get('username') == user:
-            codes_to_delete.append(code)
-    for c in codes_to_delete:
-        del SHARE_DB[c]
-            
-    chars = string.ascii_uppercase + string.digits
-    new_code = ''.join(random.choice(chars) for _ in range(6))
+        return None
+    user_info = cached.get("utente", {})
+    name = user_info.get("name", "Studente")
+    foto = user_info.get("foto", "")
     
     voti = cached.get("voti", [])
     assenze = cached.get("assenze", [])
-    assenze_count = len(assenze)
     
+    ritardi_count = 0
+    assenze_count = 0
+    for a in assenze:
+        tipo = str(a.get("tipo", "")).upper()
+        motivo = str(a.get("motivo", "")).lower()
+        if "R" in tipo or "ritardo" in motivo:
+            ritardi_count += 1
+        else:
+            assenze_count += 1
+
     materie = {}
+    all_voti = []
+    distribuzione_voti = {"insufficienti": 0, "discreti": 0, "ottimi": 0}
+
     for v in voti:
         try:
             val = str(v.get("voto", "")).replace(",", ".")
-            if not val or v.get("peso_zero"): continue
+            if not val or v.get("peso_zero"):
+                continue
             n = float(re.sub(r'[^0-9.]', '', val)) if any(c.isdigit() for c in val) else None
             if n is not None:
-                mat = v.get("materia", "Sconosciuta")
-                if mat not in materie: materie[mat] = []
+                mat = v.get("materia", "Sconosciuta").strip()
+                if mat not in materie:
+                    materie[mat] = []
                 materie[mat].append(n)
-        except: continue
-        
-    medie_materie = {mat: round(sum(v)/len(v), 2) for mat, v in materie.items() if v}
-    all_voti = [v for lst in materie.values() for v in lst]
-    media_globale = round(sum(all_voti)/len(all_voti), 2) if all_voti else 0
-    
-    SHARE_DB[new_code] = {
-        "username": user,
-        "name": cached.get("utente", {}).get("name", user),
+                all_voti.append(n)
+                if n < 6.0:
+                    distribuzione_voti["insufficienti"] += 1
+                elif n < 8.0:
+                    distribuzione_voti["discreti"] += 1
+                else:
+                    distribuzione_voti["ottimi"] += 1
+        except Exception:
+            continue
+
+    medie_materie = {mat: round(sum(vals)/len(vals), 2) for mat, vals in materie.items() if vals}
+    media_globale = round(sum(all_voti)/len(all_voti), 2) if all_voti else 0.0
+
+    miglior_materia = {"materia": "N/D", "media": 0.0}
+    peggior_materia = {"materia": "N/D", "media": 10.0}
+    if medie_materie:
+        best_mat = max(medie_materie.items(), key=lambda x: x[1])
+        worst_mat = min(medie_materie.items(), key=lambda x: x[1])
+        miglior_materia = {"materia": best_mat[0], "media": best_mat[1]}
+        peggior_materia = {"materia": worst_mat[0], "media": worst_mat[1]}
+    else:
+        peggior_materia["media"] = 0.0
+
+    return {
+        "name": name,
+        "foto": foto,
         "media_globale": media_globale,
         "medie_materie": medie_materie,
         "voti_count": len(all_voti),
-        "assenze_count": assenze_count
+        "assenze_count": assenze_count,
+        "ritardi_count": ritardi_count,
+        "distribuzione_voti": distribuzione_voti,
+        "miglior_materia": miglior_materia,
+        "peggior_materia": peggior_materia
     }
+
+
+@app.route('/api/share/generate', methods=['POST'])
+def generate_share_code():
+    req_data = request.get_json(silent=True) or {}
+    user = session.get('user')
     
-    return jsonify({"success": True, "code": new_code})
+    cached = None
+    if user:
+        cached, _ = get_user_cached_or_db_data(user)
+    
+    if not cached and 'client_data' in req_data:
+        cached = req_data['client_data']
+        if not user:
+            user = cached.get('utente', {}).get('name', 'user_' + ''.join(random.choices(string.digits, k=6)))
+
+    if not cached:
+        return jsonify({"error": "Dati non disponibili, effettua prima la sincronizzazione"}), 400
+
+    u_hash = hash_user(user) if user else "anon"
+    stats = compute_student_stats(cached)
+    if not stats:
+        return jsonify({"error": "Errore nel calcolo delle statistiche"}), 400
+    stats["username"] = user
+
+    # Genera codice alfanumerico univoco a 6 caratteri leggibili
+    chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+    new_code = ''.join(random.choice(chars) for _ in range(6))
+
+    try:
+        with get_db() as conn:
+            conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
+            conn.execute(
+                "INSERT INTO share_codes (code, user_hash, data_json, created_at) VALUES (?, ?, ?, ?)",
+                (new_code, u_hash, json.dumps(stats, ensure_ascii=False), time.time())
+            )
+            conn.commit()
+    except Exception as e:
+        logger.error(f"Errore salvataggio share_code: {e}")
+
+    SHARE_DB[new_code] = stats
+    return jsonify({"success": True, "code": new_code, "data": stats})
 
 
-@app.route('/api/share/compare/<code>', methods=['GET'])
+@app.route('/api/share/compare/<code>', methods=['GET', 'POST'])
 def compare_share_code(code):
-    if 'user' not in session: return jsonify({"error":"Non autorizzato"}),401
-    code = code.upper()
-    if code not in SHARE_DB:
+    req_data = request.get_json(silent=True) or {}
+    user = session.get('user')
+    code = code.strip().upper()
+
+    friend_stats = None
+    if code in SHARE_DB:
+        friend_stats = SHARE_DB[code]
+    else:
+        try:
+            with get_db() as conn:
+                row = conn.execute("SELECT data_json FROM share_codes WHERE code = ?", (code,)).fetchone()
+                if row:
+                    friend_stats = json.loads(row[0])
+                    SHARE_DB[code] = friend_stats
+        except Exception as e:
+            logger.error(f"Errore lettura share_code: {e}")
+
+    if not friend_stats:
         return jsonify({"success": False, "error": "Codice non trovato o scaduto."})
-        
-    return jsonify({"success": True, "data": SHARE_DB[code]})
+
+    cached = None
+    if user:
+        cached, _ = get_user_cached_or_db_data(user)
+    
+    if not cached and 'client_data' in req_data:
+        cached = req_data['client_data']
+        if not user:
+            user = cached.get('utente', {}).get('name', 'Tu')
+
+    if not cached:
+        return jsonify({"success": False, "error": "Dati personali non disponibili. Effettua una sincronizzazione."})
+
+    my_stats = compute_student_stats(cached)
+    if not my_stats:
+        return jsonify({"success": False, "error": "Errore nel calcolo dei dati personali."})
+
+    is_self = (friend_stats.get("username") == user)
+
+    # Costruzione array materie unificate con calcolo Delta
+    my_m = my_stats.get("medie_materie", {})
+    fr_m = friend_stats.get("medie_materie", {})
+    all_subjects = sorted(list(set(list(my_m.keys()) + list(fr_m.keys()))))
+
+    materie_confronto = []
+    max_pos_delta = -999.0
+    materia_dominante = None
+
+    for sub in all_subjects:
+        val_io = my_m.get(sub)
+        val_amico = fr_m.get(sub)
+        delta = None
+        vincitore = "pari"
+
+        if val_io is not None and val_amico is not None:
+            delta = round(val_io - val_amico, 2)
+            if delta > 0:
+                vincitore = "io"
+                if delta > max_pos_delta:
+                    max_pos_delta = delta
+                    materia_dominante = {
+                        "materia": sub,
+                        "delta": delta,
+                        "mia_media": val_io,
+                        "amico_media": val_amico
+                    }
+            elif delta < 0:
+                vincitore = "amico"
+            else:
+                vincitore = "pari"
+
+        materie_confronto.append({
+            "materia": sub,
+            "mia_media": val_io,
+            "amico_media": val_amico,
+            "delta": delta,
+            "vincitore": vincitore
+        })
+
+    # Calcolo Verdetto
+    delta_globale = round(my_stats["media_globale"] - friend_stats["media_globale"], 2)
+    if delta_globale > 0:
+        verdetto = {
+            "tipo": "vantaggio",
+            "delta": delta_globale,
+            "testo": f"In Vantaggio di +{delta_globale:.2f}",
+            "descrizione": f"La tua media ({my_stats['media_globale']:.2f}) supera quella di {friend_stats['name']} ({friend_stats['media_globale']:.2f})!"
+        }
+    elif delta_globale < 0:
+        verdetto = {
+            "tipo": "svantaggio",
+            "delta": delta_globale,
+            "testo": f"In Svantaggio di {delta_globale:.2f}",
+            "descrizione": f"{friend_stats['name']} ha una media superiore ({friend_stats['media_globale']:.2f} vs {my_stats['media_globale']:.2f}). Sfida aperta per il recupero!"
+        }
+    else:
+        verdetto = {
+            "tipo": "pareggio",
+            "delta": 0.0,
+            "testo": "Pareggio Perfetto",
+            "descrizione": f"Media identica ({my_stats['media_globale']:.2f})! Siete perfettamente allineati."
+        }
+
+    return jsonify({
+        "success": True,
+        "is_self": is_self,
+        "me": my_stats,
+        "friend": friend_stats,
+        "materie_confronto": materie_confronto,
+        "materia_dominante": materia_dominante,
+        "verdetto": verdetto
+    })
 
 @app.route('/api/notizia/<notizia_id>')
 def api_notizia(notizia_id):

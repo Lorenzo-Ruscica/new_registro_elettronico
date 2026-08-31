@@ -38,6 +38,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
@@ -62,7 +64,7 @@
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.1.0 Stable</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.3.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
@@ -346,7 +348,7 @@
                 </button>
             </div>
             <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--c-muted); opacity: 0.85; letter-spacing: 0.5px;">
-                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.1.0 Stable</span>
+                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.3.0 Stable</span>
             </div>
         </div>
     </aside>
@@ -501,208 +503,322 @@
 
             </section>
 
-            
-            
             <section class="view" id="view-confronta">
 
-                <div class="card" style="background: var(--c-surface-2); border-left: 4px solid var(--c-warn); margin-bottom: 24px; padding: 20px; display: flex; align-items: center; gap: 16px; border-radius: var(--radius-m);">
-                    <i class="fa-solid fa-flask" style="color: var(--c-warn); font-size: 1.4rem; flex-shrink:0;"></i>
-                    <div style="flex: 1;">
-                        <h4 style="margin: 0; font-weight: 800; font-size: 1rem; color:var(--c-text);">Confronta Voti: Funzione Sperimentale <span class="badge badge-warn" style="font-size:0.72rem;vertical-align:middle;margin-left:6px;">Beta</span></h4>
-                        <p style="margin: 4px 0 0; font-size: 0.85rem; color: var(--c-muted); line-height: 1.5;">
-                            Questa sezione è ancora in fase di sviluppo e <b>potrebbe non funzionare correttamente</b>. Il sistema di confronto via codice è sperimentale: la generazione e la lettura dei codici potrebbe essere instabile. Usala con cautela.
-                        </p>
+                <!-- HERO INTRO BANNER -->
+                <div class="vs-hero-card">
+                    <div class="vs-hero-glow"></div>
+                    <div class="vs-hero-content">
+                        <div class="vs-hero-badge-row">
+                            <div class="vs-hero-badge"><i class="fa-solid fa-gamepad"></i> EduTrack Arena</div>
+                            <span class="vs-beta-pill"><i class="fa-solid fa-flask"></i> BETA</span>
+                        </div>
+                        <h1 class="vs-hero-title">Confronto Voti 1 vs 1</h1>
+                        <p class="vs-hero-desc">Sfida un compagno in uno scontro statistico in tempo reale: confronta medie, radar delle materie e punti di forza nel pieno rispetto della privacy. <span class="vs-beta-note">(Funzione attualmente in versione Beta)</span></p>
                     </div>
                 </div>
 
-                <div class="dash-grid" id="confronta-inputs" style="margin-bottom: 24px; align-items: stretch;">
-                    <div class="card" style="display: flex; flex-direction: column; text-align: center; padding: 40px; justify-content: space-between; min-height: 480px;">
-                        <div>
-                            <div style="font-size: 3.5rem; color: var(--c-primary); margin-bottom: 20px; filter: drop-shadow(0 4px 12px var(--c-primary-l));"><i class="fa-solid fa-qrcode"></i></div>
-                            <h3 style="margin-bottom: 12px; font-size: 1.4rem;">Il Tuo Codice</h3>
-                            <p style="color: var(--c-muted); margin-bottom: 30px; font-size: 0.95rem; max-width: 300px; margin-left: auto; margin-right: auto;">Condividi questo codice con un compagno per confrontare le vostre performance in modo anonimo.</p>
-                        </div>
-                        <div id="my-share-code" style="font-size: 1.8rem; font-weight: 950; letter-spacing: 6px; background: var(--c-surface-2); height: 70px; display: flex; align-items: center; justify-content: center; border-radius: 16px; border: 2px dashed var(--c-border); color: var(--c-text); margin: 20px 0;">------</div>
-                        <button class="btn-cta" id="btn-generate-code" style="width: 100%; border-radius: 50px;">Genera Codice</button>
-                    </div>
-
-                    <div class="card" style="display: flex; flex-direction: column; text-align: center; padding: 40px; justify-content: space-between; min-height: 480px;">
-                        <div>
-                            <div style="font-size: 3.5rem; color: var(--c-ok); margin-bottom: 20px; filter: drop-shadow(0 4px 12px var(--c-ok-l));"><i class="fa-solid fa-bolt"></i></div>
-                            <h3 style="margin-bottom: 12px; font-size: 1.4rem;">Inizia Sfida</h3>
-                            <p style="color: var(--c-muted); margin-bottom: 30px; font-size: 0.95rem; max-width: 300px; margin-left: auto; margin-right: auto;">Inserisci il codice di un amico per avviare il confronto statistico immediato.</p>
-                        </div>
-                        <div class="field-wrap" style="margin: 20px 0; width: 100%;">
-                            <i class="fa-solid fa-hashtag field-ico"></i>
-                            <input type="text" id="friend-code-input" class="field-input" placeholder="Codice Amico" autocomplete="off" style="text-transform: uppercase; text-align: center; font-weight: 950; letter-spacing: 4px; font-size: 1.4rem; height: 70px;">
-                        </div>
-                        <button class="btn-cta" id="btn-compare-code" style="width: 100%; background: var(--c-ok); color: white; border-radius: 50px;"><i class="fa-solid fa-play"></i> Confronta Ora</button>
-                        <p id="compare-error" style="color: var(--c-danger); margin-top: 16px; font-weight: 700; display: none;"></p>
-                    </div>
-                </div>
-
-                
-                <div id="battle-overlay" class="battle-overlay-simple" style="display: none; flex-direction: column; gap: 24px; padding-bottom: 100px;">
+                <!-- SETUP GRID: GENERA CODICE & INSERISCI CODICE -->
+                <div class="vs-setup-grid" id="confronta-inputs">
                     
-                    <div class="card" style="padding: 24px; position: relative; overflow: hidden; border-left: 6px solid var(--c-primary);">
-                        <div class="story-progress-compact">
-                            <div class="story-bar"><div class="story-fill" id="sb-5"></div></div>
-                            <div class="story-bar"><div class="story-fill" id="sb-6"></div></div>
+                    <!-- CARD TUO CODICE & QR -->
+                    <div class="vs-card vs-setup-card">
+                        <div class="vs-card-header">
+                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-qrcode"></i></div>
+                            <div>
+                                <h3 class="vs-card-title">Il Tuo Codice Sfida</h3>
+                                <p class="vs-card-sub">Genera un codice o condividi il link diretto</p>
+                            </div>
                         </div>
-                        <div style="display:flex; justify-content: space-between; align-items: center; margin-top: 20px;">
-                            <h2 id="battle-status-title" style="font-weight: 900; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; color: var(--c-muted);">Confronto Statistico</h2>
-                            <button class="btn-pill" onclick="closeBattle()"><i class="fa-solid fa-xmark"></i> Esci</button>
+
+                        <div class="vs-card-body">
+                            <div class="vs-code-box" id="my-share-code">------</div>
+                            <div class="vs-code-actions">
+                                <button class="vs-action-btn primary" id="btn-generate-code">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Genera Codice</span>
+                                </button>
+                                <button class="vs-action-btn secondary" id="btn-copy-code" style="display: none;">
+                                    <i class="fa-solid fa-copy"></i> <span id="copy-code-text">Copia</span>
+                                </button>
+                                <button class="vs-action-btn share" id="btn-share-link" style="display: none;">
+                                    <i class="fa-solid fa-share-nodes"></i> <span>Condividi</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- QR CODE SECTION -->
+                        <div class="vs-qr-section" id="vs-qr-wrapper" style="display: none;">
+                            <div class="vs-qr-frame">
+                                <div id="qrcode-box"></div>
+                            </div>
+                            <p class="vs-qr-hint"><i class="fa-solid fa-camera"></i> Fai inquadrare questo QR con la fotocamera per iniziare la sfida al volo</p>
                         </div>
                     </div>
 
-                    <div class="battle-content">
-                        
-                        <div class="battle-slide-native" id="bslide-0">
-                            <div class="card" style="text-align: center; padding: 60px 20px;">
-                                <div class="vs-row">
-                                    <div class="vs-unit"><div class="vs-av-big me" id="b-my-av">?</div><div class="vs-name-big">Tu</div></div>
-                                    <div class="vs-circle">VS</div>
-                                    <div class="vs-unit"><div class="vs-av-big friend" id="b-fr-av">?</div><div class="vs-name-big" id="b-fr-name">...</div></div>
-                                </div>
-                                <h1 style="font-weight: 950; font-size: 2.2rem; margin-top: 32px; letter-spacing: -1px;">Analisi in Corso</h1>
-                                <p style="color:var(--c-muted); margin-top: 8px;">Confronto dei parametri accademici...</p>
+                    <!-- CARD INSERISCI CODICE AMICO -->
+                    <div class="vs-card vs-setup-card">
+                        <div class="vs-card-header">
+                            <div class="vs-card-icon vs-icon-purple"><i class="fa-solid fa-bolt"></i></div>
+                            <div>
+                                <h3 class="vs-card-title">Accetta la Sfida</h3>
+                                <p class="vs-card-sub">Inserisci il codice di 6 cifre del tuo amico</p>
                             </div>
                         </div>
 
-                        
-                        <div class="battle-slide-native" id="bslide-1">
-                            <div class="card" style="padding:40px;">
-                                <h3 style="color:var(--c-primary); font-weight:900; text-transform:uppercase; font-size:0.8rem; letter-spacing:2px; margin-bottom:12px;">Round 1</h3>
-                                <h2 style="font-size:2rem; font-weight:950; margin-bottom:40px;">Media Globale</h2>
-                                <div class="comp-row">
-                                    <div class="comp-stat">
-                                        <div class="comp-val" id="b-my-media">0.0</div>
-                                        <div class="comp-label">Tua Media</div>
-                                    </div>
-                                    <div class="comp-divider"></div>
-                                    <div class="comp-stat">
-                                        <div class="comp-val" id="b-fr-media">0.0</div>
-                                        <div class="comp-label" id="b-lbl-fr1">Amico</div>
-                                    </div>
-                                </div>
-                                <div class="comp-winner" id="b-win-media"></div>
+                        <div class="vs-card-body">
+                            <div class="field-wrap vs-input-wrap">
+                                <i class="fa-solid fa-hashtag field-ico"></i>
+                                <input type="text" id="friend-code-input" class="field-input vs-code-input" placeholder="ES: K9X2B7" maxlength="8" autocomplete="off">
                             </div>
-                        </div>
-
-                        <div class="battle-slide-native" id="bslide-2">
-                            <div class="card" style="padding:40px;">
-                                <h3 style="color:var(--c-primary); font-weight:900; text-transform:uppercase; font-size:0.8rem; letter-spacing:2px; margin-bottom:12px;">Round 2</h3>
-                                <h2 style="font-size:2rem; font-weight:950; margin-bottom:40px;">Consistenza Voti</h2>
-                                <div class="comp-row">
-                                    <div class="comp-stat">
-                                        <div class="comp-val" id="b-my-count">0</div>
-                                        <div class="comp-label">Voti Totali</div>
-                                    </div>
-                                    <div class="comp-divider"></div>
-                                    <div class="comp-stat">
-                                        <div class="comp-val" id="b-fr-count">0</div>
-                                        <div class="comp-label" id="b-lbl-fr2">Amico</div>
-                                    </div>
-                                </div>
-                                <div class="comp-winner" id="b-win-count"></div>
-                            </div>
-                        </div>
-
-                        <div class="battle-slide-native" id="bslide-3">
-                            <div class="card" style="padding:40px;">
-                                <h3 style="color:var(--c-primary); font-weight:900; text-transform:uppercase; font-size:0.8rem; letter-spacing:2px; margin-bottom:12px;">Round 3</h3>
-                                <h2 style="font-size:2rem; font-weight:950; margin-bottom:40px;">Picco di Eccellenza</h2>
-                                <div class="comp-row">
-                                    <div class="comp-stat">
-                                        <div class="comp-subj" id="b-my-best-sub">Materia</div>
-                                        <div class="comp-val" id="b-my-best-val">0.0</div>
-                                    </div>
-                                    <div class="comp-divider"></div>
-                                    <div class="comp-stat">
-                                        <div class="comp-subj" id="b-fr-best-sub">Materia</div>
-                                        <div class="comp-val" id="b-fr-best-val">0.0</div>
-                                    </div>
-                                </div>
-                                <div class="comp-winner" id="b-win-best"></div>
-                            </div>
-                        </div>
-
-                        <div class="battle-slide-native" id="bslide-4">
-                            <div class="card" style="padding:40px;">
-                                <h3 style="color:var(--c-primary); font-weight:900; text-transform:uppercase; font-size:0.8rem; letter-spacing:2px; margin-bottom:12px;">Round 4</h3>
-                                <h2 style="font-size:2rem; font-weight:950; margin-bottom:40px;">Assenze Totali</h2>
-                                <div class="comp-row">
-                                    <div class="comp-stat">
-                                        <div class="comp-val" id="b-my-assenze">0</div>
-                                        <div class="comp-label">Tue Assenze</div>
-                                    </div>
-                                    <div class="comp-divider"></div>
-                                    <div class="comp-stat">
-                                        <div class="comp-val" id="b-fr-assenze">0</div>
-                                        <div class="comp-label" id="b-lbl-fr3">Amico</div>
-                                    </div>
-                                </div>
-                                <div class="comp-winner" id="b-win-assenze"></div>
-                            </div>
-                        </div>
-
-                        <div class="battle-slide-native" id="bslide-5">
-                            <div class="card" style="padding:32px;">
-                                <h2 style="font-size:1.6rem; font-weight:950; margin-bottom:24px; text-align:center;">Analisi Radar</h2>
-                                <div style="height:320px; position:relative;"><canvas id="battleRadarChart"></canvas></div>
-                            </div>
-                        </div>
-
-                        
-                        <div class="battle-slide-native" id="bslide-6">
-                            <div class="card" style="padding:60px 20px; text-align:center;">
-                                <div id="final-trophy" style="font-size:4rem; margin-bottom:24px; color:var(--c-warn);"><i class="fa-solid fa-trophy"></i></div>
-                                <h1 style="font-size:3rem; font-weight:950; margin-bottom:16px; letter-spacing:-2px;" id="b-final-winner">Vittoria!</h1>
-                                <p id="b-final-desc" style="color:var(--c-muted); font-size:1.1rem; margin-bottom:40px; font-weight:600;"></p>
-                                
-                                <div style="display:flex; flex-direction:column; gap:12px; max-width:320px; margin: 0 auto;">
-                                    <button class="btn-cta" style="background: var(--c-primary); color:white; width:100%;" onclick="printCertificate()"><i class="fa-solid fa-download"></i> Scarica Attestato (.png)</button>
-                                    <button class="btn-cta" style="background: var(--c-surface-3); color:var(--c-text); width:100%;" onclick="closeBattle()">Concludi</button>
-                                </div>
-                            </div>
+                            <button class="btn-cta vs-battle-btn" id="btn-compare-code">
+                                <i class="fa-solid fa-play"></i> <span>Avvia Sfida VS</span>
+                            </button>
+                            <p id="compare-error" class="vs-error-msg" style="display: none;"></p>
                         </div>
                     </div>
+
                 </div>
+
+                <!-- BATTLE ARENA (SCONTRO HEAD-TO-HEAD) -->
+                <div id="battle-arena" class="vs-arena-wrap" style="display: none;">
+
+                    <!-- ARENA TOP BAR -->
+                    <div class="vs-arena-top">
+                        <div class="vs-arena-tag"><i class="fa-solid fa-trophy"></i> Scontro Head-to-Head</div>
+                        <button class="btn-pill" id="btn-new-battle" onclick="resetBattle()"><i class="fa-solid fa-rotate-left"></i> Nuova Sfida</button>
+                    </div>
+
+                    <!-- FIGHTERS HEADER: ME VS FRIEND -->
+                    <div class="vs-fighters-card">
+                        <!-- ME FIGHTER -->
+                        <div class="vs-fighter me">
+                            <div class="vs-avatar-wrap">
+                                <div class="vs-avatar" id="vs-my-av">T</div>
+                                <div class="vs-fighter-role">Tu</div>
+                            </div>
+                            <h3 class="vs-fighter-name" id="vs-my-name">Studente</h3>
+                            <div class="vs-fighter-grade-box">
+                                <span class="vs-grade-val" id="vs-my-media">0.00</span>
+                                <span class="vs-grade-lbl">Media Globale</span>
+                            </div>
+                        </div>
+
+                        <!-- VS BADGE -->
+                        <div class="vs-center-pill">
+                            <div class="vs-pulse-ring"></div>
+                            <div class="vs-badge">VS</div>
+                        </div>
+
+                        <!-- FRIEND FIGHTER -->
+                        <div class="vs-fighter friend">
+                            <div class="vs-avatar-wrap">
+                                <div class="vs-avatar friend" id="vs-fr-av">A</div>
+                                <div class="vs-fighter-role">Amico</div>
+                            </div>
+                            <h3 class="vs-fighter-name" id="vs-fr-name">Amico</h3>
+                            <div class="vs-fighter-grade-box friend">
+                                <span class="vs-grade-val" id="vs-fr-media">0.00</span>
+                                <span class="vs-grade-lbl">Media Globale</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- VERDETTO BANNER -->
+                    <div class="vs-verdict-card" id="vs-verdict-box">
+                        <div class="vs-verdict-badge" id="vs-verdict-badge">In Vantaggio</div>
+                        <p class="vs-verdict-desc" id="vs-verdict-desc">Analisi completata</p>
+                        <div class="vs-verdict-actions">
+                            <button class="vs-cert-btn" id="btn-verdict-cert" onclick="downloadBattleCertificate()">
+                                <i class="fa-solid fa-award"></i> <span>Scarica Attestato (.png)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- STATISTICHE RAPIDE (4 MINI CARDS) -->
+                    <div class="vs-stats-grid">
+                        <div class="vs-stat-card">
+                            <div class="vs-stat-header">
+                                <i class="fa-solid fa-list-check vs-stat-ico blue"></i>
+                                <span>Voti Registrati</span>
+                            </div>
+                            <div class="vs-stat-comparison">
+                                <div class="vs-stat-val me"><span id="vs-my-count">0</span><small>Tu</small></div>
+                                <div class="vs-stat-vs">vs</div>
+                                <div class="vs-stat-val fr"><span id="vs-fr-count">0</span><small>Amico</small></div>
+                            </div>
+                        </div>
+
+                        <div class="vs-stat-card">
+                            <div class="vs-stat-header">
+                                <i class="fa-solid fa-user-clock vs-stat-ico green"></i>
+                                <span>Assenze & Ritardi</span>
+                            </div>
+                            <div class="vs-stat-comparison">
+                                <div class="vs-stat-val me"><span id="vs-my-assenze">0</span><small>Tue</small></div>
+                                <div class="vs-stat-vs">vs</div>
+                                <div class="vs-stat-val fr"><span id="vs-fr-assenze">0</span><small>Amico</small></div>
+                            </div>
+                        </div>
+
+                        <div class="vs-stat-card">
+                            <div class="vs-stat-header">
+                                <i class="fa-solid fa-crown vs-stat-ico gold"></i>
+                                <span>Materia Dominante</span>
+                            </div>
+                            <div class="vs-stat-single">
+                                <div class="vs-dominant-name" id="vs-dominant-sub">-</div>
+                                <div class="vs-dominant-delta" id="vs-dominant-delta">+0.00</div>
+                            </div>
+                        </div>
+
+                        <div class="vs-stat-card">
+                            <div class="vs-stat-header">
+                                <i class="fa-solid fa-star vs-stat-ico purple"></i>
+                                <span>Voti Eccellenti (≥ 8)</span>
+                            </div>
+                            <div class="vs-stat-comparison">
+                                <div class="vs-stat-val me"><span id="vs-my-ottimi">0</span><small>Tu</small></div>
+                                <div class="vs-stat-vs">vs</div>
+                                <div class="vs-stat-val fr"><span id="vs-fr-ottimi">0</span><small>Amico</small></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RADAR CHART COMPARATIVO -->
+                    <div class="vs-card vs-chart-card">
+                        <div class="vs-card-header">
+                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-chart-pie"></i></div>
+                            <div>
+                                <h3 class="vs-card-title">Radar di Confronto Medie</h3>
+                                <p class="vs-card-sub">Sovrapposizione delle prestazioni per tutte le materie in comune</p>
+                            </div>
+                        </div>
+                        <div class="vs-radar-container">
+                            <canvas id="vsRadarChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- BREAKDOWN MATERIA PER MATERIA -->
+                    <div class="vs-card vs-breakdown-card">
+                        <div class="vs-card-header">
+                            <div class="vs-card-icon vs-icon-purple"><i class="fa-solid fa-layer-group"></i></div>
+                            <div>
+                                <h3 class="vs-card-title">Scontro Diretto Materia per Materia</h3>
+                                <p class="vs-card-sub">Delta di scarto e barre comparative in tempo reale</p>
+                            </div>
+                        </div>
+                        <div class="vs-subject-list" id="vs-subject-rows">
+                            <!-- Generato dinamicamente -->
+                        </div>
+                    </div>
+
+                    <!-- PROMO SCARICA ATTESTATO (FOOTER ARENA) -->
+                    <div class="vs-card vs-cert-promo-card">
+                        <div class="vs-cert-promo-left">
+                            <div class="vs-cert-promo-icon"><i class="fa-solid fa-certificate"></i></div>
+                            <div>
+                                <h4 class="vs-cert-promo-title">Attestato Ufficiale di Sfida</h4>
+                                <p class="vs-cert-promo-sub">Scarica l'attestato ad alta risoluzione con il verdetto finale</p>
+                            </div>
+                        </div>
+                        <button class="vs-action-btn primary vs-cert-promo-btn" onclick="downloadBattleCertificate()">
+                            <i class="fa-solid fa-file-arrow-down"></i> <span>Scarica Attestato (.png)</span>
+                        </button>
+                    </div>
+
+                </div>
+
             </section>
             
-            
-            <div style="position: absolute; left: -9999px; top: 0;">
-                <div id="certificate-export" style="width: 800px; padding: 60px; background: #0a0a0f; color: white; font-family: 'Inter', sans-serif; text-align: center; border: 20px solid #18181f;">
-                    <div style="border: 2px solid #2563eb; padding: 40px; position: relative;">
-                        <div style="color: #2563eb; font-size: 4rem; margin-bottom: 20px;"><i class="fa-solid fa-shield-halved"></i></div>
-                        <h1 style="font-size: 3.5rem; font-weight: 950; text-transform: uppercase; margin-bottom: 10px; letter-spacing: -2px;">EduTrack</h1>
-                        <p style="text-transform: uppercase; font-weight: 800; letter-spacing: 4px; color: #8b8b9e; font-size: 0.9rem; margin-bottom: 40px;">Certificato di Eccellenza Accademica</p>
+            <!-- TEMPLATE ATTESTATO EDUTRACK AD ALTA DEFINIZIONE (HD EXPORT) -->
+            <div style="position: absolute; left: -9999px; top: 0; pointer-events: none;">
+                <div id="certificate-export" style="width: 860px; min-height: 600px; padding: 48px; background: #090d16; color: #ffffff; font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif; box-sizing: border-box; position: relative; overflow: hidden; border: 12px solid #111827;">
+                    
+                    <!-- BACKGROUND ACCENTS -->
+                    <div style="position: absolute; top: -80px; right: -80px; width: 300px; height: 300px; background: radial-gradient(circle, rgba(37,99,235,0.25) 0%, rgba(37,99,235,0) 70%); border-radius: 50%;"></div>
+                    <div style="position: absolute; bottom: -80px; left: -80px; width: 300px; height: 300px; background: radial-gradient(circle, rgba(168,85,247,0.2) 0%, rgba(168,85,247,0) 70%); border-radius: 50%;"></div>
+
+                    <!-- BORDER FRAME -->
+                    <div style="border: 2px solid rgba(37, 99, 235, 0.4); border-radius: 20px; padding: 36px 32px; background: rgba(17, 24, 39, 0.7); position: relative; z-index: 2; text-align: center;">
                         
-                        <div style="margin: 40px 0;">
-                            <p style="font-size: 1.2rem; color: #8b8b9e; margin-bottom: 8px;">Si attesta la vittoria di</p>
-                            <h2 style="font-size: 3rem; font-weight: 900; color: #fff; margin-bottom: 0;" id="cert-my-name">TU</h2>
-                        </div>
-
-                        <div style="margin: 30px 0; color: #8b8b9e;">
-                            <p>nello scontro diretto contro</p>
-                            <h3 style="font-size: 1.8rem; font-weight: 800; color: #ededf0; margin-top: 10px;" id="cert-fr-name">-</h3>
-                        </div>
-
-                        <div style="display: flex; justify-content: center; gap: 60px; margin: 50px 0;">
-                            <div style="text-align: center;">
-                                <div style="color: #8b8b9e; font-size: 0.8rem; font-weight: 800; text-transform: uppercase; margin-bottom: 5px;">Punteggio</div>
-                                <div style="font-size: 2rem; font-weight: 900; color: #2563eb;" id="cert-score">0 - 0</div>
+                        <!-- HEADER LOGO -->
+                        <div style="display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 16px;">
+                            <div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #7c3aed); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; color: #fff; box-shadow: 0 4px 16px rgba(37,99,235,0.4);">
+                                <i class="fa-solid fa-graduation-cap"></i>
                             </div>
-                            <div style="text-align: center;">
-                                <div style="color: #8b8b9e; font-size: 0.8rem; font-weight: 800; text-transform: uppercase; margin-bottom: 5px;">Media Vincitore</div>
-                                <div style="font-size: 2rem; font-weight: 900; color: #22c55e;" id="cert-media">0.0</div>
+                            <div style="text-align: left;">
+                                <div style="font-size: 1.5rem; font-weight: 950; letter-spacing: -0.5px; line-height: 1; color: #ffffff;">EduTrack</div>
+                                <div style="font-size: 0.72rem; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: #60a5fa; margin-top: 3px;">Arena • Head-to-Head 1 vs 1</div>
                             </div>
                         </div>
 
-                        <div style="margin-top: 50px; font-style: italic; color: #3d3d50; font-size: 0.9rem;">
-                            Rilasciato da EduTrack — Istituto Internazionale Edoardo Agnelli
+                        <!-- BADGE ESITO -->
+                        <div style="margin: 18px 0 10px;">
+                            <span id="cert-outcome-badge" style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 18px; border-radius: 50px; font-size: 0.85rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; border: 1px solid rgba(16,185,129,0.4); background: rgba(16,185,129,0.15); color: #10b981;">
+                                🏆 VINCITORE INDISCUSSO
+                            </span>
                         </div>
-                        <div style="margin-top: 10px; font-weight: 900; color: #3d3d50; font-size: 0.8rem;" id="cert-date"></div>
+
+                        <h1 id="cert-outcome-title" style="font-size: 2.3rem; font-weight: 950; text-transform: uppercase; margin: 10px 0 6px; letter-spacing: -0.5px; color: #10b981;">
+                            ATTESTATO DI VITTORIA
+                        </h1>
+
+                        <p id="cert-outcome-desc" style="font-size: 1.02rem; color: #94a3b8; max-width: 620px; margin: 0 auto 26px; line-height: 1.5;">
+                            Si attesta il trionfo nello scontro accademico 1 vs 1.
+                        </p>
+
+                        <!-- BOX FIGHTERS COMPARISON -->
+                        <div style="display: flex; align-items: center; justify-content: center; gap: 20px; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 20px 24px; margin: 0 auto 22px; max-width: 680px;">
+                            
+                            <!-- TU -->
+                            <div style="flex: 1; text-align: center;">
+                                <div style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #60a5fa; letter-spacing: 0.5px; margin-bottom: 4px;">Sfidante 1 (Tu)</div>
+                                <div id="cert-my-name" style="font-size: 1.3rem; font-weight: 900; color: #ffffff; margin-bottom: 6px;">TU</div>
+                                <div style="font-size: 2.2rem; font-weight: 950; color: #2563eb; line-height: 1;" id="cert-my-media">0.00</div>
+                                <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; margin-top: 4px;"><span id="cert-my-voti">0</span> voti registrati</div>
+                            </div>
+
+                            <!-- VS BADGE -->
+                            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 10px;">
+                                <div style="width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #a855f7); color: #fff; font-size: 0.95rem; font-weight: 950; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 14px rgba(124,58,237,0.6);">
+                                    VS
+                                </div>
+                            </div>
+
+                            <!-- AMICO -->
+                            <div style="flex: 1; text-align: center;">
+                                <div style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #c084fc; letter-spacing: 0.5px; margin-bottom: 4px;">Sfidante 2</div>
+                                <div id="cert-fr-name" style="font-size: 1.3rem; font-weight: 900; color: #ffffff; margin-bottom: 6px;">AMICO</div>
+                                <div style="font-size: 2.2rem; font-weight: 950; color: #a855f7; line-height: 1;" id="cert-fr-media">0.00</div>
+                                <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; margin-top: 4px;"><span id="cert-fr-voti">0</span> voti registrati</div>
+                            </div>
+
+                        </div>
+
+                        <!-- DOMINANT SUBJECT CALLOUT -->
+                        <div id="cert-dominant-box" style="margin-bottom: 24px;">
+                            <span id="cert-dominant-txt" style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.88rem; color: #e2e8f0; background: rgba(37,99,235,0.12); border: 1px solid rgba(37,99,235,0.3); padding: 6px 16px; border-radius: 10px;">
+                                <i class="fa-solid fa-crown" style="color: #f59e0b;"></i> Materia di Spicco: Matematica (+1.50)
+                            </span>
+                        </div>
+
+                        <!-- FOOTER -->
+                        <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 18px; margin-top: 10px;">
+                            <div style="text-align: left;">
+                                <div style="font-size: 0.78rem; font-weight: 800; color: #94a3b8;">EduTrack Academic Battle Engine</div>
+                                <div style="font-size: 0.7rem; color: #64748b; margin-top: 2px;">Certificato rilasciato e verificato digitalmente</div>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <div style="text-align: right;">
+                                    <div style="font-size: 0.78rem; font-weight: 800; color: #cbd5e1;" id="cert-date">-</div>
+                                    <div style="font-size: 0.68rem; color: #10b981; font-weight: 800;"><i class="fa-solid fa-circle-check"></i> VERIFIED</div>
+                                </div>
+                                <div style="width: 36px; height: 36px; border-radius: 50%; border: 2px dashed rgba(16,185,129,0.5); display: flex; align-items: center; justify-content: center; color: #10b981; font-size: 0.95rem;">
+                                    <i class="fa-solid fa-shield-check"></i>
+                                </div>
+                            </div>
+                        </div>
+
                     </div>
                 </div>
             </div>
@@ -932,21 +1048,53 @@
                         </button>
                     </div>
                     
-                    <!-- v1.1.0 — VERSIONE ATTUALE -->
-                    <div class="card" style="margin-bottom: 24px; border: 1px solid rgba(37, 99, 235, 0.45); background: var(--c-surface); padding: 22px; border-radius: var(--radius-m); box-shadow: 0 4px 20px rgba(37, 99, 235, 0.08);">
+                    <!-- v1.3.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
+                    <div class="card" style="margin-bottom: 24px; border: 1.5px solid #2563eb; background: linear-gradient(135deg, rgba(37,99,235,0.08) 0%, var(--c-surface) 100%); padding: 24px; border-radius: var(--radius-m); box-shadow: 0 6px 24px rgba(37, 99, 235, 0.12);">
                         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--c-text); letter-spacing: -0.3px;">v1.1.0 (Smart Sync &amp; Turbo Cache)</h3>
+                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.3.0 (Battle Arena &amp; VS Confronto)</h3>
                             </div>
-                            <span class="badge" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; font-weight: 700; padding: 4px 10px; font-size: 0.72rem; border-radius: 6px; letter-spacing: 0.4px;"><i class="fa-solid fa-circle-check" style="margin-right: 4px; font-size: 0.7rem;"></i>ATTUALE</span>
+                            <span class="badge" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; font-weight: 800; padding: 5px 12px; font-size: 0.75rem; border-radius: 6px; letter-spacing: 0.4px;"><i class="fa-solid fa-circle-check" style="margin-right: 4px; font-size: 0.7rem;"></i>ATTUALE</span>
                         </div>
-                        <p style="color: var(--c-muted); font-size: 0.95rem; margin-bottom: 14px; font-weight: 600;">Sincronizzazione istantanea, persistenza database e grafica mobile perfezionata</p>
-                        <ul style="color: var(--c-text); font-size: 0.92rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
-                            <li style="margin-bottom: 5px;"><strong>Sincronizzazione Istantanea (Cache-First / Stale-While-Revalidate):</strong> Introdotto un layer di caching persistente su database (SQLite). All'accesso, i dati dello studente vengono caricati a tempo zero senza attendere lo scraping sequenziale di Mastercom.</li>
-                            <li style="margin-bottom: 5px;"><strong>Persistenza Serverless &amp; Tolleranza Riavvi:</strong> I dati rimangono memorizzati nel database per 2 ore (o fino a refresh forzato) resistendo ai riavvii del server e garantendo fluidità immediata.</li>
-                            <li style="margin-bottom: 5px;"><strong>Modalità Offline Fallback:</strong> Se i server Mastercom risultano momentaneamente lenti o irraggiungibili, l'app mostra in automatico l'ultima versione memorizzata senza bloccare la navigazione.</li>
-                            <li style="margin-bottom: 5px;"><strong>Schermata di Accesso Mobile Ottimizzata:</strong> Riprogettato completamente il layout della schermata di login su smartphone con proporzioni ergonomiche e fix dello sfondo autofill del browser.</li>
-                            <li style="margin-bottom: 5px;"><strong>Icone PWA e Favicon HD:</strong> Generata l'icona ufficiale del tocco di laurea con trasparenza alpha nativa a tutte le risoluzioni per l'installazione dell'app da Chrome/Android e schermata home iOS.</li>
+                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Nuova esperienza gamificata 1 vs 1, radar materie, QR Code e attestato di vittoria</p>
+                        <ul style="color: var(--c-text); font-size: 0.92rem; line-height: 1.65; list-style-type: disc; padding-left: 18px;">
+                            <li style="margin-bottom: 6px;"><strong>Interfaccia Battle Arena Gamificata:</strong> Scontro testa a testa Tu vs Amico con badge centrale al neon, contatore numerico fluido delle medie globali e banner del verdetto dinamico (<em>In Vantaggio</em>, <em>In Svantaggio</em> o <em>Pareggio</em>).</li>
+                            <li style="margin-bottom: 6px;"><strong>Effetto Coriandoli Festivo:</strong> Lancio di particelle coriandoli celebrative in caso di vittoria e superamento del punteggio avversario.</li>
+                            <li style="margin-bottom: 6px;"><strong>4 Mini Cards Statistiche:</strong> Confronto istantaneo di voti totali presi, assenze &amp; ritardi, materia dominante con delta massimo favorevole e conteggio voti eccellenti (&ge; 8).</li>
+                            <li style="margin-bottom: 6px;"><strong>Radar Chart Comparativo (Spider Graph):</strong> Grafico radar a doppia area sovrapposta (blu per te, viola per l'amico) per confrontare all'istante i punti di forza in ogni disciplina scolastica.</li>
+                            <li style="margin-bottom: 6px;"><strong>Breakdown Materia per Materia con Delta Pills:</strong> Visualizzazione dettagliata con doppie barre progressive (0&ndash;10) e pillole colorate con lo scarto esatto (es. <code>+0.75</code> o <code>-0.50</code>).</li>
+                            <li style="margin-bottom: 6px;"><strong>Condivisione Rapida con QR Code &amp; Web Share:</strong> Generazione automatica di codici a 6 caratteri persistenti su database, copia rapida del solo codice, QR Code scansionabile con fotocamera e Deep Linking con avvio automatico della sfida.</li>
+                            <li style="margin-bottom: 6px;"><strong>Esportazione Attestato Ufficiale HD (.png):</strong> Download in 1 click di un attestato ufficiale ad alta risoluzione in stile EduTrack personalizzato con i dati della sfida e il sigillo di verifica.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.2.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.2.0 (Notifiche Push &amp; Centro Avvisi)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Notifiche push istantanee per nuovi voti e comunicazioni, campanella topbar e preferenze personalizzate</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Notifiche Push Real-Time (OneSignal):</strong> Ricezione istantanea di avvisi sonori e notifiche push su smartphone e desktop per ogni nuovo voto registrato dai docenti, assenze o compiti assegnati.</li>
+                            <li><strong>Centro Notifiche &amp; Campanella Topbar:</strong> Nuova icona campanella in alto a destra con pallino blu (live dot) per visualizzare in un click la cronologia delle notifiche non lette.</li>
+                            <li><strong>Pannello Preferenze Notifiche:</strong> Sezione di controllo granulare in Impostazioni per scegliere liberamente quali tipologie di avviso ricevere (voti, assenze/ritardi, circolari, promemoria compiti).</li>
+                            <li><strong>Polling &amp; Background Sync Automatico:</strong> Servizio lato server per il monitoraggio continuo del registro elettronico con invio mirato e crittografato delle notifiche a ciascun utente iscritto.</li>
+                            <li><strong>Onboarding con Richiesta Permessi Guidata:</strong> Banner non invasivo e modal di attivazione al primo accesso per configurare le notifiche in un solo tap.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.1.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.1.0 (Smart Sync &amp; Turbo Cache)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Sincronizzazione istantanea, persistenza database e grafica mobile perfezionata</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Sincronizzazione Istantanea (Cache-First / Stale-While-Revalidate):</strong> Layer di caching persistente su database (SQLite) per caricare i dati dello studente a tempo zero senza attendere lo scraping sequenziale di Mastercom.</li>
+                            <li><strong>Persistenza Serverless &amp; Tolleranza Riavvi:</strong> I dati rimangono memorizzati nel database per 2 ore (o fino a refresh forzato) resistendo ai ricicli del server.</li>
+                            <li><strong>Modalità Offline Fallback:</strong> Se i server Mastercom risultano lenti o irraggiungibili, l'app mostra in automatico l'ultima versione memorizzata.</li>
+                            <li><strong>Schermata di Accesso Mobile Ottimizzata:</strong> Riprogettato completamente il layout della schermata di login su smartphone con proporzioni ergonomiche.</li>
+                            <li><strong>Icone PWA e Favicon HD:</strong> Generata l'icona ufficiale con trasparenza nativa a tutte le risoluzioni per l'installazione su home screen iOS e Android.</li>
                         </ul>
                     </div>
 
@@ -2584,7 +2732,7 @@
 (function initVersionManager() {
   if (!('serviceWorker' in navigator)) return;
 
-  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.1.0');
+  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.3.0');
   let installedBuild = localStorage.getItem('app_installed_build');
 
   // Primo avvio: memorizza la build attuale e non mostrare nulla
