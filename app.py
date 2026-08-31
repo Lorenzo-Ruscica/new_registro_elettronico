@@ -26,7 +26,7 @@ except ImportError:
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=365)
-app.config['SESSION_COOKIE_SECURE'] = True
+app.config['SESSION_COOKIE_SECURE'] = (os.environ.get("VERCEL") == "1")
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
@@ -506,14 +506,42 @@ def login():
     user = data.get("username", "").strip()
     password = data.get("password", "")
     
+    if not user or not password:
+        return jsonify({"success": False, "message": "Credenziali mancanti"}), 400
+
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    cached_data, last_sync = get_cached_user_data(user_hash)
+
+    # 1. Verifica credenziali salvate nel database locale (istantaneo ~5ms)
+    is_saved = False
+    try:
+        with get_db() as conn:
+            row = conn.execute("SELECT password FROM push_subscribers WHERE user_hash = ?", (user_hash,)).fetchone()
+            if row and row["password"] == password:
+                is_saved = True
+    except Exception:
+        pass
+
+    if is_saved and cached_data:
+        session.permanent = True
+        session['user'] = user
+        session['password'] = password
+        GLOBAL_CACHE[user] = cached_data
+        return jsonify({
+            "success": True,
+            "message": "Login istantaneo!",
+            "user_hash": user_hash,
+            "cached": True,
+            "data": cached_data
+        })
+
+    # 2. Login live su Mastercom (se nuovo utente o password modificata)
     api = MastercomAPI(user, password)
     if api.login():
         session.permanent = True
         session['user'] = user
         session['password'] = password
-        user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
 
-        # Salva o aggiorna credenziali per il cron di polling in background
         try:
             with get_db() as conn:
                 conn.execute("""
@@ -531,7 +559,8 @@ def login():
         return jsonify({
             "success": True,
             "message": "Login effettuato!",
-            "user_hash": user_hash
+            "user_hash": user_hash,
+            "data": cached_data if cached_data else None
         })
     else:
         return jsonify({"success": False, "message": "Credenziali non valide o login fallito."}), 401
@@ -560,16 +589,15 @@ def get_all_data():
         if cached_data:
             GLOBAL_CACHE[user] = cached_data
 
-    # 2. Se i dati esistono nel database/RAM e time.time() - last_sync <= CACHE_DURATION e force=false
+    # 2. Se i dati esistono nel database/RAM e non è un refresh forzato, restituisci SUBITO la cache (istantaneo ~15ms)
     if cached_data and not force:
-        if (time.time() - last_sync) <= CACHE_DURATION:
-            response_data = dict(cached_data)
-            response_data["source"] = "database"
-            response_data["last_sync"] = last_sync
-            response_data["user_hash"] = user_hash
-            return jsonify(response_data)
+        response_data = dict(cached_data)
+        response_data["source"] = "database"
+        response_data["last_sync"] = last_sync
+        response_data["user_hash"] = user_hash
+        return jsonify(response_data)
 
-    # 3. Sincronizzazione Live (Scraping)
+    # 3. Sincronizzazione Live (Scraping) se force=True o se non ci sono dati in cache
     api = MastercomAPI(user, password)
     if not api.login():
         # Fallback offline se presenti dati salvati nel database

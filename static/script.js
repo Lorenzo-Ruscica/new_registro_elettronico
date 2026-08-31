@@ -489,8 +489,13 @@ $('login-form').addEventListener('submit', async e => {
             }
             $('user-display').textContent      = username;
             $('sb-avatar-initial').textContent = username[0]?.toUpperCase() || 'S';
+            
+            if (data.data) {
+                handleSyncSuccess(data.data, true, null);
+                return;
+            }
             switchScreen('sync-screen');
-            runSync();
+            runSync(true);
         } else {
             throw new Error(data.message || 'Credenziali non valide.');
         }
@@ -519,7 +524,6 @@ const syncSteps = [
 ];
 
 function _syncSetStep(idx) {
-    
     for (let i = 0; i < 4; i++) {
         const el = $('sstep-' + i);
         if (!el) continue;
@@ -538,6 +542,39 @@ function _syncSetProgress(pct) {
     if (pctEl) pctEl.textContent = Math.round(pct) + '%';
 }
 
+function handleSyncSuccess(data, showUI, ticker) {
+    if (ticker) clearInterval(ticker);
+    State.data = data;
+    if (data.user_hash) {
+        syncOneSignalUser(data.user_hash);
+    }
+    
+    localStorage.setItem('edu-data-cache', JSON.stringify(data));
+    localStorage.setItem('edu-data-ts', Date.now());
+
+    if (showUI) {
+        _syncSetProgress(100);
+        _syncSetStep(4); 
+        const status = $('sync-status');
+        if (status) status.textContent = 'Completato!';
+    }
+
+    populateAll(data);
+    initWrappedVisibility();
+
+    if (showUI) {
+        setTimeout(() => {
+            switchScreen('app-screen');
+            navigateTo('dashboard');
+            checkNotificationOnboarding();
+        }, 100);
+    } else {
+        const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
+        const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
+        renderChartIfNeeded(currentView);
+    }
+}
+
 async function runSync(showUI = true) {
     const status = $('sync-status');
     let stepIdx  = 0;
@@ -552,14 +589,13 @@ async function runSync(showUI = true) {
             _syncSetProgress(pct);
             if (status) status.textContent = txt;
             if (sIdx >= 0) _syncSetStep(sIdx);
-        }, 220);
+        }, 150);
     }
 
     try {
-        const res = await fetch('/api/data');
+        let res = await fetch('/api/data');
         if (!res.ok) {
             if (res.status === 401) {
-                
                 const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
                 if (saved && saved.u && saved.p) {
                     const loginRes = await fetch('/api/login', {
@@ -568,45 +604,27 @@ async function runSync(showUI = true) {
                         body: JSON.stringify({ username: saved.u, password: saved.p }),
                     });
                     const loginData = await loginRes.json();
-                    if (loginData.success) return runSync(showUI);
+                    if (loginData.success) {
+                        if (loginData.data) {
+                            handleSyncSuccess(loginData.data, showUI, ticker);
+                            return;
+                        }
+                        res = await fetch('/api/data');
+                    } else {
+                        throw new Error('Unauthorized');
+                    }
+                } else {
+                    throw new Error('Unauthorized');
                 }
-                throw new Error('Unauthorized');
+            } else {
+                throw new Error('Errore di rete');
             }
-            throw new Error('Errore di rete');
         }
+        
+        if (!res.ok) throw new Error('Errore di rete');
         
         const data = await res.json();
-        State.data = data;
-        if (data.user_hash) {
-            syncOneSignalUser(data.user_hash);
-        }
-        
-        
-        localStorage.setItem('edu-data-cache', JSON.stringify(data));
-        localStorage.setItem('edu-data-ts', Date.now());
-
-        if (showUI && ticker) clearInterval(ticker);
-        if (showUI) {
-            _syncSetProgress(100);
-            _syncSetStep(4); 
-            if (status) status.textContent = 'Completato!';
-        }
-
-        populateAll(data);
-        initWrappedVisibility();
-
-        if (showUI) {
-            setTimeout(() => {
-                switchScreen('app-screen');
-                navigateTo('dashboard');
-                checkNotificationOnboarding();
-            }, 200);
-        } else {
-            
-            const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
-            const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
-            renderChartIfNeeded(currentView);
-        }
+        handleSyncSuccess(data, showUI, ticker);
 
     } catch (err) {
         if (showUI && ticker) clearInterval(ticker);
@@ -640,7 +658,6 @@ async function runSync(showUI = true) {
         }
     }
 
-    
     if (savedCreds) {
         switchScreen('sync-screen');
         runSync(true);
