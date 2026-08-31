@@ -28,9 +28,9 @@ const STATIC_ASSETS = [
 // ── Recupera la versione corrente dal server ─────────────────────────────────
 async function fetchCurrentVersion() {
   try {
-    const res = await fetch(VERSION_URL, { cache: 'no-store' });
+    const res = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
-    return data.version || 'dev';
+    return data.build_id || data.version || 'dev';
   } catch {
     return null; // rete assente — non aggiornare
   }

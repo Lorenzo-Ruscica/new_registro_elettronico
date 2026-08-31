@@ -32,6 +32,8 @@
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
         window.ONESIGNAL_APP_ID = "{{ onesignal_app_id }}";
+        window.APP_VERSION = "{{ app_version }}";
+        window.APP_BUILD_ID = "{{ build_id }}";
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
@@ -2568,34 +2570,65 @@
 
 <script src="{{ url_for('static', filename='script.js') }}"></script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').then(reg => {
-        console.log('[EduTrack] SW registrato');
+// ── Gestione Intelligente Aggiornamenti (Solo su nuovo push/build) ──────────
+(function initVersionManager() {
+  if (!('serviceWorker' in navigator)) return;
 
-        reg.addEventListener('updatefound', () => {
-          const newSW = reg.installing;
-          if (!newSW) return;
-          newSW.addEventListener('statechange', () => {
-            if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
-              _showUpdateToast(newSW);
-            }
-          });
-        });
-      }).catch(err => console.warn('[EduTrack] SW error:', err));
-    });
+  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.1.0');
+  let installedBuild = localStorage.getItem('app_installed_build');
+
+  // Primo avvio: memorizza la build attuale e non mostrare nulla
+  if (!installedBuild) {
+    localStorage.setItem('app_installed_build', currentServerBuild);
+    installedBuild = currentServerBuild;
   }
 
-  function _showUpdateToast(newSW) {
-    let userAccepted = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (userAccepted) {
-        window.location.reload();
-      }
-    });
+  function checkServerUpdate(targetBuild) {
+    if (!targetBuild) return;
+    const currentStored = localStorage.getItem('app_installed_build');
+    if (currentStored && currentStored !== targetBuild) {
+      _showUpdateBanner(targetBuild);
+    }
+  }
 
-    const oldToast = document.getElementById('sw-update-toast');
-    if (oldToast) oldToast.remove();
+  // Controlla la versione dal server in background (dopo 3 secondi dall'avvio)
+  setTimeout(async () => {
+    try {
+      const res = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const serverBuild = data.build_id || data.version;
+        checkServerUpdate(serverBuild);
+      }
+    } catch (e) {}
+  }, 3000);
+
+  // Registrazione Service Worker
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      console.log('[EduTrack] SW registrato');
+
+      reg.addEventListener('updatefound', () => {
+        const newSW = reg.installing;
+        if (!newSW) return;
+        newSW.addEventListener('statechange', () => {
+          if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
+            // Verifica sempre che ci sia un vero nuovo push sul server prima di mostrare il banner
+            fetch('/api/version?t=' + Date.now(), { cache: 'no-store' })
+              .then(r => r.json())
+              .then(data => {
+                const serverBuild = data.build_id || data.version;
+                checkServerUpdate(serverBuild);
+              })
+              .catch(() => {});
+          }
+        });
+      });
+    }).catch(err => console.warn('[EduTrack] SW error:', err));
+  });
+
+  function _showUpdateBanner(newBuildId) {
+    if (document.getElementById('sw-update-toast')) return;
 
     const el = document.createElement('div');
     el.id = 'sw-update-toast';
@@ -2611,13 +2644,32 @@
     `;
     document.body.appendChild(el);
 
-    document.getElementById('sw-update-btn-action')?.addEventListener('click', () => {
-      userAccepted = true;
-      newSW.postMessage('SKIP_WAITING');
+    document.getElementById('sw-update-btn-action')?.addEventListener('click', async () => {
+      // 1. Salva la nuova build come installata per non riproporre il banner
+      localStorage.setItem('app_installed_build', newBuildId);
+      
+      // 2. Rimuovi visivamente il toast
       el.remove();
-      setTimeout(() => window.location.reload(), 1200);
+      
+      // 3. Notifica il worker per attivarsi subito
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage('SKIP_WAITING');
+      }
+      
+      // 4. Pulisci la cache per scaricare i nuovi asset aggiornati
+      if ('caches' in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        } catch (e) {}
+      }
+
+      setTimeout(() => {
+        window.location.reload();
+      }, 300);
     });
   }
+})();
 </script>
 </body>
 </html>

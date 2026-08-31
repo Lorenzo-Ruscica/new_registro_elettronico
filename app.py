@@ -11,6 +11,7 @@ import sqlite3
 import hashlib
 import smtplib
 import urllib.parse
+import subprocess
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import timedelta
@@ -29,9 +30,20 @@ app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
-# Versione app: usa il commit SHA di Vercel (aggiornato ad ogni git push)
-# Fallback su un timestamp fisso solo in sviluppo locale
+# Versione app: traccia il commit SHA o versione
 APP_VERSION = "v1.1.0"
+
+def get_app_build_info():
+    commit = os.environ.get("VERCEL_GIT_COMMIT_SHA")
+    if commit:
+        return {"version": APP_VERSION, "build_id": commit[:7]}
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL).decode("ascii").strip()
+        if commit:
+            return {"version": APP_VERSION, "build_id": commit}
+    except Exception:
+        pass
+    return {"version": APP_VERSION, "build_id": APP_VERSION}
 
 GLOBAL_CACHE = {}
 CACHE_DURATION = int(os.environ.get("CACHE_DURATION", 7200)) # 2 ore (7200 secondi)
@@ -408,7 +420,8 @@ def admin_push_page():
 @app.route("/")
 def index():
     onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID", "")
-    return render_template("index.html", app_version=APP_VERSION, onesignal_app_id=onesignal_app_id)
+    info = get_app_build_info()
+    return render_template("index.html", app_version=info["version"], build_id=info["build_id"], onesignal_app_id=onesignal_app_id)
 
 @app.route('/sw.js')
 def service_worker():
@@ -431,8 +444,13 @@ def onesignal_worker():
 
 @app.route('/api/version')
 def api_version():
-    """Endpoint usato dal Service Worker per controllare se c'è una nuova versione."""
-    return jsonify({"version": APP_VERSION})
+    """Endpoint usato dal client e Service Worker per controllare se c'è una nuova versione."""
+    info = get_app_build_info()
+    res = jsonify(info)
+    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    res.headers["Pragma"] = "no-cache"
+    res.headers["Expires"] = "0"
+    return res
 
 @app.route('/favicon.ico')
 def favicon():
