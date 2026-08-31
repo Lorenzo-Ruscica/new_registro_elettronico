@@ -367,14 +367,10 @@
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" style="display: none; background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 12px rgba(168,85,247,0.4);"><i class="fa-solid fa-film"></i></button>
-                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI" style="background: linear-gradient(135deg, var(--c-primary), #60a5fa); color: #fff; border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 16px var(--c-primary-l), 0 0 20px rgba(37,99,235,0.25); position: relative; overflow: hidden;"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <button class="tb-notify-btn" id="open-notify-modal-btn" title="Impostazioni Notifiche Push"><i class="fa-solid fa-bell"></i><span class="tb-notify-dot" id="notify-indicator-dot"></span></button>
                 <span class="tb-date" id="current-date"></span>
-                <div class="tb-user">
-                    <button class="tb-theme-btn" id="theme-toggle-mobile" title="Cambia tema"><i class="fa-solid fa-moon"></i></button>
-                    <div class="tb-avatar" id="tb-avatar-mobile">S</div>
-                    <button class="tb-logout-btn" id="logout-btn-mobile" title="Esci"><i class="fa-solid fa-sign-out-alt"></i></button>
-                </div>
+                <div class="tb-avatar" id="tb-avatar-mobile">S</div>
             </div>
         </header>
 
@@ -1773,9 +1769,18 @@
 
     
     <div class="more-menu" id="more-menu">
-        <div class="more-menu-header">
-            <h3>Menu Extra</h3>
-            <button id="close-more-menu"><i class="fa-solid fa-xmark"></i></button>
+        <div class="more-menu-header" style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--c-border);">
+            <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                <div class="tb-avatar" style="width: 40px; height: 40px; font-size: 1rem; cursor: default; flex-shrink: 0;" id="mm-avatar">S</div>
+                <div style="min-width: 0;">
+                    <h3 style="font-size: 1.05rem; margin: 0; font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="mm-username">Studente</h3>
+                    <small style="color: var(--c-muted); font-size: 0.76rem; font-weight: 600;">EduTrack Agnelli</small>
+                </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <button class="tb-theme-btn" id="theme-toggle-mobile" title="Cambia tema" style="width: 36px; height: 36px; border-radius: 10px; background: var(--c-surface-2); border: 1px solid var(--c-border); display: flex; align-items: center; justify-content: center; color: var(--c-text); cursor: pointer;"><i class="fa-solid fa-moon"></i></button>
+                <button id="close-more-menu" style="width: 36px; height: 36px; border-radius: 10px; background: var(--c-surface-2); border: 1px solid var(--c-border); display: flex; align-items: center; justify-content: center; color: var(--c-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
         </div>
         <div class="more-menu-grid">
             <a href="#" class="mm-item" data-view="orario">
@@ -1805,6 +1810,11 @@
             <a href="#" class="mm-item" data-view="feedback">
                 <i class="fa-solid fa-comment-dots"></i><span>Feedback</span>
             </a>
+        </div>
+        <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--c-border);">
+            <button class="action-btn danger" id="logout-btn-mobile" style="width: 100%; justify-content: center; height: 44px; font-weight: 700; border-radius: 12px; font-size: 0.92rem; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i> Esci dall'account
+            </button>
         </div>
     </div>
 

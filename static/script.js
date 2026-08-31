@@ -366,7 +366,7 @@ $$('.sb-link, .bn-item, .mm-item, .sb-link-small').forEach(el => {
     });
 });
 
-$('close-more-menu').addEventListener('click', () => $('more-menu').classList.remove('is-active'));
+$('close-more-menu')?.addEventListener('click', () => $('more-menu').classList.remove('is-active'));
 
 const sidebar = $('sidebar');
 const overlay = $('sidebar-overlay');
@@ -722,6 +722,8 @@ function populateAll(data) {
             const init = data.utente.name.charAt(0).toUpperCase();
             $('sb-avatar-initial').textContent = init;
             if ($('tb-avatar-mobile')) $('tb-avatar-mobile').textContent = init;
+            if ($('mm-username')) $('mm-username').textContent = data.utente.name;
+            if ($('mm-avatar')) $('mm-avatar').textContent = init;
         }
         if (data.utente.foto) {
             const imgHtml = `<img src="${data.utente.foto}" alt="Profilo">`;
@@ -730,6 +732,10 @@ function populateAll(data) {
             if ($('tb-avatar-mobile')) {
                 $('tb-avatar-mobile').style.background = 'transparent';
                 $('tb-avatar-mobile').innerHTML = imgHtml;
+            }
+            if ($('mm-avatar')) {
+                $('mm-avatar').style.background = 'transparent';
+                $('mm-avatar').innerHTML = imgHtml;
             }
         }
     }
