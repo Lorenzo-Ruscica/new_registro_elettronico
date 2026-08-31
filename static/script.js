@@ -277,15 +277,19 @@ updateDateDisplay();
 setInterval(updateDateDisplay, 60000);
 
 const pageTitles = {
-    dashboard: 'Dashboard',
-    voti:      'Voti e Valutazioni',
-    agenda:    'Calendaro Agenda',
-    compiti:   'Compiti & Studio',
-    assenze:   'Registro Assenze',
-    note:      'Note Disciplinari',
-    changelog: 'Diario Aggiornamenti',
-    personalizza: 'Personalizza Interfaccia',
-    confronta: 'Confronta Voti',
+    dashboard:    'Dashboard',
+    voti:         'Voti',
+    agenda:       'Agenda',
+    compiti:      'Compiti',
+    assenze:      'Assenze',
+    note:         'Note',
+    notizie:      'Circolari',
+    corsi:        'Corsi',
+    orario:       'Orario',
+    changelog:    'Novità',
+    personalizza: 'Personalizza',
+    confronta:    'Confronta',
+    monitoraggio: 'Monitoraggio',
 };
 
 function navigateTo(view) {
