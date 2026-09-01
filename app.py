@@ -333,7 +333,11 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
         "include_aliases": {"external_id": [user_hash]},
         "target_channel": "push",
         "headings": {"en": title, "it": title},
-        "contents": {"en": message, "it": message}
+        "contents": {"en": message, "it": message},
+        "priority": 10,
+        "ttl": 259200,
+        "chrome_web_icon": "/static/icons/icon-192.png",
+        "chrome_web_badge": "/static/icons/icon-192.png"
     }
     if data_payload:
         payload["data"] = data_payload
@@ -367,7 +371,11 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         "included_segments": ["Total Subscriptions"],
         "target_channel": "push",
         "headings": {"en": title, "it": title},
-        "contents": {"en": message, "it": message}
+        "contents": {"en": message, "it": message},
+        "priority": 10,
+        "ttl": 259200,
+        "chrome_web_icon": "/static/icons/icon-192.png",
+        "chrome_web_badge": "/static/icons/icon-192.png"
     }
     if url:
         payload["url"] = url
@@ -440,9 +448,10 @@ def index():
 
 @app.route('/sw.js')
 def service_worker():
-    """Serve il Service Worker con header no-cache: il browser lo ricarica sempre
-    e confronta il contenuto — se CACHE_NAME è cambiato, si aggiorna da solo."""
+    """Serve il Service Worker con header no-cache e permessi globali per il browser."""
     response = make_response(app.send_static_file('sw.js'))
+    response.headers['Content-Type'] = 'application/javascript'
+    response.headers['Service-Worker-Allowed'] = '/'
     response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '0'
@@ -455,6 +464,8 @@ def onesignal_worker():
     response.headers['Content-Type'] = 'application/javascript'
     response.headers['Service-Worker-Allowed'] = '/'
     response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
     return response
 
 @app.route('/api/version')

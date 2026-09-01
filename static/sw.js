@@ -1,9 +1,4 @@
-// Importa OneSignal Service Worker SDK in modo da avere un unico Service Worker condiviso
-try {
-  importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
-} catch (e) {
-  // Ignora se offline o se script fallisce
-}
+importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
 const CACHE_PREFIX = 'edutrack-';
 const VERSION_URL  = '/api/version';
@@ -146,6 +141,41 @@ self.addEventListener('message', event => {
       event.source?.postMessage({ type: 'VERSION', version });
     });
   }
+});
+
+// ── Gestione Ricezione Notifiche Push (anche ad App Chiusa) ───────────────
+self.addEventListener('push', function(event) {
+  if (!event.data) return;
+
+  let payload;
+  try {
+    payload = event.data.json();
+  } catch (e) {
+    payload = { title: 'EduTrack', body: event.data.text() };
+  }
+
+  // Se OneSignal SDK gestisce già autonomamente la notifica, evitiamo duplicati
+  // ma assicuriamo che qualsiasi payload push non-OneSignal o raw mostri la notifica
+  if (payload.custom && payload.custom.i) {
+    // Gestito dal worker OneSignal importato
+    return;
+  }
+
+  const title = payload.title || payload.heading || payload.headings?.it || payload.headings?.en || 'Nuovo Aggiornamento';
+  const bodyText = payload.body || payload.message || payload.contents?.it || payload.contents?.en || payload.contents || '';
+  const options = {
+    body: bodyText,
+    icon: '/static/icons/icon-192.png',
+    badge: '/static/icons/icon-192.png',
+    vibrate: [100, 50, 100],
+    data: payload.data || payload.custom?.a || { url: '/' },
+    tag: payload.tag || 'edutrack-notification',
+    renotify: true
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(title, options)
+  );
 });
 
 // ── Gestione Click Notifiche Push ──────────────────────────────────────────
