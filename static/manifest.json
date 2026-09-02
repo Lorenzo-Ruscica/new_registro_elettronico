@@ -1,5 +1,5 @@
 {
-  "name": "EduTrack - Registro Elettronico",
+  "name": "EduTrack",
   "short_name": "EduTrack",
   "description": "Registro Elettronico con notifiche e statistiche AI",
   "start_url": "/?mode=pwa",

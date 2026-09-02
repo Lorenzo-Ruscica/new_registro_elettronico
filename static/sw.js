@@ -14,6 +14,7 @@ const STATIC_ASSETS = [
   '/static/manifest.json',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
+  '/static/icons/badge-96.png',
   '/static/icons/apple-touch-icon.png',
   '/static/icons/favicon-32x32.png',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap',
@@ -166,7 +167,7 @@ self.addEventListener('push', function(event) {
   const options = {
     body: bodyText,
     icon: '/static/icons/icon-192.png',
-    badge: '/static/icons/icon-192.png',
+    badge: '/static/icons/badge-96.png',
     vibrate: [100, 50, 100],
     data: payload.data || payload.custom?.a || { url: '/' },
     tag: payload.tag || 'edutrack-notification',
