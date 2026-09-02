@@ -15,6 +15,7 @@ const STATIC_ASSETS = [
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
   '/static/icons/badge-96.png',
+  '/static/icons/badge-transparent.png',
   '/static/icons/apple-touch-icon.png',
   '/static/icons/favicon-32x32.png',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap',
@@ -167,11 +168,19 @@ self.addEventListener('push', function(event) {
   const options = {
     body: bodyText,
     icon: '/static/icons/icon-192.png',
-    badge: '/static/icons/badge-96.png',
-    vibrate: [100, 50, 100],
-    data: payload.data || payload.custom?.a || { url: '/' },
-    tag: payload.tag || 'edutrack-notification',
-    renotify: true
+
+    // 1. Rimuove il monogramma 'W' di Chrome rendendo il badge invisibile
+    badge: '/static/icons/badge-transparent.png',
+
+    // 2. Forza Android/Chrome a creare un canale ad ALTA priorità (Heads-Up / Banner in alto)
+    vibrate: [250, 100, 250],
+    renotify: true,
+    tag: payload.tag || ('edutrack-alert-' + Date.now()),
+    timestamp: Date.now(),
+    requireInteraction: false,
+    silent: false,
+
+    data: payload.data || payload.custom?.a || { url: '/' }
   };
 
   event.waitUntil(
