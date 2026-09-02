@@ -164,10 +164,12 @@ self.addEventListener('push', function(event) {
 
   const title = payload.title || payload.heading || payload.headings?.it || payload.headings?.en || 'Nuovo Aggiornamento';
   const bodyText = payload.body || payload.message || payload.contents?.it || payload.contents?.en || payload.contents || '';
+  const badgeUrl = new URL('/static/icons/badge-96.png', self.location.origin).href;
+  const iconUrl = new URL('/static/icons/icon-192.png', self.location.origin).href;
   const options = {
     body: bodyText,
-    icon: '/static/icons/icon-192.png',
-    badge: '/static/icons/badge-96.png',
+    icon: iconUrl,
+    badge: badgeUrl,
     vibrate: [100, 50, 100],
     data: payload.data || payload.custom?.a || { url: '/' },
     tag: payload.tag || 'edutrack-notification',
