@@ -336,7 +336,7 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
         "contents": {"en": message, "it": message},
         "priority": 10,
         "ttl": 259200,
-        "chrome_web_badge": "/static/icons/badge-transparent.png"
+        "chrome_web_badge": "/static/icons/badge-96.png"
     }
     if data_payload:
         payload["data"] = data_payload
@@ -373,7 +373,7 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         "contents": {"en": message, "it": message},
         "priority": 10,
         "ttl": 259200,
-        "chrome_web_badge": "/static/icons/badge-transparent.png"
+        "chrome_web_badge": "/static/icons/badge-96.png"
     }
     if url:
         payload["url"] = url
