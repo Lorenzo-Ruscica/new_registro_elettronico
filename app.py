@@ -317,14 +317,6 @@ def _execute_onesignal_request(url: str, payload: dict, rest_key: str):
 
     return last_res
 
-def _get_base_url() -> str:
-    try:
-        if has_request_context() and request.host_url:
-            return request.host_url.rstrip('/')
-    except Exception:
-        pass
-    return os.environ.get("APP_URL", "https://edutrack-registro.vercel.app").rstrip('/')
-
 def send_push_notification(user_hash: str, title: str, message: str, data_payload: dict = None):
     """
     Invia una notifica push tramite le REST API di OneSignal a un singolo utente.
@@ -335,7 +327,6 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
         app.logger.warning(f"[PUSH] OneSignal non configurato (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY assenti). Notifica per {user_hash}: '{title}' - '{message}'")
         return False
 
-    base_url = _get_base_url()
     url = "https://onesignal.com/api/v1/notifications"
     payload = {
         "app_id": onesignal_app_id,
@@ -345,8 +336,7 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
         "contents": {"en": message, "it": message},
         "priority": 10,
         "ttl": 259200,
-        "chrome_web_icon": f"{base_url}/static/icons/icon-192.png",
-        "chrome_web_badge": f"{base_url}/static/icons/badge-96.png"
+        "chrome_web_badge": "/static/icons/badge-96.png"
     }
     if data_payload:
         payload["data"] = data_payload
@@ -374,7 +364,6 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         app.logger.warning(f"[PUSH BROADCAST] OneSignal non configurato. Notifica: '{title}' - '{message}'")
         return False, "OneSignal non configurato sul server (ONESIGNAL_APP_ID o ONESIGNAL_REST_KEY mancanti nelle Environment Variables)"
 
-    base_url = _get_base_url()
     endpoint = "https://onesignal.com/api/v1/notifications"
     payload = {
         "app_id": onesignal_app_id,
@@ -384,8 +373,7 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         "contents": {"en": message, "it": message},
         "priority": 10,
         "ttl": 259200,
-        "chrome_web_icon": f"{base_url}/static/icons/icon-192.png",
-        "chrome_web_badge": f"{base_url}/static/icons/badge-96.png"
+        "chrome_web_badge": "/static/icons/badge-96.png"
     }
     if url:
         payload["url"] = url
