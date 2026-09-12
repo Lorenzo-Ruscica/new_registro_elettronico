@@ -29,14 +29,20 @@ class MastercomAPI:
 
         self.session.get(self.url)
 
+        now_dt = time.localtime()
+        y1 = now_dt.tm_year if now_dt.tm_mon >= 8 else now_dt.tm_year - 1
+        y2 = y1 + 1
+        current_db_key = f"mastercom_{y1}_{y2}"
+
         payload = {
             "user": self.user,
             "password_user": self.password,
-            "db_key": "mastercom_2025_2026",    
+            "db_key": current_db_key,    
             "login_ts": str(int(time.time())),
             "form_login": "true"
         }
         res = self.session.post(self.url, data=payload)
+        res.encoding = 'utf-8'
         soup = BeautifulSoup(res.text, 'html.parser')
         
         try:
@@ -307,12 +313,15 @@ class MastercomAPI:
                     if inserito_tag:
                          contenuto = contenuto.replace(inserito_tag.text, "").strip()
 
+                docente_pulito = docente.strip().strip("()")
+                contenuto_pulito = contenuto.replace('\r', '').replace('\n', ' | ').strip(' |')
+
                 risultati.append({
                     "data": data_corrente,
                     "materia": materia,
                     "tipo": tipo,
-                    "contenuto": contenuto.replace('\n', ' | '),
-                    "docente": docente,
+                    "contenuto": contenuto_pulito,
+                    "docente": docente_pulito,
                     "stato": stato
                 })
         return risultati

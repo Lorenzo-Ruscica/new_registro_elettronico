@@ -313,6 +313,7 @@
 .sb-valore { font-size: .95rem; font-weight: 800; width: 36px; text-align: right; }
 
 .recent-voti-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 16px 20px 24px; }
+.recent-voti-grid .empty-state { grid-column: 1 / -1; width: 100%; margin: 0 auto; }
 .rv-item { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--c-bg); border-radius: var(--radius-m); border: 1px solid var(--c-border); }
 .rv-item:hover { border-color: var(--c-border-2); }
 .rv-materia { flex: 1; min-width: 0; }
@@ -375,11 +376,10 @@
 
 .timeline { 
   display: flex; flex-direction: column; gap: 40px; 
-  position: relative; padding-left: 10px;
+  position: relative;
 }
 .timeline::before {
-  content: ""; position: absolute; left: 34px; top: 0; bottom: 0; 
-  width: 2px; background: var(--c-border); z-index: 1; opacity: 0.6;
+  display: none;
 }
 
 .feed-day-group {

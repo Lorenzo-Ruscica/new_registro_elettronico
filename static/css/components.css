@@ -386,8 +386,12 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     text-align: center;
     padding: 48px 24px;
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0 auto;
     animation: esAppear 0.5s ease both;
 }
 .empty-state-icon {

@@ -613,8 +613,12 @@ def get_all_data():
         if cached_data:
             GLOBAL_CACHE[user] = cached_data
 
-    # 2. Se i dati esistono nel database/RAM e non è un refresh forzato, restituisci SUBITO la cache (istantaneo ~15ms)
-    if cached_data and not force:
+    # 2. Se i dati esistono nel database/RAM, non è un refresh forzato e la cache è recente (< 3 min), restituisci SUBITO la cache (istantaneo ~15ms)
+    now = time.time()
+    CACHE_MAX_AGE_SECONDS = 180  # 3 minuti di validità cache
+    is_fresh = (now - float(last_sync or 0)) < CACHE_MAX_AGE_SECONDS
+
+    if cached_data and not force and is_fresh:
         response_data = dict(cached_data)
         response_data["source"] = "database"
         response_data["last_sync"] = last_sync

@@ -501,6 +501,9 @@ $('login-form').addEventListener('submit', async e => {
             
             if (data.data) {
                 handleSyncSuccess(data.data, true, null);
+                setTimeout(() => {
+                    runSync(false, true);
+                }, 300);
                 return;
             }
             switchScreen('sync-screen');
@@ -585,7 +588,7 @@ function handleSyncSuccess(data, showUI, ticker) {
     }
 }
 
-async function runSync(showUI = true) {
+async function runSync(showUI = true, force = false) {
     const status = $('sync-status');
     let stepIdx  = 0;
     let ticker;
@@ -603,7 +606,8 @@ async function runSync(showUI = true) {
     }
 
     try {
-        let res = await fetch('/api/data');
+        const url = force ? '/api/data?force=true' : '/api/data';
+        let res = await fetch(url);
         if (!res.ok) {
             if (res.status === 401) {
                 const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
@@ -615,11 +619,7 @@ async function runSync(showUI = true) {
                     });
                     const loginData = await loginRes.json();
                     if (loginData.success) {
-                        if (loginData.data) {
-                            handleSyncSuccess(loginData.data, showUI, ticker);
-                            return;
-                        }
-                        res = await fetch('/api/data');
+                        res = await fetch('/api/data?force=true');
                     } else {
                         throw new Error('Unauthorized');
                     }
@@ -1046,7 +1046,14 @@ function renderAgenda(agenda, filter) {
 
 function parseDateIT(str) {
     if (!str) return new Date(NaN);
-    const m = str.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+    str = String(str).trim();
+    // 1. Formato ISO: YYYY-MM-DD
+    const iso = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (iso) {
+        return new Date(parseInt(iso[1], 10), parseInt(iso[2], 10) - 1, parseInt(iso[3], 10));
+    }
+    // 2. Formato standard numerico: DD/MM/YYYY o DD-MM-YYYY
+    const m = str.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
     if (m) {
         let d = parseInt(m[1], 10);
         let mo = parseInt(m[2], 10);
@@ -1054,10 +1061,29 @@ function parseDateIT(str) {
         if (y < 100) y += 2000;
         return new Date(y, mo - 1, d);
     }
-    if (str.includes('-')) {
-        const parts = str.split('-');
-        if (parts.length === 3 && parts[0].length === 4) {
-            return new Date(parts[0], parts[1] - 1, parts[2]);
+    // 3. Formato testuale con mese italiano: "18 settembre", "18 set", "18 settembre 2026", "Venerdì 18 settembre"
+    const mesi = {
+        'gen': 0, 'gennaio': 0,
+        'feb': 1, 'febbraio': 1,
+        'mar': 2, 'marzo': 2,
+        'apr': 3, 'aprile': 3,
+        'mag': 4, 'maggio': 4,
+        'giu': 5, 'giugno': 5,
+        'lug': 6, 'luglio': 6,
+        'ago': 7, 'agosto': 7,
+        'set': 8, 'sett': 8, 'settembre': 8,
+        'ott': 9, 'ottobre': 9,
+        'nov': 10, 'novembre': 10,
+        'dic': 11, 'dicembre': 11
+    };
+    const textMatch = str.match(/(\d{1,2})\s+([a-zA-Z]+)(?:\s+(\d{4}))?/i);
+    if (textMatch) {
+        const day = parseInt(textMatch[1], 10);
+        const mesName = textMatch[2].toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(mesi, mesName)) {
+            const currentYear = new Date().getFullYear();
+            const year = textMatch[3] ? parseInt(textMatch[3], 10) : currentYear;
+            return new Date(year, mesi[mesName], day);
         }
     }
     return new Date(str);
