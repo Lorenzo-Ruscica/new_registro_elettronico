@@ -588,7 +588,11 @@ function handleSyncSuccess(data, showUI, ticker) {
     }
 }
 
+let _isSyncRunning = false;
 async function runSync(showUI = true, force = false) {
+    if (_isSyncRunning && !showUI) return;
+    _isSyncRunning = true;
+
     const status = $('sync-status');
     let stepIdx  = 0;
     let ticker;
@@ -619,7 +623,12 @@ async function runSync(showUI = true, force = false) {
                     });
                     const loginData = await loginRes.json();
                     if (loginData.success) {
-                        res = await fetch('/api/data?force=true');
+                        if (loginData.data) {
+                            handleSyncSuccess(loginData.data, showUI, ticker);
+                            setTimeout(() => runSync(false, true), 500);
+                            return;
+                        }
+                        res = await fetch('/api/data');
                     } else {
                         throw new Error('Unauthorized');
                     }
@@ -644,6 +653,8 @@ async function runSync(showUI = true, force = false) {
         } else if (showUI) {
             switchScreen('sync-error-screen');
         }
+    } finally {
+        _isSyncRunning = false;
     }
 }
 
@@ -661,7 +672,7 @@ async function runSync(showUI = true, force = false) {
             checkNotificationOnboarding();
             
             console.log('Using cache, starting background sync...');
-            runSync(false); 
+            setTimeout(() => runSync(false, true), 400); 
             return;
         } catch (e) {
             localStorage.removeItem('edu-data-cache');
@@ -670,7 +681,7 @@ async function runSync(showUI = true, force = false) {
 
     if (savedCreds) {
         switchScreen('sync-screen');
-        runSync(true);
+        runSync(true, false);
     } else {
         switchScreen('login-screen');
     }
