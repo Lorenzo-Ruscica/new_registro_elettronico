@@ -12,6 +12,8 @@ import hashlib
 import smtplib
 import urllib.parse
 import subprocess
+import tempfile
+import shutil
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import timedelta
@@ -53,77 +55,112 @@ CACHE_DURATION = int(os.environ.get("CACHE_DURATION", 7200)) # 2 ore (7200 secon
 SHARE_DB = {}
 
 # ── Database persistente su SQLite ──
-DB_PATH = os.environ.get("SQLITE_DB_PATH", os.path.join(os.path.dirname(__file__), 'leaderboard.db'))
+def get_db_path():
+    env_path = os.environ.get("SQLITE_DB_PATH")
+    if env_path:
+        return env_path
+    
+    local_dir = os.path.dirname(__file__) or "."
+    local_path = os.path.join(local_dir, 'leaderboard.db')
+    
+    # Se l'ambiente è Vercel / serverless oppure la directory dell'applicazione non è scrivibile
+    is_serverless = bool(
+        os.environ.get("VERCEL") == "1" or
+        os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or
+        not os.access(local_dir, os.W_OK)
+    )
+    
+    if is_serverless:
+        tmp_dir = "/tmp" if os.path.exists("/tmp") and os.path.isdir("/tmp") else tempfile.gettempdir()
+        tmp_path = os.path.join(tmp_dir, "leaderboard.db")
+        # Se non esiste ancora in /tmp ma esiste nel bundle di distribuzione, copialo per conservare i dati
+        if not os.path.exists(tmp_path) and os.path.exists(local_path):
+            try:
+                shutil.copy2(local_path, tmp_path)
+            except Exception:
+                pass
+        return tmp_path
+    
+    return local_path
+
+DB_PATH = get_db_path()
 
 
 def get_db():
+    global DB_PATH
+    dir_name = os.path.dirname(DB_PATH) or "."
+    if not os.access(dir_name, os.W_OK):
+        DB_PATH = get_db_path()
     conn = sqlite3.connect(DB_PATH, timeout=20.0)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
-    with get_db() as conn:
-        # Cache persistente dati studente
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS user_data (
-                user_hash TEXT PRIMARY KEY,
-                data      TEXT NOT NULL,
-                last_sync REAL NOT NULL
-            )
-        """)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS leaderboard (
-                user_hash    TEXT PRIMARY KEY,
-                display_name TEXT NOT NULL,
-                media        REAL NOT NULL,
-                submitted_at TEXT DEFAULT (datetime('now','localtime'))
-            )
-        """)
-        # Preferenze utente (consenso classifica) — salvate lato server
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS user_prefs (
-                user_hash  TEXT PRIMARY KEY,
-                lb_consent TEXT NOT NULL,
-                updated_at TEXT DEFAULT (datetime('now','localtime'))
-            )
-        """)
-        # Conteggio messaggi AI giornalieri per utente
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS ai_usage (
-                user_hash  TEXT,
-                usage_date TEXT,
-                count      INTEGER DEFAULT 0,
-                PRIMARY KEY (user_hash, usage_date)
-            )
-        """)
-        # Sottoscrittori notifiche push per polling background
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS push_subscribers (
-                user_hash  TEXT PRIMARY KEY,
-                username   TEXT NOT NULL,
-                password   TEXT NOT NULL,
-                updated_at TEXT DEFAULT (datetime('now','localtime'))
-            )
-        """)
-        # Preferenze notifiche utente (categoria per categoria)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS user_notify_prefs (
-                user_hash  TEXT PRIMARY KEY,
-                prefs_json TEXT NOT NULL,
-                updated_at TEXT DEFAULT (datetime('now','localtime'))
-            )
-        """)
-        # Codici di condivisione e confronto persistenti
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS share_codes (
-                code       TEXT PRIMARY KEY,
-                user_hash  TEXT NOT NULL,
-                data_json  TEXT NOT NULL,
-                created_at REAL NOT NULL
-            )
-        """)
-        conn.commit()
+    try:
+        with get_db() as conn:
+            # Cache persistente dati studente
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_data (
+                    user_hash TEXT PRIMARY KEY,
+                    data      TEXT NOT NULL,
+                    last_sync REAL NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS leaderboard (
+                    user_hash    TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    media        REAL NOT NULL,
+                    submitted_at TEXT DEFAULT (datetime('now','localtime'))
+                )
+            """)
+            # Preferenze utente (consenso classifica) — salvate lato server
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_prefs (
+                    user_hash  TEXT PRIMARY KEY,
+                    lb_consent TEXT NOT NULL,
+                    updated_at TEXT DEFAULT (datetime('now','localtime'))
+                )
+            """)
+            # Conteggio messaggi AI giornalieri per utente
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS ai_usage (
+                    user_hash  TEXT,
+                    usage_date TEXT,
+                    count      INTEGER DEFAULT 0,
+                    PRIMARY KEY (user_hash, usage_date)
+                )
+            """)
+            # Sottoscrittori notifiche push per polling background
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS push_subscribers (
+                    user_hash  TEXT PRIMARY KEY,
+                    username   TEXT NOT NULL,
+                    password   TEXT NOT NULL,
+                    updated_at TEXT DEFAULT (datetime('now','localtime'))
+                )
+            """)
+            # Preferenze notifiche utente (categoria per categoria)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_notify_prefs (
+                    user_hash  TEXT PRIMARY KEY,
+                    prefs_json TEXT NOT NULL,
+                    updated_at TEXT DEFAULT (datetime('now','localtime'))
+                )
+            """)
+            # Codici di condivisione e confronto persistenti
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS share_codes (
+                    code       TEXT PRIMARY KEY,
+                    user_hash  TEXT NOT NULL,
+                    data_json  TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                )
+            """)
+            conn.commit()
+    except Exception as e:
+        app.logger.warning(f"Inizializzazione DB protetta: {e}")
 
 
 init_leaderboard_db = init_db
@@ -1220,12 +1257,16 @@ def get_ai_usage():
     if 'user' not in session:
         return jsonify({"error": "Non autorizzato"}), 401
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
-    with get_db() as conn:
-        row = conn.execute("""
-            SELECT count FROM ai_usage 
-            WHERE user_hash = ? AND usage_date = date('now', 'localtime')
-        """, (user_hash,)).fetchone()
-    current_count = row['count'] if row else 0
+    current_count = 0
+    try:
+        with get_db() as conn:
+            row = conn.execute("""
+                SELECT count FROM ai_usage 
+                WHERE user_hash = ? AND usage_date = date('now', 'localtime')
+            """, (user_hash,)).fetchone()
+        current_count = row['count'] if row else 0
+    except Exception as e:
+        app.logger.warning(f"Errore lettura ai_usage: {e}")
     return jsonify({"success": True, "remaining": max(0, 10 - current_count)})
 
 @app.route("/api/ai/chat", methods=["POST"])
@@ -1239,12 +1280,17 @@ def ai_chat():
 
     user = session['user']
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
-    with get_db() as conn:
-        row = conn.execute("""
-            SELECT count FROM ai_usage 
-            WHERE user_hash = ? AND usage_date = date('now', 'localtime')
-        """, (user_hash,)).fetchone()
-    current_count = row['count'] if row else 0
+    current_count = 0
+    try:
+        with get_db() as conn:
+            row = conn.execute("""
+                SELECT count FROM ai_usage 
+                WHERE user_hash = ? AND usage_date = date('now', 'localtime')
+            """, (user_hash,)).fetchone()
+        current_count = row['count'] if row else 0
+    except Exception as e:
+        app.logger.warning(f"Errore lettura ai_usage in chat: {e}")
+        
     if current_count >= 10:
         return jsonify({"success": False, "error": "Hai raggiunto il limite di 10 messaggi al giorno per EduTrack AI."}), 429
     
@@ -1287,15 +1333,18 @@ Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
                 resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
                 
                 new_count = current_count + 1
-                with get_db() as conn:
-                    conn.execute("""
-                        INSERT INTO ai_usage (user_hash, usage_date, count)
-                        VALUES (?, date('now', 'localtime'), 1)
-                        ON CONFLICT(user_hash, usage_date) DO UPDATE SET count = count + 1
-                    """, (user_hash,))
-                    conn.commit()
+                try:
+                    with get_db() as conn:
+                        conn.execute("""
+                            INSERT INTO ai_usage (user_hash, usage_date, count)
+                            VALUES (?, date('now', 'localtime'), 1)
+                            ON CONFLICT(user_hash, usage_date) DO UPDATE SET count = count + 1
+                        """, (user_hash,))
+                        conn.commit()
+                except Exception as db_err:
+                    app.logger.warning(f"Errore registrazione ai_usage su DB (risposta comunque valida): {db_err}")
                 
-                return jsonify({"success": True, "reply": resp_txt, "remaining": 10 - new_count})
+                return jsonify({"success": True, "reply": resp_txt, "remaining": max(0, 10 - new_count)})
             elif r.status_code == 404:
                 continue
             else:
