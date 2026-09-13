@@ -1084,43 +1084,101 @@ def get_insights():
     if not context_data and 'user' in session:
         cached, _ = get_user_cached_or_db_data(session['user'])
         if cached:
+            voti = cached.get("voti", [])
+            argomenti = cached.get("argomenti", [])
+            agenda = cached.get("agenda", [])
+            voti_validi = [v for v in voti if isinstance(v, dict) and not v.get("peso_zero")]
+            insufficienze = [
+                {"materia": v.get("materia"), "voto": v.get("voto"), "data": v.get("data")}
+                for v in voti_validi if v.get("valore") and float(v.get("valore", 10)) < 6.0
+            ]
+            compiti = [
+                {"materia": a.get("materia"), "data_consegna": a.get("data"), "compito": a.get("contenuto")}
+                for a in argomenti if isinstance(a, dict) and re.search(r"asseg|compit", a.get("tipo", ""), re.I) and a.get("stato") != "Fatto"
+            ]
+            lezioni = [
+                {"materia": a.get("materia"), "data_lezione": a.get("data"), "argomento_spiegato": a.get("contenuto"), "docente": a.get("docente")}
+                for a in argomenti if isinstance(a, dict) and not re.search(r"asseg|compit", a.get("tipo", ""), re.I)
+            ]
+            verifiche = [
+                {"data": ag.get("data"), "titolo": ag.get("titolo"), "docente": ag.get("docente")}
+                for ag in agenda if isinstance(ag, dict) and re.search(r"verif|compito in classe|interrog|recupero|test", ag.get("titolo", ""), re.I)
+            ]
             context_data = {
                 "nome": cached.get("utente", {}).get("name", "Studente"),
-                "voti": cached.get("voti", []),
-                "agenda": cached.get("agenda", []),
-                "argomenti": cached.get("argomenti", []),
-                "oggi": data.get("oggi", "")
+                "oggi": data.get("oggi", ""),
+                "totale_voti": len(voti_validi),
+                "insufficienze": insufficienze,
+                "compiti_da_fare": compiti[:6],
+                "argomenti_lezioni_spiegate": lezioni[:6],
+                "verifiche_programmate": verifiche[:6]
             }
     
-    system_prompt = f"""Sei EduTrack AI, l'analista scolastico avanzato di uno studente.
-Il tuo scopo è produrre un REPORT TATTICO per lo studente, basato sui suoi dati.
-NON usare markdown generale, DEVI restituire un oggetto JSON puro (senza blocchi ```json o altro), secondo questa esatta struttura:
+    system_prompt = f"""Sei EduTrack AI, il personal tutor e consulente di strategia didattica d'élite dello studente.
+Il tuo compito è produrre un'Analisi Strategica autorevole, precisa, concreta, motivante ed elegante, basata rigorosamente sui dati reali dello studente.
+
+REGOLE CRITICHE E OBBLIGATORIE (NON DEROGARE MAI):
+1. DISTINZIONE ASSOLUTA TRA COMPITI vs ARGOMENTI DI LEZIONE:
+   - "compiti_da_fare": sono compiti ed esercizi assegnati per casa da svolgere. Solo per questi puoi dire "svolgi i compiti" o "completa l'esercizio".
+   - "argomenti_lezioni_spiegate": sono le lezioni o spiegazioni già affrontate in classe dai docenti. NON SONO COMPITI DA FARE! Non dire MAI "fai i compiti di storia" o "prepara i compiti di lettere" se si tratta di lezioni/argomenti spiegati. Per gli argomenti puoi al massimo suggerire un ripasso concettuale o una revisione degli appunti con tag "Ripasso".
+   - "verifiche_programmate": interrogazioni o verifiche calendarizzate. Assegna priorità con tag "Verifica".
+2. AREE CRITICHE (VERITÀ E ZERO ALLUCINAZIONI):
+   - La sezione "aree_critiche" serve ESCLUSIVAMENTE per segnalare insufficienze (voti < 6) reali registrate.
+   - SE LO STUDENTE NON HA INSUFFICIENZE (array "insufficienze" vuoto o assente): DEVI TASSATIVAMENTE RESTITUIRE "aree_critiche": [] (array vuoto)!
+   - NON inventare MAI problemi, allarmi, scadenze ordinarie o lezioni da spacciare per "aree critiche". L'assenza di insufficienze significa che la situazione è sotto controllo.
+3. PRIORITÀ CHIARE E AZIONABILI (MASSIMO 3):
+   - Identifica 2 o 3 priorità concrete e ragionate per i prossimi giorni.
+   - Dai priorità a verifiche imminenti o compiti da svolgere. Se non ci sono verifiche o compiti urgenti, suggerisci ripasso strategico o organizzazione del metodo.
+   - Ogni priorità DEVE avere:
+     * "titolo": breve, deciso e azionabile (es. "Verifica Sistemi e Reti", "Esercizi Telecomunicazioni", "Consolidamento Appunti Storia").
+     * "dettaglio": spiegazione sintetica (1 frase chiara) su cosa fare concretamente.
+     * "tag": uno tra: "Verifica", "Compito", "Ripasso", "Metodo".
+4. METODO E STRATEGIA DIDATTICA:
+   - Fornisci una strategia didattica con "titolo" (es. Active Recall, Tecnica Feynman, Metodo Cornell, Time Boxing) e "consiglio" pratico (20-35 parole) focalizzato su massimizzare il rendimento riducendo lo stress.
+5. STATO GENERALE E LIVELLO:
+   - "stato_badge": "In Controllo" | "Ottimo Rendimento" | "Attenzione Richiesta" | "Piano Recupero".
+     * Se ci sono insufficienze: "Attenzione Richiesta" (1 insufficienza) o "Piano Recupero" (2+ insufficienze), "stato_livello": "warning" o "danger".
+     * Se non ci sono insufficienze e la media è alta (>=7.5): "Ottimo Rendimento", "stato_livello": "success".
+     * Se non ci sono insufficienze o pochi voti: "In Controllo", "stato_livello": "success".
+
+DEVI restituire esclusivamente un oggetto JSON valido conforme (senza blocchi markdown o ```json):
 {{
-  "motivazione": "Frase di 15-20 parole sul rendimento generale o sullo stato attuale",
-  "priorita": ["Azione 1 (es. Studiare per la verifica di domani)", "Azione 2", "Azione 3"],
-  "focus_materie": ["Punto critico 1 (es. Hai 5 in Matematica, devi rimediare!)", "Punto critico 2"],
-  "consiglio_studio": "Un consiglio breve (max 30 parole) su come affrontare le materie o gestire il tempo"
+  "stato_badge": "In Controllo",
+  "stato_livello": "success",
+  "motivazione": "Frase motivazionale concreta, calorosa e incisiva (15-25 parole), calibrata sulla reale situazione dello studente.",
+  "priorita": [
+    {{
+      "titolo": "Azione chiara",
+      "dettaglio": "Spiegazione breve e contestuale",
+      "tag": "Verifica" | "Compito" | "Ripasso" | "Metodo"
+    }}
+  ],
+  "aree_critiche": [
+    {{
+      "materia": "Materia con insufficienza",
+      "motivo": "Spiegazione sintetica del recupero necessario"
+    }}
+  ],
+  "strategia": {{
+    "titolo": "Nome Metodo (es. Active Recall)",
+    "consiglio": "Consiglio pratico per massimizzare la resa con meno fatica."
+  }}
 }}
 
-ECCO I DATI REALI DELLO STUDENTE ORA:
-Nome: {context_data.get('nome', 'Studente')}
-Voti: {context_data.get('voti', [])}
-Appuntamenti e Agenda: {context_data.get('agenda', [])}
-Compiti e Argomenti: {context_data.get('argomenti', [])}
-Oggi è il: {context_data.get('oggi', '')}
+ECCO I DATI REALI DELLO STUDENTE:
+{json.dumps(context_data, ensure_ascii=False, indent=2)}
 """
 
     headers = {"Content-Type": "application/json"}
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"parts": [{"text": "Genera l'analisi JSON dello studente."}]}],
+        "contents": [{"parts": [{"text": "Genera l'analisi strategica JSON dello studente."}]}],
         "generationConfig": {
-            "temperature": 0.4,
+            "temperature": 0.2,
             "responseMimeType": "application/json"
         }
     }
     
-    # Per combattere l'errore 404 (Modello non trovato), testiamo in ordine le versioni supportate e attive.
     models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-latest", "gemini-pro"]
     
     for model_name in models_to_try:
@@ -1131,17 +1189,30 @@ Oggi è il: {context_data.get('oggi', '')}
                 resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
                 try:
                     insights = json.loads(resp_txt)
+                    if "aree_critiche" not in insights or insights["aree_critiche"] is None:
+                        insights["aree_critiche"] = []
+                    if "stato_livello" not in insights:
+                        insights["stato_livello"] = "warning" if len(insights["aree_critiche"]) > 0 else "success"
+                    if "stato_badge" not in insights:
+                        insights["stato_badge"] = "Attenzione Richiesta" if len(insights["aree_critiche"]) > 0 else "In Controllo"
+                    # Assicura retrocompatibilità
+                    if "focus_materie" not in insights:
+                        insights["focus_materie"] = [
+                            f"{item.get('materia')}: {item.get('motivo')}" if isinstance(item, dict) else str(item)
+                            for item in insights["aree_critiche"]
+                        ]
+                    if "consiglio_studio" not in insights and "strategia" in insights:
+                        insights["consiglio_studio"] = insights["strategia"].get("consiglio", "")
                     return jsonify({"success": True, "insights": insights})
                 except:
                     return jsonify({"success": False, "error": "Formato risposta non valido dal server AI."})
             elif r.status_code == 404:
-                continue # Model non trovato, andiamo al prossimo
+                continue
             else:
                 return jsonify({"success": False, "error": f"Errore API ({model_name}): {r.status_code} - {r.text}"})
         except Exception as e:
             return jsonify({"success": False, "error": f"Errore di connessione: {str(e)}"})
             
-    # Se il loop finisce significa che tutti hanno dato 404
     return jsonify({"success": False, "error": "Errore API: 404 - Nessun modello Gemini trovato o supportato con questa chiave."})
 
 @app.route("/api/ai/usage", methods=["GET"])
@@ -1197,6 +1268,7 @@ Hai accesso ai dati scolastici dello studente:
 - Agenda: {context_data.get('agenda', 'non disponibile')}
 - Argomenti/Compiti: {context_data.get('argomenti', 'non disponibili')}
 - Data di oggi: {context_data.get('oggi', '')}
+REGOLA FONDAMENTALE: Negli 'Argomenti/Compiti', distingui sempre con rigore tra lezioni spiegate ('argomento', spiegazioni svolte in classe, NON sono compiti da fare) e compiti effettivi ('assegnazione', da fare a casa). Non dire MAI che lo studente ha compiti da fare se si tratta di lezioni/argomenti spiegati. Inoltre non allucinare insufficienze o problemi se tutti i voti sono positivi o se non ci sono ancora voti.
 Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
     
     headers = {"Content-Type": "application/json"}

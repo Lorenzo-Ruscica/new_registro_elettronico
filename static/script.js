@@ -2151,13 +2151,64 @@ const aiChatSend = $('ai-chat-send');
 const aiChatHistory = []; // {role:'ai'|'user', content:string, type:'insight'|'text'}
 let aiInsightsFetched = false;
 
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 function getAiContext() {
+    const d = State.data || {};
+    const voti = Array.isArray(d.voti) ? d.voti : [];
+    const argomenti = Array.isArray(d.argomenti) ? d.argomenti : [];
+    const agenda = Array.isArray(d.agenda) ? d.agenda : [];
+
+    // Separa rigorosamente i compiti effettivi non ancora svolti dalle spiegazioni in classe
+    const compitiAssegnati = argomenti
+        .filter(a => /asseg|compit/i.test(a.tipo) && a.stato !== 'Fatto')
+        .slice(0, 8)
+        .map(a => ({ materia: a.materia, data_consegna: a.data, compito: a.contenuto }));
+
+    const argomentiLezione = argomenti
+        .filter(a => !/asseg|compit/i.test(a.tipo))
+        .slice(0, 8)
+        .map(a => ({ materia: a.materia, data_lezione: a.data, argomento_spiegato: a.contenuto, docente: a.docente }));
+
+    // Verifiche programmate ed eventi in agenda
+    const verificheAgenda = agenda
+        .filter(ag => /verif|compito in classe|interrog|recupero|test/i.test(ag.titolo || ''))
+        .slice(0, 6)
+        .map(ag => ({ data: ag.data, titolo: ag.titolo, orario: ag.orario, docente: ag.docente }));
+
+    const altriEventi = agenda
+        .filter(ag => !/verif|compito in classe|interrog|recupero|test/i.test(ag.titolo || ''))
+        .slice(0, 4)
+        .map(ag => ({ data: ag.data, titolo: ag.titolo, orario: ag.orario }));
+
+    // Voti e calcolo insufficienze reali
+    const votiValidi = voti.filter(v => parseVoto(v.voto) !== null && !v.peso_zero);
+    const mediaGenerale = typeof calculateAverage === 'function' ? calculateAverage(voti) : null;
+    const insufficienze = votiValidi.filter(v => parseVoto(v.voto) < 6).map(v => ({
+        materia: v.materia,
+        voto: v.voto,
+        data: v.data,
+        descrizione: v.descrizione || ''
+    }));
+
     return {
-        nome: (State.data && State.data.utente) ? State.data.utente.name : 'Studente',
-        voti: (State.data && State.data.voti) ? State.data.voti.slice(0, 15).map(v => `${v.materia}:${v.voto}`).join(',') : '',
-        agenda: (State.data && State.data.agenda) ? State.data.agenda.slice(0, 5).map(a => `${a.data}:${a.titolo}`).join('|') : '',
-        argomenti: (State.data && State.data.argomenti) ? State.data.argomenti.slice(0, 5).map(a => `${a.data}:${a.materia}`).join('|') : '',
-        oggi: new Date().toLocaleDateString('it-IT')
+        nome: d.utente?.name || 'Studente',
+        oggi: new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+        totale_voti: votiValidi.length,
+        media_generale: mediaGenerale,
+        insufficienze: insufficienze,
+        compiti_da_fare: compitiAssegnati,
+        argomenti_lezioni_spiegate: argomentiLezione,
+        verifiche_programmate: verificheAgenda,
+        altri_eventi: altriEventi
     };
 }
 
@@ -2256,45 +2307,151 @@ function removeTypingIndicator() {
 }
 
 function buildInsightCardHTML(insights) {
-    const motivazione = insights.motivazione || "Continua così, ogni passo è una vittoria!";
-    const priorita = insights.priorita || [];
-    const focusMaterie = insights.focus_materie || [];
-    const consiglio = insights.consiglio_studio || "Mantieni una routine logica e organizzata.";
+    const motivazione = insights.motivazione || "Continua con questo impegno, ogni passo consolida il tuo percorso!";
+    const statoBadge = insights.stato_badge || "In Controllo";
+    const statoLivello = insights.stato_livello || (insights.aree_critiche && insights.aree_critiche.length > 0 ? "warning" : "success");
+    const priorita = Array.isArray(insights.priorita) ? insights.priorita : [];
+    const areeCritiche = Array.isArray(insights.aree_critiche) ? insights.aree_critiche : [];
+    const strategia = insights.strategia || {
+        titolo: "Metodo Didattico",
+        consiglio: insights.consiglio_studio || "Pianifica le sessioni a intervalli regolari e mantieni costanti i ripassi."
+    };
+
+    const badgeIcons = {
+        success: 'fa-shield-check',
+        warning: 'fa-triangle-exclamation',
+        danger: 'fa-circle-exclamation',
+        info: 'fa-circle-info'
+    };
+    const badgeIcon = badgeIcons[statoLivello] || 'fa-wand-magic-sparkles';
 
     let html = '<div class="ai-insight-card">';
 
-    // Motivazione section
-    html += '<div class="ai-ic-section">';
-    html += '<div class="ai-ic-label"><i class="fa-solid fa-quote-left"></i> Motivazione</div>';
-    html += `<div class="ai-ic-quote">${motivazione}</div>`;
-    html += '</div>';
+    // 1. Hero Header
+    html += `
+    <div class="ai-ic-hero">
+        <div class="ai-ic-brand">
+            <div class="ai-ic-avatar"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+            <div class="ai-ic-meta">
+                <span class="ai-ic-title">EduTrack Strategic Briefing</span>
+                <span class="ai-ic-time"><i class="fa-regular fa-clock"></i> Aggiornato adesso</span>
+            </div>
+        </div>
+        <div class="ai-ic-status-pill status-${escapeHtml(statoLivello)}">
+            <i class="fa-solid ${badgeIcon}"></i>
+            <span>${escapeHtml(statoBadge)}</span>
+        </div>
+    </div>`;
 
-    // Priorità section
-    if (priorita.length) {
-        html += '<div class="ai-ic-section">';
-        html += '<div class="ai-ic-label"><i class="fa-solid fa-fire" style="color:var(--c-danger)"></i> Priorità</div>';
-        html += '<ol class="ai-ic-list danger">';
-        priorita.forEach((p, i) => { html += `<li><span style="font-weight:800;color:var(--c-danger);min-width:18px;">${i+1}.</span> ${p}</li>`; });
-        html += '</ol></div>';
+    // 2. Motivazione Hero Box
+    html += `
+    <div class="ai-ic-section ai-ic-motivation-sec">
+        <div class="ai-ic-motivation-box">
+            <i class="fa-solid fa-quote-left ai-quote-glyph"></i>
+            <p class="ai-quote-text">${escapeHtml(motivazione)}</p>
+        </div>
+    </div>`;
+
+    // 3. Priorità Strategiche
+    if (priorita.length > 0) {
+        html += `
+        <div class="ai-ic-section">
+            <div class="ai-ic-sec-head">
+                <div class="ai-ic-sec-title"><i class="fa-solid fa-list-check" style="color:var(--c-primary)"></i> Priorità della Settimana</div>
+                <span class="ai-ic-sec-sub">${priorita.length} ${priorita.length === 1 ? 'obiettivo' : 'obiettivi'}</span>
+            </div>
+            <div class="ai-prio-stack">`;
+
+        priorita.forEach((p, idx) => {
+            const titolo = typeof p === 'string' ? p : (p.titolo || 'Obiettivo');
+            const dettaglio = typeof p === 'object' ? (p.dettaglio || '') : '';
+            const tag = typeof p === 'object' ? (p.tag || 'Metodo') : 'Priorità';
+            const tagLower = tag.toLowerCase();
+
+            let tagClass = 'tag-metodo';
+            let tagIcon = 'fa-lightbulb';
+            if (tagLower.includes('verif')) {
+                tagClass = 'tag-verifica'; tagIcon = 'fa-file-signature';
+            } else if (tagLower.includes('compit')) {
+                tagClass = 'tag-compito'; tagIcon = 'fa-book-bookmark';
+            } else if (tagLower.includes('ripas')) {
+                tagClass = 'tag-ripasso'; tagIcon = 'fa-rotate';
+            }
+
+            html += `
+            <div class="ai-prio-card">
+                <div class="ai-prio-num">${idx + 1}</div>
+                <div class="ai-prio-body">
+                    <div class="ai-prio-top">
+                        <span class="ai-prio-name">${escapeHtml(titolo)}</span>
+                        <span class="ai-tag ${tagClass}"><i class="fa-solid ${tagIcon}"></i> ${escapeHtml(tag)}</span>
+                    </div>
+                    ${dettaglio ? `<p class="ai-prio-desc">${escapeHtml(dettaglio)}</p>` : ''}
+                </div>
+            </div>`;
+        });
+
+        html += '</div></div>';
     }
 
-    // Focus materie section
-    if (focusMaterie.length) {
-        html += '<div class="ai-ic-section">';
-        html += '<div class="ai-ic-label"><i class="fa-solid fa-crosshairs" style="color:var(--c-warn)"></i> Aree Critiche</div>';
-        html += '<ul class="ai-ic-list warn">';
-        focusMaterie.forEach(f => { html += `<li><i class="fa-solid fa-triangle-exclamation" style="color:var(--c-warn);margin-top:2px;font-size:0.75rem;"></i> ${f}</li>`; });
-        html += '</ul></div>';
-    }
-
-    // Consiglio section
+    // 4. Aree Critiche / Safe State (Zero Hallucinations)
     html += '<div class="ai-ic-section">';
-    html += '<div class="ai-ic-label"><i class="fa-solid fa-lightbulb" style="color:var(--c-ok)"></i> Strategia</div>';
-    html += `<div class="ai-ic-tip">${consiglio}</div>`;
+    if (areeCritiche.length === 0) {
+        html += `
+        <div class="ai-safe-box">
+            <div class="ai-safe-icon"><i class="fa-solid fa-shield-check"></i></div>
+            <div class="ai-safe-content">
+                <div class="ai-safe-title">Situazione Didattica Sotto Controllo</div>
+                <div class="ai-safe-desc">Nessuna insufficienza o criticità rilevata nei registri. Mantieni alta la concentrazione sulle prossime lezioni!</div>
+            </div>
+        </div>`;
+    } else {
+        html += `
+        <div class="ai-ic-sec-head">
+            <div class="ai-ic-sec-title text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Aree che Richiedono Attenzione</div>
+            <span class="ai-badge-warn">${areeCritiche.length} da recuperare</span>
+        </div>
+        <div class="ai-crit-stack">`;
+
+        areeCritiche.forEach(c => {
+            const mat = typeof c === 'string' ? c : (c.materia || 'Materia');
+            const motivo = typeof c === 'object' ? (c.motivo || '') : '';
+            html += `
+            <div class="ai-crit-card">
+                <div class="ai-crit-icon"><i class="fa-solid fa-fire"></i></div>
+                <div class="ai-crit-body">
+                    <div class="ai-crit-subject">${escapeHtml(mat)}</div>
+                    ${motivo ? `<div class="ai-crit-reason">${escapeHtml(motivo)}</div>` : ''}
+                </div>
+            </div>`;
+        });
+        html += '</div>';
+    }
     html += '</div>';
 
-    // Refresh button
-    html += '<button class="ai-ic-refresh" onclick="fetchAiInsights()"><i class="fa-solid fa-rotate-right"></i> Ricalcola Analisi</button>';
+    // 5. Strategia & Metodo Didattico
+    const stratTitolo = typeof strategia === 'object' ? (strategia.titolo || 'Strategia Consigliata') : 'Strategia Consigliata';
+    const stratConsiglio = typeof strategia === 'object' ? (strategia.consiglio || String(strategia)) : String(strategia);
+
+    html += `
+    <div class="ai-ic-section">
+        <div class="ai-strat-card">
+            <div class="ai-strat-head">
+                <div class="ai-strat-badge"><i class="fa-solid fa-lightbulb"></i> Metodo Didattico</div>
+                <span class="ai-strat-name">${escapeHtml(stratTitolo)}</span>
+            </div>
+            <p class="ai-strat-tip">${escapeHtml(stratConsiglio)}</p>
+        </div>
+    </div>`;
+
+    // 6. Action Footer
+    html += `
+    <div class="ai-ic-footer">
+        <button class="ai-ic-refresh-btn" onclick="fetchAiInsights()">
+            <i class="fa-solid fa-arrows-rotate"></i>
+            <span>Ricalcola Analisi Strategica</span>
+        </button>
+    </div>`;
 
     html += '</div>';
     return html;
@@ -2317,9 +2474,8 @@ async function fetchAiInsights() {
 
         if (data.success && data.insights) {
             const cardHTML = buildInsightCardHTML(data.insights);
-            const msgContent = '<span style="display:block;margin-bottom:8px;font-weight:700;">📊 Ecco la tua analisi strategica:</span>' + cardHTML;
-            renderMessage('ai', msgContent, 'insight');
-            aiChatHistory.push({ role: 'ai', content: msgContent, type: 'insight' });
+            renderMessage('ai', cardHTML, 'insight');
+            aiChatHistory.push({ role: 'ai', content: cardHTML, type: 'insight' });
             aiInsightsFetched = true;
         } else {
             const errMsg = '❌ ' + (data.error || 'Errore nel generare le analisi.');
