@@ -295,6 +295,7 @@ const pageTitles = {
     personalizza: 'Personalizza',
     confronta:    'Confronta',
     monitoraggio: 'Monitoraggio',
+    calendar:     'Google Calendar',
 };
 
 function navigateTo(view) {
@@ -346,6 +347,10 @@ function navigateTo(view) {
                 container.scrollTo({ top: offset, behavior: 'smooth' });
             }
         }, 500);
+    }
+
+    if (view === 'calendar') {
+        initCalendarView();
     }
 }
 
@@ -1043,14 +1048,39 @@ function renderAgenda(agenda, filter) {
             const isV   = /ver/i.test(a.tipo);
             const isC   = /compit|asseg/i.test(a.tipo);
             const cls   = isV ? 'ag-verifica' : isC ? 'ag-compito' : 'ag-evento';
-            grid.innerHTML += `
-            <div class="ag-card ${cls}" style="${isPast ? 'opacity:.6' : ''}">
-                <div class="ag-top">
+            const card = document.createElement('div');
+            card.className = `ag-card ${cls}`;
+            if (isPast) card.style.opacity = '.6';
+            card.innerHTML = `
+                <div class="ag-top" style="display:flex; justify-content:space-between; align-items:center;">
                     <span class="ag-date"><i class='fa-regular fa-clock' style='margin-right:5px'></i>${a.orario || '—'}</span>
+                    <div class="card-cal-actions">
+                        <button class="btn-gcal-card-icon" title="Aggiungi a Google Calendar" aria-label="Aggiungi a Google Calendar">
+                            <i class="fa-brands fa-google"></i>
+                        </button>
+                        <button class="btn-apple-card-icon" title="Aggiungi ad Apple Calendar" aria-label="Aggiungi ad Apple Calendar">
+                            <i class="fa-brands fa-apple"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="ag-title">${a.titolo}</div>
                 <div class="ag-docente"><i class='fa-solid fa-chalkboard-user'></i>${a.docente || 'ND'}</div>
-            </div>`;
+            `;
+            const gcalBtn = card.querySelector('.btn-gcal-card-icon');
+            if (gcalBtn) {
+                gcalBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    quickAddAgendaToGCal(a);
+                });
+            }
+            const appleBtn = card.querySelector('.btn-apple-card-icon');
+            if (appleBtn) {
+                appleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    quickAddAgendaToApple(a);
+                });
+            }
+            grid.appendChild(card);
         });
     });
 }
@@ -1092,13 +1122,24 @@ function parseDateIT(str) {
         const day = parseInt(textMatch[1], 10);
         const mesName = textMatch[2].toLowerCase();
         if (Object.prototype.hasOwnProperty.call(mesi, mesName)) {
-            const currentYear = new Date().getFullYear();
-            const year = textMatch[3] ? parseInt(textMatch[3], 10) : currentYear;
+            const now = new Date();
+            let year;
+            if (textMatch[3]) {
+                year = parseInt(textMatch[3], 10);
+            } else {
+                const mesIdx = mesi[mesName];
+                if (now.getMonth() < 8) {
+                    year = mesIdx >= 8 ? now.getFullYear() - 1 : now.getFullYear();
+                } else {
+                    year = mesIdx >= 8 ? now.getFullYear() : now.getFullYear() + 1;
+                }
+            }
             return new Date(year, mesi[mesName], day);
         }
     }
     return new Date(str);
 }
+window.parseDateIT = parseDateIT;
 
 let _allArgomenti = [];
 
@@ -1206,13 +1247,37 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
             const item = document.createElement('div');
             item.className = `feed-item ${isCompito ? 'it-compito' : 'it-argomento'}`;
             item.innerHTML = `
-                <div class="feed-materia">${c.materia}</div>
+                <div class="feed-top-row" style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <div class="feed-materia">${c.materia}</div>
+                    <div class="card-cal-actions">
+                        <button class="btn-gcal-card-icon" title="Aggiungi a Google Calendar" aria-label="Aggiungi a Google Calendar">
+                            <i class="fa-brands fa-google"></i>
+                        </button>
+                        <button class="btn-apple-card-icon" title="Aggiungi ad Apple Calendar" aria-label="Aggiungi ad Apple Calendar">
+                            <i class="fa-brands fa-apple"></i>
+                        </button>
+                    </div>
+                </div>
                 <div class="feed-row">
                     <div class="feed-badge">${tipoLabel}</div>
                     <div class="feed-text">${c.contenuto}</div>
                 </div>
                 ${c.docente ? `<div class="feed-docente"><i class="fa-solid fa-user-tie"></i> ${c.docente}</div>` : ''}
             `;
+            const gcalBtn = item.querySelector('.btn-gcal-card-icon');
+            if (gcalBtn) {
+                gcalBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    quickAddCompitoToGCal(c);
+                });
+            }
+            const appleBtn = item.querySelector('.btn-apple-card-icon');
+            if (appleBtn) {
+                appleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    quickAddCompitoToApple(c);
+                });
+            }
             cardsContainer.appendChild(item);
         });
     });
@@ -4818,3 +4883,397 @@ document.addEventListener('keydown', (e) => {
         }
     }
 });
+
+// ── Integrazione Google Calendar (Vista Dedicata) ──────────────────────────
+let gcalFeedInfo = null;
+
+async function initCalendarView() {
+    if (!gcalFeedInfo) {
+        try {
+            const res = await fetch('/api/calendar/info');
+            const data = await res.json();
+            if (data.success) {
+                gcalFeedInfo = data;
+                updateGCalFeedUrls();
+            } else {
+                showToast(data.error || 'Errore caricamento feed', 'error');
+            }
+        } catch (e) {
+            console.error(e);
+            showToast('Errore di connessione al server', 'error');
+        }
+    } else {
+        updateGCalFeedUrls();
+    }
+}
+
+function updateGCalFeedUrls() {
+    if (!gcalFeedInfo || !gcalFeedInfo.feed_url) return;
+
+    const compitiChecked = $('gcal-view-opt-compiti') ? $('gcal-view-opt-compiti').checked : true;
+    const argomentiChecked = $('gcal-view-opt-argomenti') ? $('gcal-view-opt-argomenti').checked : true;
+    const agendaChecked = $('gcal-view-opt-agenda') ? $('gcal-view-opt-agenda').checked : true;
+
+    const params = new URLSearchParams();
+    if (!compitiChecked) params.set('compiti', '0');
+    if (!argomentiChecked) params.set('argomenti', '0');
+    if (!agendaChecked) params.set('agenda', '0');
+    const qs = params.toString() ? ('?' + params.toString()) : '';
+
+    const fullFeedUrl = gcalFeedInfo.feed_url + qs;
+    const fullWebcalUrl = gcalFeedInfo.webcal_url + qs;
+    const gcalUrl = `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(fullFeedUrl)}`;
+    const exportUrl = `/api/calendar/export.ics?token=${gcalFeedInfo.token}${qs ? ('&' + params.toString()) : ''}`;
+
+    if ($('gcal-view-feed-url-input')) $('gcal-view-feed-url-input').value = fullFeedUrl;
+    if ($('gcal-view-btn-subscribe-gcal')) $('gcal-view-btn-subscribe-gcal').href = gcalUrl;
+    if ($('gcal-view-btn-apple')) $('gcal-view-btn-apple').href = fullWebcalUrl;
+    if ($('gcal-view-btn-export')) $('gcal-view-btn-export').href = exportUrl;
+}
+
+function copyGCalFeedUrl() {
+    const input = $('gcal-view-feed-url-input');
+    if (!input) return;
+
+    const textToCopy = input.value;
+    const feedback = () => {
+        showToast('Link iCalendar copiato negli appunti!', 'success');
+        const btn = $('btn-copy-gcal-view-feed');
+        if (btn) {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copiato!</span>';
+            setTimeout(() => { btn.innerHTML = orig; }, 2000);
+        }
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textToCopy).then(feedback).catch(() => {
+            input.select();
+            document.execCommand('copy');
+            feedback();
+        });
+    } else {
+        input.select();
+        document.execCommand('copy');
+        feedback();
+    }
+}
+
+async function resetGCalFeedToken() {
+    if (!confirm('Sei sicuro di voler rigenerare il link? I calendari precedentemente collegati smetteranno di sincronizzarsi.')) {
+        return;
+    }
+    try {
+        const res = await fetch('/api/calendar/token/reset', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+            gcalFeedInfo = data;
+            updateGCalFeedUrls();
+            showToast('Nuovo link generato con successo!', 'success');
+        } else {
+            showToast(data.error || 'Errore durante la rigenerazione', 'error');
+        }
+    } catch (e) {
+        showToast('Errore di connessione', 'error');
+    }
+}
+
+window.initCalendarView = initCalendarView;
+window.updateGCalFeedUrls = updateGCalFeedUrls;
+window.copyGCalFeedUrl = copyGCalFeedUrl;
+window.resetGCalFeedToken = resetGCalFeedToken;
+
+// ── Google Calendar Aggiunta Singolo Evento ──────────────────────────────
+function extractItemTime(item) {
+    if (!item) return null;
+    const searchStr = `${item.orario || ''} ${item.docente || ''} ${item.contenuto || ''} ${item.argomento || ''} ${item.titolo || ''}`;
+    const matches = [...searchStr.matchAll(/\b(\d{1,2})[:.](\d{2})\b/g)];
+    if (!matches || matches.length === 0) return null;
+
+    const h1 = parseInt(matches[0][1], 10);
+    const m1 = parseInt(matches[0][2], 10);
+
+    let h2, m2;
+    if (matches.length >= 2) {
+        h2 = parseInt(matches[1][1], 10);
+        m2 = parseInt(matches[1][2], 10);
+        if (h2 < h1 || (h2 === h1 && m2 <= m1)) {
+            h2 = (h1 + 1) % 24;
+            m2 = m1;
+        }
+    } else {
+        // Blocco da un'ora (es. 10.15 -> 11.15)
+        h2 = (h1 + 1) % 24;
+        m2 = m1;
+    }
+
+    return {
+        startHour: h1,
+        startMin: m1,
+        endHour: h2,
+        endMin: m2,
+        startStr: `${String(h1).padStart(2, '0')}:${String(m1).padStart(2, '0')}`,
+        endStr: `${String(h2).padStart(2, '0')}:${String(m2).padStart(2, '0')}`
+    };
+}
+
+function formatGCalDateParam(dateObj, timeInfo) {
+    if (!dateObj || isNaN(dateObj.getTime())) return '';
+    const y = dateObj.getFullYear();
+    const mo = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+
+    if (timeInfo && typeof timeInfo.startHour === 'number') {
+        const sh = String(timeInfo.startHour).padStart(2, '0');
+        const sm = String(timeInfo.startMin).padStart(2, '0');
+        const eh = String(timeInfo.endHour).padStart(2, '0');
+        const em = String(timeInfo.endMin).padStart(2, '0');
+
+        let endDay = d;
+        let endMo = mo;
+        let endY = y;
+        if (timeInfo.endHour < timeInfo.startHour) {
+            const nextDay = new Date(dateObj.getTime() + 86400000);
+            endY = nextDay.getFullYear();
+            endMo = String(nextDay.getMonth() + 1).padStart(2, '0');
+            endDay = String(nextDay.getDate()).padStart(2, '0');
+        }
+        return `${y}${mo}${d}T${sh}${sm}00/${endY}${endMo}${endDay}T${eh}${em}00`;
+    }
+
+    const nextDay = new Date(dateObj.getTime() + 86400000);
+    const ny = nextDay.getFullYear();
+    const nm = String(nextDay.getMonth() + 1).padStart(2, '0');
+    const nd = String(nextDay.getDate()).padStart(2, '0');
+    return `${y}${mo}${d}/${ny}${nm}${nd}`;
+}
+
+function quickAddCompitoToGCal(c) {
+    if (!c) return;
+    const dateObj = parseDateIT(c.data);
+    const timeInfo = extractItemTime(c);
+    const dates = formatGCalDateParam(dateObj, timeInfo);
+
+    const isCompito = /asseg|compit/i.test(c.tipo) || c.stato === 'Da fare' || c.stato === 'Fatto';
+    const prefix = isCompito ? 'Compito' : 'Lezione';
+    const materia = (c.materia || 'Scuola').trim();
+
+    let rawDet = (c.contenuto || c.argomento || '').trim();
+    let cleanDet = rawDet.replace(/\s+/g, ' ').trim();
+    // Titolo arricchito con dettagli, es: "Lezione: LETTERE ITALIANE - Dante, Canto V"
+    let title = `${prefix}: ${materia}`;
+    if (cleanDet && cleanDet.toLowerCase() !== 'nessun dettaglio') {
+        if (cleanDet.length > 120) {
+            cleanDet = cleanDet.substring(0, 117).trim() + '…';
+        }
+        title += ` - ${cleanDet}`;
+    }
+
+    let details = `Materia: ${materia}\n`;
+    details += `Tipo: ${isCompito ? 'Compito / Assegnazione' : 'Argomento lezione'}\n`;
+    if (timeInfo) details += `Orario: ${timeInfo.startStr} - ${timeInfo.endStr}\n`;
+    if (c.docente) details += `Docente: ${c.docente}\n`;
+    if (c.stato) details += `Stato: ${c.stato}\n`;
+    if (rawDet) details += `\nDettagli:\n${rawDet}\n`;
+    details += `\nEduTrack Registro Elettronico`;
+
+    let url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&details=${encodeURIComponent(details)}`;
+    if (dates) url += `&dates=${dates}&ctz=Europe/Rome`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function quickAddAgendaToGCal(a) {
+    if (!a) return;
+    const dateObj = parseDateIT(a.data);
+    const timeInfo = extractItemTime(a);
+    const dates = formatGCalDateParam(dateObj, timeInfo);
+
+    const tipo = (a.tipo || 'Evento').trim();
+    const tit = (a.titolo || a.nota || 'Impegno').trim();
+    let rawDet = ((a.nota && a.nota !== tit) ? a.nota : (a.descrizione || '')).trim();
+    let cleanDet = rawDet.replace(/\s+/g, ' ').trim();
+
+    let title = `[${tipo}] ${tit}`;
+    if (cleanDet && !tit.toLowerCase().includes(cleanDet.toLowerCase()) && cleanDet.toLowerCase() !== 'nessun dettaglio') {
+        if (cleanDet.length > 120) {
+            cleanDet = cleanDet.substring(0, 117).trim() + '…';
+        }
+        title += ` - ${cleanDet}`;
+    }
+
+    let details = `Titolo: ${tit}\n`;
+    details += `Tipo: ${tipo}\n`;
+    if (timeInfo) details += `Orario: ${timeInfo.startStr} - ${timeInfo.endStr}\n`;
+    else if (a.orario) details += `Orario: ${a.orario}\n`;
+    if (a.docente) details += `Docente: ${a.docente}\n`;
+    if (rawDet) details += `Note: ${rawDet}\n`;
+    details += `\nEduTrack Registro Elettronico`;
+
+    let url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&details=${encodeURIComponent(details)}`;
+    if (dates) url += `&dates=${dates}&ctz=Europe/Rome`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function generateSingleIcsContent(summary, description, dateObj, timeInfo) {
+    const pad = n => String(n).padStart(2, '0');
+    const y = dateObj.getFullYear();
+    const mo = pad(dateObj.getMonth() + 1);
+    const d = pad(dateObj.getDate());
+
+    let dtStartLine, dtEndLine;
+    if (timeInfo && typeof timeInfo.startHour === 'number') {
+        const sh = pad(timeInfo.startHour);
+        const sm = pad(timeInfo.startMin);
+        const eh = pad(timeInfo.endHour);
+        const em = pad(timeInfo.endMin);
+
+        let endD = d, endMo = mo, endY = y;
+        if (timeInfo.endHour < timeInfo.startHour) {
+            const nextDay = new Date(dateObj.getTime() + 86400000);
+            endY = nextDay.getFullYear();
+            endMo = pad(nextDay.getMonth() + 1);
+            endD = pad(nextDay.getDate());
+        }
+        dtStartLine = `DTSTART;TZID=Europe/Rome:${y}${mo}${d}T${sh}${sm}00`;
+        dtEndLine   = `DTEND;TZID=Europe/Rome:${endY}${endMo}${endD}T${eh}${em}00`;
+    } else {
+        const nextDay = new Date(dateObj.getTime() + 86400000);
+        const ny = nextDay.getFullYear();
+        const nm = pad(nextDay.getMonth() + 1);
+        const nd = pad(nextDay.getDate());
+        dtStartLine = `DTSTART;VALUE=DATE:${y}${mo}${d}`;
+        dtEndLine   = `DTEND;VALUE=DATE:${ny}${nm}${nd}`;
+    }
+
+    const cleanSum = String(summary || 'Evento').replace(/[\r\n]+/g, ' ').replace(/[\\;,]/g, c => '\\' + c);
+    const cleanDesc = String(description || '').replace(/\r\n/g, '\\n').replace(/[\r\n]/g, '\\n').replace(/[\\;,]/g, c => (c === '\\' ? '\\\\' : '\\' + c));
+    const uid = 'single_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9) + '@edutrack.app';
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+
+    return [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//EduTrack//Registro Elettronico//IT',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VTIMEZONE',
+        'TZID:Europe/Rome',
+        'X-LIC-LOCATION:Europe/Rome',
+        'BEGIN:DAYLIGHT',
+        'TZOFFSETFROM:+0100',
+        'TZOFFSETTO:+0200',
+        'TZNAME:CEST',
+        'DTSTART:19700329T020000',
+        'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+        'END:DAYLIGHT',
+        'BEGIN:STANDARD',
+        'TZOFFSETFROM:+0200',
+        'TZOFFSETTO:+0100',
+        'TZNAME:CET',
+        'DTSTART:19701025T030000',
+        'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        `DTSTAMP:${nowStamp}`,
+        dtStartLine,
+        dtEndLine,
+        `SUMMARY:${cleanSum}`,
+        `DESCRIPTION:${cleanDesc}`,
+        'STATUS:CONFIRMED',
+        'END:VEVENT',
+        'END:VCALENDAR'
+    ].join('\r\n') + '\r\n';
+}
+
+function openAppleCalendarEvent(title, details, dateObj, timeInfo) {
+    if (!dateObj || isNaN(dateObj.getTime())) {
+        if (typeof showToast === 'function') showToast('Data non valida per il calendario', 'error');
+        return;
+    }
+    const icsContent = generateSingleIcsContent(title, details, dateObj, timeInfo);
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+
+    const safeName = (title || 'evento').replace(/[^a-zA-Z0-9_\-]/g, '_').substring(0, 40);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    if (typeof showToast === 'function') showToast('Apertura evento per Apple Calendar...', 'success');
+}
+
+function quickAddCompitoToApple(c) {
+    if (!c) return;
+    const dateObj = parseDateIT(c.data);
+    const timeInfo = extractItemTime(c);
+
+    const isCompito = /asseg|compit/i.test(c.tipo) || c.stato === 'Da fare' || c.stato === 'Fatto';
+    const prefix = isCompito ? 'Compito' : 'Lezione';
+    const materia = (c.materia || 'Scuola').trim();
+
+    let rawDet = (c.contenuto || c.argomento || '').trim();
+    let cleanDet = rawDet.replace(/\s+/g, ' ').trim();
+    let title = `${prefix}: ${materia}`;
+    if (cleanDet && cleanDet.toLowerCase() !== 'nessun dettaglio') {
+        if (cleanDet.length > 120) {
+            cleanDet = cleanDet.substring(0, 117).trim() + '…';
+        }
+        title += ` - ${cleanDet}`;
+    }
+
+    let details = `Materia: ${materia}\n`;
+    details += `Tipo: ${isCompito ? 'Compito / Assegnazione' : 'Argomento lezione'}\n`;
+    if (timeInfo) details += `Orario: ${timeInfo.startStr} - ${timeInfo.endStr}\n`;
+    if (c.docente) details += `Docente: ${c.docente}\n`;
+    if (c.stato) details += `Stato: ${c.stato}\n`;
+    if (rawDet) details += `\nDettagli:\n${rawDet}\n`;
+    details += `\nEduTrack Registro Elettronico`;
+
+    openAppleCalendarEvent(title, details, dateObj, timeInfo);
+}
+
+function quickAddAgendaToApple(a) {
+    if (!a) return;
+    const dateObj = parseDateIT(a.data);
+    const timeInfo = extractItemTime(a);
+
+    const tipo = (a.tipo || 'Evento').trim();
+    const tit = (a.titolo || a.nota || 'Impegno').trim();
+    let rawDet = ((a.nota && a.nota !== tit) ? a.nota : (a.descrizione || '')).trim();
+    let cleanDet = rawDet.replace(/\s+/g, ' ').trim();
+
+    let title = `[${tipo}] ${tit}`;
+    if (cleanDet && !tit.toLowerCase().includes(cleanDet.toLowerCase()) && cleanDet.toLowerCase() !== 'nessun dettaglio') {
+        if (cleanDet.length > 120) {
+            cleanDet = cleanDet.substring(0, 117).trim() + '…';
+        }
+        title += ` - ${cleanDet}`;
+    }
+
+    let details = `Titolo: ${tit}\n`;
+    details += `Tipo: ${tipo}\n`;
+    if (timeInfo) details += `Orario: ${timeInfo.startStr} - ${timeInfo.endStr}\n`;
+    else if (a.orario) details += `Orario: ${a.orario}\n`;
+    if (a.docente) details += `Docente: ${a.docente}\n`;
+    if (rawDet) details += `Note: ${rawDet}\n`;
+    details += `\nEduTrack Registro Elettronico`;
+
+    openAppleCalendarEvent(title, details, dateObj, timeInfo);
+}
+
+window.extractItemTime = extractItemTime;
+window.formatGCalDateParam = formatGCalDateParam;
+window.quickAddCompitoToGCal = quickAddCompitoToGCal;
+window.quickAddAgendaToGCal = quickAddAgendaToGCal;
+window.quickAddCompitoToApple = quickAddCompitoToApple;
+window.quickAddAgendaToApple = quickAddAgendaToApple;
+window.generateSingleIcsContent = generateSingleIcsContent;
+window.openAppleCalendarEvent = openAppleCalendarEvent;
+
+
+

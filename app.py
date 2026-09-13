@@ -16,7 +16,7 @@ import tempfile
 import shutil
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from datetime import timedelta
+from datetime import datetime, date, time as dtime, timedelta
 
 try:
     # pyrefly: ignore [missing-import]
@@ -156,6 +156,14 @@ def init_db():
                     user_hash  TEXT NOT NULL,
                     data_json  TEXT NOT NULL,
                     created_at REAL NOT NULL
+                )
+            """)
+            # Token privati per feed iCalendar / Google Calendar
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS calendar_tokens (
+                    user_hash  TEXT PRIMARY KEY,
+                    feed_token TEXT UNIQUE NOT NULL,
+                    created_at TEXT DEFAULT (datetime('now','localtime'))
                 )
             """)
             conn.commit()
@@ -1902,6 +1910,526 @@ def send_feedback():
         return jsonify({"success": False, "error": "Autenticazione Gmail fallita. Verifica GMAIL_APP_PASSWORD."}), 500
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
+
+
+# ── Integrazione e Sincronizzazione Google Calendar / iCalendar ──────────
+MESI_IT_MAP = {
+    "gennaio": 1, "gen": 1,
+    "febbraio": 2, "feb": 2,
+    "marzo": 3, "mar": 3,
+    "aprile": 4, "apr": 4,
+    "maggio": 5, "mag": 5,
+    "giugno": 6, "giu": 6,
+    "luglio": 7, "lug": 7,
+    "agosto": 8, "ago": 8,
+    "settembre": 9, "set": 9, "sett": 9,
+    "ottobre": 10, "ott": 10,
+    "novembre": 11, "nov": 11,
+    "dicembre": 12, "dic": 12
+}
+
+def parse_date_it(date_str: str) -> date | None:
+    if not date_str or not isinstance(date_str, str):
+        return None
+    cleaned = date_str.lower().strip()
+    
+    # 1. ISO format: YYYY-MM-DD
+    iso_match = re.search(r'\b(20\d\d)[-/](\d{1,2})[-/](\d{1,2})\b', cleaned)
+    if iso_match:
+        try:
+            return date(int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3)))
+        except ValueError:
+            pass
+
+    # 2. DD/MM/YYYY or DD-MM-YYYY
+    num_match = re.search(r'\b(\d{1,2})[-/](\d{1,2})[-/](20\d\d)\b', cleaned)
+    if num_match:
+        try:
+            return date(int(num_match.group(3)), int(num_match.group(2)), int(num_match.group(1)))
+        except ValueError:
+            pass
+
+    # 3. Testuale: es. "27 marzo", "27 mar Venerdì", "15 settembre 2024"
+    text_match = re.search(r'(\d{1,2})\s+([a-zàèéìòù]+)(?:\s+(\d{4}))?', cleaned)
+    if text_match:
+        day = int(text_match.group(1))
+        month_name = text_match.group(2)
+        year_cand = text_match.group(3)
+
+        month = None
+        for k, v in MESI_IT_MAP.items():
+            if month_name == k or month_name.startswith(k):
+                month = v
+                break
+        
+        if month:
+            today = date.today()
+            if year_cand:
+                y = int(year_cand)
+            else:
+                if today.month < 9:
+                    y = today.year - 1 if month >= 9 else today.year
+                else:
+                    y = today.year if month >= 9 else today.year + 1
+            try:
+                return date(y, month, day)
+            except ValueError:
+                pass
+    return None
+
+def parse_time_range(time_str: str):
+    if not time_str or not isinstance(time_str, str):
+        return None, None
+    s = time_str.strip()
+    times = re.findall(r'\b(\d{1,2})[:\.](\d{2})\b', s)
+    if len(times) >= 2:
+        try:
+            h1, m1 = int(times[0][0]), int(times[0][1])
+            h2, m2 = int(times[1][0]), int(times[1][1])
+            if h2 < h1 or (h2 == h1 and m2 <= m1):
+                h2 = (h1 + 1) % 24
+                m2 = m1
+            return dtime(h1, m1), dtime(h2, m2)
+        except Exception:
+            pass
+    elif len(times) == 1:
+        try:
+            h1, m1 = int(times[0][0]), int(times[0][1])
+            h2 = (h1 + 1) % 24
+            return dtime(h1, m1), dtime(h2, m1)
+        except Exception:
+            pass
+    return None, None
+
+def escape_ics(text: str) -> str:
+    if not text:
+        return ""
+    t = str(text).replace('\\', '\\\\').replace(';', r'\;').replace(',', r'\,')
+    t = t.replace('\r\n', r'\n').replace('\r', r'\n').replace('\n', r'\n')
+    return t
+
+def get_external_base_url():
+    proto = request.headers.get("X-Forwarded-Proto", "https" if request.is_secure else "http")
+    host = request.headers.get("X-Forwarded-Host", request.host)
+    return f"{proto}://{host}"
+
+def get_or_create_calendar_token(user_hash: str) -> str:
+    if not user_hash:
+        return ""
+    try:
+        with get_db() as conn:
+            row = conn.execute("SELECT feed_token FROM calendar_tokens WHERE user_hash = ?", (user_hash,)).fetchone()
+            if row and row["feed_token"]:
+                return row["feed_token"]
+            
+            new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
+            conn.execute("""
+                INSERT INTO calendar_tokens (user_hash, feed_token)
+                VALUES (?, ?)
+                ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
+            """, (user_hash, new_token))
+            conn.commit()
+            return new_token
+    except Exception as e:
+        app.logger.error(f"Errore get_or_create_calendar_token per {user_hash}: {e}")
+        return ""
+
+def reset_calendar_token(user_hash: str) -> str:
+    if not user_hash:
+        return ""
+    try:
+        new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO calendar_tokens (user_hash, feed_token)
+                VALUES (?, ?)
+                ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
+            """, (user_hash, new_token))
+            conn.commit()
+            return new_token
+    except Exception as e:
+        app.logger.error(f"Errore reset_calendar_token per {user_hash}: {e}")
+        return ""
+
+def get_user_hash_by_calendar_token(token: str) -> str:
+    if not token or len(token) < 16:
+        return ""
+    try:
+        with get_db() as conn:
+            row = conn.execute("SELECT user_hash FROM calendar_tokens WHERE feed_token = ?", (token,)).fetchone()
+            if row:
+                return row["user_hash"]
+    except Exception as e:
+        app.logger.error(f"Errore get_user_hash_by_calendar_token: {e}")
+    return ""
+
+def build_edutrack_ics(data: dict, include_compiti=True, include_argomenti=True, include_agenda=True) -> str:
+    if not isinstance(data, dict):
+        data = {}
+    if isinstance(data.get("data"), dict) and ("agenda" in data["data"] or "argomenti" in data["data"]):
+        data = data["data"]
+
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//EduTrack//Registro Elettronico//IT",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "X-WR-CALNAME:EduTrack Registro",
+        "X-WR-TIMEZONE:Europe/Rome",
+        "X-WR-CALDESC:Sincronizzazione Compiti, Argomenti e Agenda EduTrack",
+        "BEGIN:VTIMEZONE",
+        "TZID:Europe/Rome",
+        "X-LIC-LOCATION:Europe/Rome",
+        "BEGIN:DAYLIGHT",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        "TZNAME:CEST",
+        "DTSTART:19700329T020000",
+        "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+        "END:DAYLIGHT",
+        "BEGIN:STANDARD",
+        "TZOFFSETFROM:+0200",
+        "TZOFFSETTO:+0100",
+        "TZNAME:CET",
+        "DTSTART:19701025T030000",
+        "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+        "END:STANDARD",
+        "END:VTIMEZONE"
+    ]
+    
+    now_stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    
+    # 1. AGENDA
+    if include_agenda:
+        agenda_items = data.get("agenda", [])
+        if isinstance(agenda_items, list):
+            for i, item in enumerate(agenda_items):
+                if not isinstance(item, dict):
+                    continue
+                d_val = parse_date_it(item.get("data", ""))
+                if not d_val:
+                    continue
+                
+                tipo = (item.get("tipo") or "Agenda").strip().capitalize()
+                titolo = (item.get("titolo") or item.get("nota") or "Impegno").strip()
+                docente = (item.get("docente") or "").strip()
+                orario_str = (item.get("orario") or "").strip()
+                nota_str = (item.get("nota") or "").strip()
+                
+                time_source = f"{orario_str} {docente} {titolo} {nota_str}"
+                t_start, t_end = parse_time_range(time_source)
+                
+                clean_nota = " ".join(nota_str.split()).strip()
+                if clean_nota and clean_nota != titolo and clean_nota.lower() != "nessun dettaglio":
+                    if len(clean_nota) > 80:
+                        clean_nota = clean_nota[:77].strip() + "…"
+                    summary = f"[{tipo}] {titolo} - {clean_nota}"
+                else:
+                    summary = f"[{tipo}] {titolo}"
+                desc_parts = []
+                if orario_str:
+                    desc_parts.append(f"Orario: {orario_str}")
+                if docente:
+                    desc_parts.append(f"Docente: {docente}")
+                if item.get("nota") and item.get("nota") != titolo:
+                    desc_parts.append(f"Note: {item.get('nota')}")
+                desc_parts.append("EduTrack Registro Elettronico")
+                description = "\\n".join(desc_parts)
+                
+                uid_seed = f"agenda_{d_val}_{orario_str}_{titolo}_{docente}_{i}"
+                uid = hashlib.md5(uid_seed.encode('utf-8')).hexdigest() + "@edutrack.app"
+                
+                lines.append("BEGIN:VEVENT")
+                lines.append(f"UID:{uid}")
+                lines.append(f"DTSTAMP:{now_stamp}")
+                
+                if t_start and t_end:
+                    dt_s = datetime.combine(d_val, t_start).strftime("%Y%m%dT%H%M%S")
+                    dt_e = datetime.combine(d_val, t_end).strftime("%Y%m%dT%H%M%S")
+                    lines.append(f"DTSTART;TZID=Europe/Rome:{dt_s}")
+                    lines.append(f"DTEND;TZID=Europe/Rome:{dt_e}")
+                else:
+                    dt_s = d_val.strftime("%Y%m%d")
+                    dt_e = (d_val + timedelta(days=1)).strftime("%Y%m%d")
+                    lines.append(f"DTSTART;VALUE=DATE:{dt_s}")
+                    lines.append(f"DTEND;VALUE=DATE:{dt_e}")
+                
+                lines.append(f"SUMMARY:{escape_ics(summary)}")
+                lines.append(f"DESCRIPTION:{escape_ics(description)}")
+                lines.append("CATEGORIES:Scuola,Agenda,EduTrack")
+                lines.append("STATUS:CONFIRMED")
+                lines.append("TRANSP:OPAQUE")
+                lines.append("END:VEVENT")
+
+    # 2. ARGOMENTI & COMPITI
+    argomenti_items = data.get("argomenti", [])
+    if isinstance(argomenti_items, list):
+        for i, item in enumerate(argomenti_items):
+            if not isinstance(item, dict):
+                continue
+            tipo_raw = (item.get("tipo") or "").lower()
+            is_compito = ("compito" in tipo_raw or "assegna" in tipo_raw or item.get("stato") in ("Da fare", "Fatto"))
+            
+            if is_compito and not include_compiti:
+                continue
+            if not is_compito and not include_argomenti:
+                continue
+            
+            d_val = parse_date_it(item.get("data", ""))
+            if not d_val:
+                continue
+            
+            materia = (item.get("materia") or "Generale").strip()
+            docente = (item.get("docente") or "").strip()
+            contenuto = (item.get("contenuto") or item.get("argomento") or "Nessun dettaglio").strip()
+            stato = (item.get("stato") or "").strip()
+            
+            clean_cont = " ".join(contenuto.split()).strip()
+            if clean_cont and clean_cont.lower() != "nessun dettaglio":
+                if len(clean_cont) > 80:
+                    clean_cont = clean_cont[:77].strip() + "…"
+                det_suffix = f" - {clean_cont}"
+            else:
+                det_suffix = ""
+            
+            if is_compito:
+                summary = f"Compito: {materia}{det_suffix}"
+                cat = "Compiti"
+            else:
+                summary = f"Lezione: {materia}{det_suffix}"
+                cat = "Argomenti"
+            
+            desc_parts = [
+                f"Materia: {materia}",
+                f"Tipo: {'Compito / Assegnazione' if is_compito else 'Argomento lezione'}"
+            ]
+            if docente:
+                desc_parts.append(f"Docente: {docente}")
+            if stato:
+                desc_parts.append(f"Stato: {stato}")
+            desc_parts.append(f"Dettagli: {contenuto}")
+            desc_parts.append("EduTrack Registro Elettronico")
+            description = "\\n".join(desc_parts)
+            
+            uid_seed = f"arg_{d_val}_{materia}_{tipo_raw}_{contenuto[:30]}_{i}"
+            uid = hashlib.md5(uid_seed.encode('utf-8')).hexdigest() + "@edutrack.app"
+            
+            lines.append("BEGIN:VEVENT")
+            lines.append(f"UID:{uid}")
+            lines.append(f"DTSTAMP:{now_stamp}")
+            
+            time_source = f"{item.get('orario') or ''} {docente} {contenuto}"
+            t_start, t_end = parse_time_range(time_source)
+            if t_start and t_end:
+                dt_s = datetime.combine(d_val, t_start).strftime("%Y%m%dT%H%M%S")
+                dt_e = datetime.combine(d_val, t_end).strftime("%Y%m%dT%H%M%S")
+                lines.append(f"DTSTART;TZID=Europe/Rome:{dt_s}")
+                lines.append(f"DTEND;TZID=Europe/Rome:{dt_e}")
+            else:
+                dt_s = d_val.strftime("%Y%m%d")
+                dt_e = (d_val + timedelta(days=1)).strftime("%Y%m%d")
+                lines.append(f"DTSTART;VALUE=DATE:{dt_s}")
+                lines.append(f"DTEND;VALUE=DATE:{dt_e}")
+            
+            lines.append(f"SUMMARY:{escape_ics(summary)}")
+            lines.append(f"DESCRIPTION:{escape_ics(description)}")
+            lines.append(f"CATEGORIES:Scuola,{cat},EduTrack")
+            lines.append("STATUS:CONFIRMED")
+            lines.append("TRANSP:TRANSPARENT" if not is_compito else "TRANSP:OPAQUE")
+            lines.append("END:VEVENT")
+
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines) + "\r\n"
+
+@app.route("/api/calendar/info", methods=["GET"])
+def api_calendar_info():
+    user = session.get('user')
+    user_hash = None
+    if user:
+        user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    else:
+        cand_hash = request.args.get('user_hash') or request.headers.get('X-User-Hash')
+        if cand_hash and len(cand_hash) == 20:
+            user_hash = cand_hash
+            
+    if not user_hash:
+        return jsonify({"success": False, "error": "Non autenticato. Effettua prima l'accesso."}), 401
+
+    token = get_or_create_calendar_token(user_hash)
+    if not token:
+        return jsonify({"success": False, "error": "Impossibile generare il token del calendario."}), 500
+
+    base_url = get_external_base_url()
+    feed_url = f"{base_url}/api/calendar/feed/{token}.ics"
+    webcal_url = re.sub(r'^https?://', 'webcal://', feed_url)
+    gcal_subscribe_url = f"https://calendar.google.com/calendar/render?cid={urllib.parse.quote(feed_url, safe='')}"
+
+    return jsonify({
+        "success": True,
+        "token": token,
+        "feed_url": feed_url,
+        "webcal_url": webcal_url,
+        "gcal_subscribe_url": gcal_subscribe_url
+    })
+
+@app.route("/api/calendar/token/reset", methods=["POST"])
+def api_calendar_token_reset():
+    user = session.get('user')
+    user_hash = None
+    if user:
+        user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    else:
+        req_data = request.json or {}
+        cand_hash = req_data.get('user_hash') or request.headers.get('X-User-Hash')
+        if cand_hash and len(cand_hash) == 20:
+            user_hash = cand_hash
+
+    if not user_hash:
+        return jsonify({"success": False, "error": "Non autenticato."}), 401
+
+    token = reset_calendar_token(user_hash)
+    if not token:
+        return jsonify({"success": False, "error": "Errore durante il reset del token."}), 500
+
+    base_url = get_external_base_url()
+    feed_url = f"{base_url}/api/calendar/feed/{token}.ics"
+    webcal_url = re.sub(r'^https?://', 'webcal://', feed_url)
+    gcal_subscribe_url = f"https://calendar.google.com/calendar/render?cid={urllib.parse.quote(feed_url, safe='')}"
+
+    return jsonify({
+        "success": True,
+        "token": token,
+        "feed_url": feed_url,
+        "webcal_url": webcal_url,
+        "gcal_subscribe_url": gcal_subscribe_url
+    })
+
+@app.route("/api/calendar/feed/<token>.ics", methods=["GET"])
+def api_calendar_feed(token):
+    user_hash = get_user_hash_by_calendar_token(token)
+    if not user_hash:
+        return "Calendario non trovato o token non valido.", 404
+
+    cached_data, _ = get_cached_user_data(user_hash)
+    if not cached_data:
+        cached_data = {"agenda": [], "argomenti": []}
+
+    inc_compiti = request.args.get("compiti", "1") in ("1", "true", "True")
+    inc_argomenti = request.args.get("argomenti", "1") in ("1", "true", "True")
+    inc_agenda = request.args.get("agenda", "1") in ("1", "true", "True")
+
+    ics_content = build_edutrack_ics(
+        cached_data,
+        include_compiti=inc_compiti,
+        include_argomenti=inc_argomenti,
+        include_agenda=inc_agenda
+    )
+
+    resp = make_response(ics_content)
+    resp.headers["Content-Type"] = "text/calendar; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'inline; filename="edutrack_calendar.ics"'
+    resp.headers["Cache-Control"] = "max-age=1800, s-maxage=1800"
+    return resp
+
+@app.route("/api/calendar/export.ics", methods=["GET"])
+def api_calendar_export():
+    token = request.args.get("token")
+    user_hash = None
+    if token:
+        user_hash = get_user_hash_by_calendar_token(token)
+    
+    if not user_hash:
+        user = session.get('user')
+        if user:
+            user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+
+    if not user_hash:
+        return "Non autorizzato. Token mancante o sessione scaduta.", 401
+
+    cached_data, _ = get_cached_user_data(user_hash)
+    if not cached_data:
+        cached_data = {"agenda": [], "argomenti": []}
+
+    inc_compiti = request.args.get("compiti", "1") in ("1", "true", "True")
+    inc_argomenti = request.args.get("argomenti", "1") in ("1", "true", "True")
+    inc_agenda = request.args.get("agenda", "1") in ("1", "true", "True")
+
+    ics_content = build_edutrack_ics(
+        cached_data,
+        include_compiti=inc_compiti,
+        include_argomenti=inc_argomenti,
+        include_agenda=inc_agenda
+    )
+
+    resp = make_response(ics_content)
+    resp.headers["Content-Type"] = "text/calendar; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'attachment; filename="edutrack_calendar.ics"'
+    return resp
+
+@app.route("/api/calendar/single.ics", methods=["GET"])
+def api_calendar_single_ics():
+    title = (request.args.get("title") or "Evento").strip()
+    date_str = (request.args.get("date") or "").strip()
+    time_str = (request.args.get("time") or "").strip()
+    details = (request.args.get("details") or "").strip()
+
+    d_val = parse_date_it(date_str) if date_str else date.today()
+    if not d_val:
+        d_val = date.today()
+
+    t_start, t_end = parse_time_range(time_str)
+
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//EduTrack//Registro Elettronico//IT",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VTIMEZONE",
+        "TZID:Europe/Rome",
+        "X-LIC-LOCATION:Europe/Rome",
+        "BEGIN:DAYLIGHT",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        "TZNAME:CEST",
+        "DTSTART:19700329T020000",
+        "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+        "END:DAYLIGHT",
+        "BEGIN:STANDARD",
+        "TZOFFSETFROM:+0200",
+        "TZOFFSETTO:+0100",
+        "TZNAME:CET",
+        "DTSTART:19701025T030000",
+        "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+        "END:STANDARD",
+        "END:VTIMEZONE",
+        "BEGIN:VEVENT",
+        f"UID:single_{int(time.time())}_{random.randint(1000, 9999)}@edutrack.app",
+        f"DTSTAMP:{datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}"
+    ]
+
+    if t_start and t_end:
+        dt_s = datetime.combine(d_val, t_start).strftime("%Y%m%dT%H%M%S")
+        dt_e = datetime.combine(d_val, t_end).strftime("%Y%m%dT%H%M%S")
+        lines.append(f"DTSTART;TZID=Europe/Rome:{dt_s}")
+        lines.append(f"DTEND;TZID=Europe/Rome:{dt_e}")
+    else:
+        dt_s = d_val.strftime("%Y%m%d")
+        dt_e = (d_val + timedelta(days=1)).strftime("%Y%m%d")
+        lines.append(f"DTSTART;VALUE=DATE:{dt_s}")
+        lines.append(f"DTEND;VALUE=DATE:{dt_e}")
+
+    lines.append(f"SUMMARY:{escape_ics(title)}")
+    lines.append(f"DESCRIPTION:{escape_ics(details)}")
+    lines.append("STATUS:CONFIRMED")
+    lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+
+    resp = make_response("\r\n".join(lines) + "\r\n")
+    resp.headers["Content-Type"] = "text/calendar; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'attachment; filename="evento.ics"'
+    return resp
 
 
 if __name__ == "__main__":
