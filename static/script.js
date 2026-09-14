@@ -512,7 +512,7 @@ $('login-form').addEventListener('submit', async e => {
                 return;
             }
             switchScreen('sync-screen');
-            runSync(true);
+            runSync(true, true);
         } else {
             throw new Error(data.message || 'Credenziali non valide.');
         }
@@ -593,10 +593,62 @@ function handleSyncSuccess(data, showUI, ticker) {
     }
 }
 
+function detectDataChanges(oldData, newData) {
+    if (!oldData || !newData) return false;
+    const oldArgs = (oldData.argomenti || []).length;
+    const newArgs = (newData.argomenti || []).length;
+    if (newArgs !== oldArgs) return true;
+
+    const oldVoti = (oldData.voti || []).length;
+    const newVoti = (newData.voti || []).length;
+    if (newVoti !== oldVoti) return true;
+
+    const oldAgenda = (oldData.agenda || []).length;
+    const newAgenda = (newData.agenda || []).length;
+    if (newAgenda !== oldAgenda) return true;
+
+    const oldAssenze = (oldData.assenze || []).length;
+    const newAssenze = (newData.assenze || []).length;
+    if (newAssenze !== oldAssenze) return true;
+
+    const oldNote = (oldData.note || []).length;
+    const newNote = (newData.note || []).length;
+    if (newNote !== oldNote) return true;
+
+    const oldNotizie = (oldData.notizie || []).length;
+    const newNotizie = (newData.notizie || []).length;
+    if (newNotizie !== oldNotizie) return true;
+
+    return false;
+}
+
+function setSyncUIState(isSyncing) {
+    const syncBtn = $('manual-sync-btn');
+    if (syncBtn) {
+        if (isSyncing) syncBtn.classList.add('is-syncing');
+        else syncBtn.classList.remove('is-syncing');
+    }
+    const statusTxts = document.querySelectorAll('.sync-status-txt');
+    statusTxts.forEach(el => {
+        el.textContent = isSyncing ? 'Sincronizzazione…' : 'Sincronizzato';
+    });
+    const dots = document.querySelectorAll('.dot-online');
+    dots.forEach(el => {
+        if (isSyncing) el.classList.add('is-syncing-dot');
+        else el.classList.remove('is-syncing-dot');
+    });
+}
+
 let _isSyncRunning = false;
-async function runSync(showUI = true, force = false) {
-    if (_isSyncRunning && !showUI) return;
+async function runSync(showUI = true, force = false, isManual = false) {
+    if (_isSyncRunning) {
+        if (isManual) {
+            showToast('Sincronizzazione già in corso…', 'info');
+        }
+        return;
+    }
     _isSyncRunning = true;
+    setSyncUIState(true);
 
     const status = $('sync-status');
     let stepIdx  = 0;
@@ -628,12 +680,10 @@ async function runSync(showUI = true, force = false) {
                     });
                     const loginData = await loginRes.json();
                     if (loginData.success) {
-                        if (loginData.data) {
+                        if (showUI && loginData.data) {
                             handleSyncSuccess(loginData.data, showUI, ticker);
-                            setTimeout(() => runSync(false, true), 500);
-                            return;
                         }
-                        res = await fetch('/api/data');
+                        res = await fetch('/api/data?force=true');
                     } else {
                         throw new Error('Unauthorized');
                     }
@@ -641,14 +691,25 @@ async function runSync(showUI = true, force = false) {
                     throw new Error('Unauthorized');
                 }
             } else {
-                throw new Error('Errore di rete');
+                throw new Error('Errore di rete (' + res.status + ')');
             }
         }
         
-        if (!res.ok) throw new Error('Errore di rete');
+        if (!res.ok) throw new Error('Errore di rete (' + res.status + ')');
         
-        const data = await res.json();
-        handleSyncSuccess(data, showUI, ticker);
+        const freshData = await res.json();
+        const hadOldData = !!State.data;
+        const hasChanges = detectDataChanges(State.data, freshData);
+
+        handleSyncSuccess(freshData, showUI, ticker);
+
+        if (!showUI) {
+            if (hadOldData && hasChanges) {
+                showToast('✨ Dati aggiornati dal registro', 'success');
+            } else if (isManual) {
+                showToast('✅ Registro sincronizzato', 'success');
+            }
+        }
 
     } catch (err) {
         if (showUI && ticker) clearInterval(ticker);
@@ -657,9 +718,12 @@ async function runSync(showUI = true, force = false) {
             switchScreen('login-screen');
         } else if (showUI) {
             switchScreen('sync-error-screen');
+        } else if (isManual) {
+            showToast('Impossibile aggiornare: controlla la connessione', 'error');
         }
     } finally {
         _isSyncRunning = false;
+        setSyncUIState(false);
     }
 }
 
@@ -677,7 +741,7 @@ async function runSync(showUI = true, force = false) {
             checkNotificationOnboarding();
             
             console.log('Using cache, starting background sync...');
-            setTimeout(() => runSync(false, true), 400); 
+            setTimeout(() => runSync(false, true), 300); 
             return;
         } catch (e) {
             localStorage.removeItem('edu-data-cache');
@@ -686,7 +750,7 @@ async function runSync(showUI = true, force = false) {
 
     if (savedCreds) {
         switchScreen('sync-screen');
-        runSync(true, false);
+        runSync(true, true);
     } else {
         switchScreen('login-screen');
     }
@@ -1160,18 +1224,18 @@ function populateCompiti(argomenti) {
         selMateria.innerHTML += `<option value="${m}">${truncate(m, 22)}</option>`;
     });
 
-    selMateria.addEventListener('change', e => {
+    selMateria.onchange = e => {
         currMat = e.target.value;
         renderTimeline(_allArgomenti, currType, currMat);
-    });
+    };
 
     function setActive(active) {
         [btnAll, btnCompiti, btnStudio].forEach(b => b.classList.remove('active'));
         active.classList.add('active');
     }
-    btnAll.addEventListener('click',     () => { currType = 'all';     setActive(btnAll);     renderTimeline(_allArgomenti, currType, currMat); });
-    btnCompiti.addEventListener('click', () => { currType = 'compiti'; setActive(btnCompiti); renderTimeline(_allArgomenti, currType, currMat); });
-    btnStudio.addEventListener('click',  () => { currType = 'studio';  setActive(btnStudio);  renderTimeline(_allArgomenti, currType, currMat); });
+    btnAll.onclick     = () => { currType = 'all';     setActive(btnAll);     renderTimeline(_allArgomenti, currType, currMat); };
+    btnCompiti.onclick = () => { currType = 'compiti'; setActive(btnCompiti); renderTimeline(_allArgomenti, currType, currMat); };
+    btnStudio.onclick  = () => { currType = 'studio';  setActive(btnStudio);  renderTimeline(_allArgomenti, currType, currMat); };
 }
 
 function renderTimeline(argomenti, filterType, filterMateria = 'all') {
@@ -4806,9 +4870,42 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (event) => {
         if (event.data && event.data.type === 'NAVIGATE_VIEW' && event.data.view) {
             navigateTo(event.data.view);
+            // Sincronizza sempre subito quando si apre una view da notifica
+            setTimeout(() => runSync(false, true), 150);
         }
     });
 }
+
+// ── Manual Sync Button Listener ───────────────────────────────────────────────
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('#manual-sync-btn');
+    if (btn) {
+        e.preventDefault();
+        runSync(false, true, true);
+    }
+});
+
+// ── Automatic Background Sync on Resume / Visibility Change ──────────────────
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && State.data) {
+        const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
+        const twoMinutes = 2 * 60 * 1000;
+        if (Date.now() - lastSync > twoMinutes) {
+            console.log('[Resume] App tornata visibile, sincronizzo dati in background...');
+            runSync(false, true);
+        }
+    }
+});
+
+window.addEventListener('focus', () => {
+    if (State.data) {
+        const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
+        const twoMinutes = 2 * 60 * 1000;
+        if (Date.now() - lastSync > twoMinutes) {
+            runSync(false, true);
+        }
+    }
+});
 
 (async function initNotifyPrefs() {
     updateNotifyUI();

@@ -301,14 +301,21 @@ def fetch_data_sequential(api):
     # Esegue in modo rigorosamente sequenziale per non invalidare la current_key
     now = time.time()
     data = {"utente": api.data_session.get("user_info", {})}
-    data["voti"] = api.prendi_voti()
-    data["agenda"] = api.get_agenda()
-    data["argomenti"] = api.get_argomenti_compiti()
-    data["assenze"] = api.get_assenze()
-    data["note"] = api.get_note()
-    data["notizie"] = api.get_notizie()
-    data["orario"] = api.get_orario()
-    data["corsi"] = api.get_corsi()
+    for key, fetch_fn in [
+        ("voti", api.prendi_voti),
+        ("agenda", api.get_agenda),
+        ("argomenti", api.get_argomenti_compiti),
+        ("assenze", api.get_assenze),
+        ("note", api.get_note),
+        ("notizie", api.get_notizie),
+        ("orario", api.get_orario),
+        ("corsi", api.get_corsi),
+    ]:
+        try:
+            data[key] = fetch_fn()
+        except Exception as ex:
+            app.logger.error(f"[FETCH] Errore recupero {key}: {ex}")
+            data[key] = []
     data["timestamp"] = now
     data["last_sync"] = now
     return data
@@ -658,8 +665,13 @@ def get_all_data():
         if cached_data:
             GLOBAL_CACHE[user] = cached_data
 
-    # 2. Se i dati esistono nel database/RAM e non è un refresh forzato, restituisci SUBITO la cache (istantaneo ~5ms)
-    if cached_data and not force:
+    # 2. Se i dati esistono nel database/RAM e non è un refresh forzato,
+    # e la cache non è più vecchia di 15 minuti, restituisci SUBITO la cache (istantaneo ~5ms)
+    now = time.time()
+    CACHE_MAX_AGE_SECONDS = 900  # 15 minuti di validità cache
+    is_fresh = (now - float(last_sync or 0)) < CACHE_MAX_AGE_SECONDS
+
+    if cached_data and not force and is_fresh:
         response_data = dict(cached_data)
         response_data["source"] = "database"
         response_data["last_sync"] = last_sync

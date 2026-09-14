@@ -189,9 +189,8 @@ self.addEventListener('notificationclick', function(event) {
       for (let i = 0; i < clientList.length; i++) {
         let client = clientList[i];
         if (client.url && 'focus' in client) {
-          if (event.notification.data && event.notification.data.view) {
-            client.postMessage({ type: 'NAVIGATE_VIEW', view: event.notification.data.view });
-          }
+          const targetView = (event.notification.data && event.notification.data.view) ? event.notification.data.view : 'dashboard';
+          client.postMessage({ type: 'NAVIGATE_VIEW', view: targetView, forceSync: true });
           return client.focus();
         }
       }
