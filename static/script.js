@@ -377,6 +377,10 @@ $$('.sb-link, .bn-item, .mm-item, .sb-link-small').forEach(el => {
 });
 
 $('close-more-menu')?.addEventListener('click', () => $('more-menu').classList.remove('is-active'));
+$('personalizza-btn-mobile')?.addEventListener('click', () => {
+    $('more-menu')?.classList.remove('is-active');
+    navigateTo('personalizza');
+});
 
 const sidebar = $('sidebar');
 const overlay = $('sidebar-overlay');
