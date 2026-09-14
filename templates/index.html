@@ -64,7 +64,7 @@
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.3.0 Stable</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.6.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
@@ -351,7 +351,7 @@
                 </button>
             </div>
             <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--c-muted); opacity: 0.85; letter-spacing: 0.5px;">
-                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.3.0 Stable</span>
+                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.6.0 Stable</span>
             </div>
         </div>
     </aside>
@@ -1160,23 +1160,69 @@
                         </button>
                     </div>
                     
-                    <!-- v1.3.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
+                    <!-- v1.6.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
                     <div class="card" style="margin-bottom: 24px; border: 1.5px solid #2563eb; background: linear-gradient(135deg, rgba(37,99,235,0.08) 0%, var(--c-surface) 100%); padding: 24px; border-radius: var(--radius-m); box-shadow: 0 6px 24px rgba(37, 99, 235, 0.12);">
                         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.3.0 (Battle Arena &amp; VS Confronto)</h3>
+                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.6.0 (Smart Sync v2 &amp; Live Auto-Refresh)</h3>
                             </div>
                             <span class="badge" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; font-weight: 800; padding: 5px 12px; font-size: 0.75rem; border-radius: 6px; letter-spacing: 0.4px;"><i class="fa-solid fa-circle-check" style="margin-right: 4px; font-size: 0.7rem;"></i>ATTUALE</span>
                         </div>
-                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Nuova esperienza gamificata 1 vs 1, radar materie, QR Code e attestato di vittoria</p>
+                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Accesso veloce rinnovato, auto-refresh su notifiche push e ritorno in primo piano, pulsante sync dedicato</p>
                         <ul style="color: var(--c-text); font-size: 0.92rem; line-height: 1.65; list-style-type: disc; padding-left: 18px;">
-                            <li style="margin-bottom: 6px;"><strong>Interfaccia Battle Arena Gamificata:</strong> Scontro testa a testa Tu vs Amico con badge centrale al neon, contatore numerico fluido delle medie globali e banner del verdetto dinamico (<em>In Vantaggio</em>, <em>In Svantaggio</em> o <em>Pareggio</em>).</li>
-                            <li style="margin-bottom: 6px;"><strong>Effetto Coriandoli Festivo:</strong> Lancio di particelle coriandoli celebrative in caso di vittoria e superamento del punteggio avversario.</li>
-                            <li style="margin-bottom: 6px;"><strong>4 Mini Cards Statistiche:</strong> Confronto istantaneo di voti totali presi, assenze &amp; ritardi, materia dominante con delta massimo favorevole e conteggio voti eccellenti (&ge; 8).</li>
-                            <li style="margin-bottom: 6px;"><strong>Radar Chart Comparativo (Spider Graph):</strong> Grafico radar a doppia area sovrapposta (blu per te, viola per l'amico) per confrontare all'istante i punti di forza in ogni disciplina scolastica.</li>
-                            <li style="margin-bottom: 6px;"><strong>Breakdown Materia per Materia con Delta Pills:</strong> Visualizzazione dettagliata con doppie barre progressive (0&ndash;10) e pillole colorate con lo scarto esatto (es. <code>+0.75</code> o <code>-0.50</code>).</li>
-                            <li style="margin-bottom: 6px;"><strong>Condivisione Rapida con QR Code &amp; Web Share:</strong> Generazione automatica di codici a 6 caratteri persistenti su database, copia rapida del solo codice, QR Code scansionabile con fotocamera e Deep Linking con avvio automatico della sfida.</li>
-                            <li style="margin-bottom: 6px;"><strong>Esportazione Attestato Ufficiale HD (.png):</strong> Download in 1 click di un attestato ufficiale ad alta risoluzione in stile EduTrack personalizzato con i dati della sfida e il sigillo di verifica.</li>
+                            <li style="margin-bottom: 6px;"><strong>Risoluzione Stale Data su Accesso Veloce:</strong> Risolto definitivamente il problema dei dati bloccati alla vecchia cache. All'avvio dell'app i dati vengono caricati istantaneamente (0ms) e aggiornati fluidamente in background con le ultime novità da Mastercom.</li>
+                            <li style="margin-bottom: 6px;"><strong>Aggiornamento Istantaneo da Notifica Push (OneSignal):</strong> Cliccando su qualsiasi notifica push, l'app naviga direttamente alla sezione interessata e avvia all'istante una sincronizzazione forzata in background per mostrare subito il nuovo voto o compito.</li>
+                            <li style="margin-bottom: 6px;"><strong>Pulsante di Sincronizzazione Rapida nella Topbar:</strong> Introdotto un nuovo tasto dedicato nella barra superiore con icona animata e stato dinamico per forzare un refresh manuale in qualunque momento.</li>
+                            <li style="margin-bottom: 6px;"><strong>Riconnessione Automatica al Rientro nell'App (Resume Sync):</strong> Rilevamento automatico del ritorno dell'app in primo piano (<code>visibilitychange</code> e <code>window focus</code>) per sincronizzare il registro se l'ultimo aggiornamento risale a più di 2 minuti fa.</li>
+                            <li style="margin-bottom: 6px;"><strong>Scraping Ultra-Resiliente &amp; Vercel Serverless Optimization:</strong> Protezione con fallback selettivo per ogni singolo modulo del registro (voti, compiti, agenda, assenze) ed estensione del timeout di esecuzione su Vercel a 60 secondi nella regione europea <code>fra1</code> a bassissima latenza.</li>
+                            <li style="margin-bottom: 6px;"><strong>Notifiche Toast Intelligenti:</strong> Rilevamento automatico delle novità rispetto alla sessione precedente con avviso non invasivo <em>"✨ Dati aggiornati dal registro"</em>.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.5.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.5.0 (Sincronizzazione Calendario &amp; Feed iCal)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Integrazione bidirezionale con Google Calendar, Apple Calendar e feed iCalendar universale</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Sezione Dedicata Sincronizzazione Calendario:</strong> Nuova schermata integrata nella sidebar per gestire e configurare la sincronizzazione automatica di Compiti, Argomenti e Agenda.</li>
+                            <li><strong>Feed iCalendar (.ics) Personale e Sicuro:</strong> Generazione di token crittografici privati per abbonarsi agli eventi scolastici da Google Calendar, iOS, macOS e Outlook con aggiornamento continuo.</li>
+                            <li><strong>Aggiunta Manuale Rapida su Card (Google &amp; Apple):</strong> Pulsanti dedicati su ogni singolo impegno/lezione per esportare l'evento istantaneamente con un click sia su Google Calendar che con download diretto del file <code>.ics</code> per Apple Calendar.</li>
+                            <li><strong>Calcolo Intelligente degli Orari di Lezione:</strong> Parsing avanzato degli orari dalle schede scolastiche con generazione automatica di blocchi lezione da 1 ora (es. 10:15 &ndash; 11:15) e formattazione chiara della descrizione (<em>"Lezione: MATERIA - Dettagli"</em>).</li>
+                            <li><strong>Layout Ottimizzato Full-Width:</strong> Riprogettazione dello spazio a schermo per eliminare aree vuote e garantire una visualizzazione pulita e senza attriti su tablet e desktop.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.4.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.4.0 (AI Strategist 2.0 &amp; Analisi Rinnovata)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Motivazione contestuale, distinzione intelligente tra compiti e argomenti, aree critiche reali e piano d'azione</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Riprogettazione Completa dell'Analisi Strategica:</strong> Nuovo motore analitico AI in 4 pilastri: Motivazione personalizzata, Priorità ordinate per scadenza, Aree Critiche e Strategia operativa.</li>
+                            <li><strong>Distinzione Rigorosa tra Compiti e Argomenti:</strong> L'intelligenza artificiale non confonde più le semplici lezioni svolte in classe con i compiti assegnati a casa, focalizzando le priorità sulle scadenze reali.</li>
+                            <li><strong>Aree Critiche Intelligenti senza Falsi Positivi:</strong> Eliminati i messaggi generici o vuoti; le criticità vengono segnalate solo in caso di verifiche imminenti o scadenze ravvicinate della stessa materia.</li>
+                            <li><strong>Fix "Readonly Database" su SQLite:</strong> Risolto l'errore di database bloccato in sola lettura durante le conversazioni con la chat AI, garantendo transazioni sicure e conteggio quote impeccabile.</li>
+                            <li><strong>Formattazione Grafica delle Schede Strategiche:</strong> Nuovi box visuali con icone tematiche, gradienti e liste numerate per una lettura rapida prima dello studio.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.3.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.3.0 (Battle Arena &amp; VS Confronto)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Nuova esperienza gamificata 1 vs 1, radar materie, QR Code e attestato di vittoria</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Interfaccia Battle Arena Gamificata:</strong> Scontro testa a testa Tu vs Amico con badge centrale al neon, contatore numerico fluido delle medie globali e banner del verdetto dinamico (<em>In Vantaggio</em>, <em>In Svantaggio</em> o <em>Pareggio</em>).</li>
+                            <li><strong>Effetto Coriandoli Festivo:</strong> Lancio di particelle coriandoli celebrative in caso di vittoria e superamento del punteggio avversario.</li>
+                            <li><strong>4 Mini Cards Statistiche:</strong> Confronto istantaneo di voti totali presi, assenze &amp; ritardi, materia dominante con delta massimo favorevole e conteggio voti eccellenti (&ge; 8).</li>
+                            <li><strong>Radar Chart Comparativo (Spider Graph):</strong> Grafico radar a doppia area sovrapposta (blu per te, viola per l'amico) per confrontare all'istante i punti di forza in ogni disciplina scolastica.</li>
+                            <li><strong>Breakdown Materia per Materia con Delta Pills:</strong> Visualizzazione dettagliata con doppie barre progressive (0&ndash;10) e pillole colorate con lo scarto esatto (es. <code>+0.75</code> o <code>-0.50</code>).</li>
+                            <li><strong>Condivisione Rapida con QR Code &amp; Web Share:</strong> Generazione automatica di codici a 6 caratteri persistenti su database, copia rapida del solo codice, QR Code scansionabile con fotocamera e Deep Linking con avvio automatico della sfida.</li>
+                            <li><strong>Esportazione Attestato Ufficiale HD (.png):</strong> Download in 1 click di un attestato ufficiale ad alta risoluzione in stile EduTrack personalizzato con i dati della sfida e il sigillo di verifica.</li>
                         </ul>
                     </div>
 
@@ -2847,7 +2893,7 @@
 (function initVersionManager() {
   if (!('serviceWorker' in navigator)) return;
 
-  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.3.0');
+  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.6.0');
   let installedBuild = localStorage.getItem('app_installed_build');
 
   // Primo avvio: memorizza la build attuale e non mostrare nulla
