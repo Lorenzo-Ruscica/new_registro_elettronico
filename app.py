@@ -48,6 +48,7 @@ def get_app_build_info():
     return {"version": APP_VERSION, "build_id": APP_VERSION}
 
 GLOBAL_CACHE = {}
+GLOBAL_API = {}
 CACHE_DURATION = int(os.environ.get("CACHE_DURATION", 7200)) # 2 ore (7200 secondi)
 
 
@@ -617,6 +618,7 @@ def login():
         session.permanent = True
         session['user'] = user
         session['password'] = password
+        GLOBAL_API[user] = api
 
         try:
             with get_db() as conn:
@@ -665,33 +667,40 @@ def get_all_data():
         if cached_data:
             GLOBAL_CACHE[user] = cached_data
 
-    # 2. Se i dati esistono nel database/RAM e non è un refresh forzato,
-    # e la cache non è più vecchia di 15 minuti, restituisci SUBITO la cache (istantaneo ~5ms)
+    # 2. Se non è un refresh forzato (?force=true), restituisci SUBITO la cache se presente nel DB/RAM.
+    # Questo rende il caricamento dell'app SEMPRE ISTANTANEO (~5ms) ed evita blocchi prolungati.
     now = time.time()
     CACHE_MAX_AGE_SECONDS = 900  # 15 minuti di validità cache
     is_fresh = (now - float(last_sync or 0)) < CACHE_MAX_AGE_SECONDS
 
-    if cached_data and not force and is_fresh:
+    if cached_data and not force:
         response_data = dict(cached_data)
         response_data["source"] = "database"
         response_data["last_sync"] = last_sync
         response_data["user_hash"] = user_hash
+        response_data["is_stale"] = not is_fresh
         return jsonify(response_data)
 
-    # 3. Sincronizzazione Live (Scraping) se force=True o se non ci sono dati in cache
-    api = MastercomAPI(user, password)
-    if not api.login():
-        # Fallback offline se presenti dati salvati nel database
-        if cached_data:
-            fallback_data = dict(cached_data)
-            fallback_data["source"] = "offline_fallback"
-            fallback_data["warning"] = "Sessione scaduta, mostro dati salvati"
-            fallback_data["last_sync"] = last_sync
-            fallback_data["user_hash"] = user_hash
-            return jsonify(fallback_data)
-        return jsonify({"error": "Sessione scaduta"}), 401
+    # 3. Sincronizzazione Live (Scraping) con riutilizzo istanza MastercomAPI se già connessa
+    api = GLOBAL_API.get(user)
+    if api is None or not getattr(api, "data_session", None):
+        api = MastercomAPI(user, password)
+        if not api.login():
+            GLOBAL_API.pop(user, None)
+            if cached_data:
+                fallback_data = dict(cached_data)
+                fallback_data["source"] = "offline_fallback"
+                fallback_data["warning"] = "Sessione scaduta, mostro dati salvati"
+                fallback_data["last_sync"] = last_sync
+                fallback_data["user_hash"] = user_hash
+                return jsonify(fallback_data)
+            return jsonify({"error": "Sessione scaduta"}), 401
+        GLOBAL_API[user] = api
 
     fresh_data = fetch_data_sequential(api)
+    if not fresh_data.get("utente") and cached_data:
+        fresh_data["utente"] = cached_data.get("utente", {})
+
     now = time.time()
     fresh_data["timestamp"] = now
     fresh_data["last_sync"] = now
@@ -1124,8 +1133,9 @@ def toggle_corso():
 @app.route("/api/logout", methods=["POST"])
 def logout():
     user = session.get('user')
-    if user and user in GLOBAL_CACHE:
-        del GLOBAL_CACHE[user]
+    if user:
+        GLOBAL_CACHE.pop(user, None)
+        GLOBAL_API.pop(user, None)
     session.clear()
     return jsonify({"success": True})
 

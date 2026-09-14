@@ -516,7 +516,7 @@ $('login-form').addEventListener('submit', async e => {
                 return;
             }
             switchScreen('sync-screen');
-            runSync(true, true);
+            runSync(true, false);
         } else {
             throw new Error(data.message || 'Credenziali non valide.');
         }
@@ -684,10 +684,14 @@ async function runSync(showUI = true, force = false, isManual = false) {
                     });
                     const loginData = await loginRes.json();
                     if (loginData.success) {
-                        if (showUI && loginData.data) {
+                        if (loginData.data) {
                             handleSyncSuccess(loginData.data, showUI, ticker);
+                            if (showUI) {
+                                setTimeout(() => runSync(false, true), 300);
+                                return;
+                            }
                         }
-                        res = await fetch('/api/data?force=true');
+                        res = await fetch(force ? '/api/data?force=true' : '/api/data');
                     } else {
                         throw new Error('Unauthorized');
                     }
@@ -706,6 +710,10 @@ async function runSync(showUI = true, force = false, isManual = false) {
         const hasChanges = detectDataChanges(State.data, freshData);
 
         handleSyncSuccess(freshData, showUI, ticker);
+
+        if (freshData.is_stale && !force) {
+            setTimeout(() => runSync(false, true), 300);
+        }
 
         if (!showUI) {
             if (hadOldData && hasChanges) {
@@ -744,8 +752,12 @@ async function runSync(showUI = true, force = false, isManual = false) {
             navigateTo('dashboard');
             checkNotificationOnboarding();
             
-            console.log('Using cache, starting background sync...');
-            setTimeout(() => runSync(false, true), 300); 
+            console.log('Using cache, checking background sync...');
+            const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
+            const fiveMinutes = 5 * 60 * 1000;
+            if (Date.now() - lastSync > fiveMinutes) {
+                setTimeout(() => runSync(false, true), 300); 
+            }
             return;
         } catch (e) {
             localStorage.removeItem('edu-data-cache');
@@ -754,7 +766,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
 
     if (savedCreds) {
         switchScreen('sync-screen');
-        runSync(true, true);
+        runSync(true, false);
     } else {
         switchScreen('login-screen');
     }
@@ -4893,8 +4905,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && State.data) {
         const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
-        const twoMinutes = 2 * 60 * 1000;
-        if (Date.now() - lastSync > twoMinutes) {
+        const fiveMinutes = 5 * 60 * 1000;
+        if (Date.now() - lastSync > fiveMinutes) {
             console.log('[Resume] App tornata visibile, sincronizzo dati in background...');
             runSync(false, true);
         }
@@ -4904,8 +4916,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('focus', () => {
     if (State.data) {
         const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
-        const twoMinutes = 2 * 60 * 1000;
-        if (Date.now() - lastSync > twoMinutes) {
+        const fiveMinutes = 5 * 60 * 1000;
+        if (Date.now() - lastSync > fiveMinutes) {
             runSync(false, true);
         }
     }
