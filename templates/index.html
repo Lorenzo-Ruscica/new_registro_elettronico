@@ -65,7 +65,7 @@
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.6.0 Stable</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.8.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
@@ -355,7 +355,7 @@
                 </button>
             </div>
             <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--c-muted); opacity: 0.85; letter-spacing: 0.5px;">
-                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.6.0 Stable</span>
+                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.8.0 Stable</span>
             </div>
         </div>
     </aside>
@@ -3024,7 +3024,7 @@
 (function initVersionManager() {
   if (!('serviceWorker' in navigator)) return;
 
-  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.6.0');
+  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.8.0');
   let installedBuild = localStorage.getItem('app_installed_build');
 
   // Primo avvio: memorizza la build attuale e non mostrare nulla
