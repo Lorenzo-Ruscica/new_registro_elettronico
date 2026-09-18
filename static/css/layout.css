@@ -45,8 +45,8 @@
 
 .sb-section-label { font-size: .75rem; font-weight: 700; color: var(--c-muted); text-transform: uppercase; letter-spacing: .8px; margin: 12px 10px 8px; display: block; }
 .sb-link {
-  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-m);
-  color: var(--c-muted); font-size: .92rem; font-weight: 600; transition: all var(--t); margin-bottom: 3px;
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 44px; border-radius: var(--radius-m);
+  color: var(--c-muted); font-size: .93rem; font-weight: 600; transition: all var(--t); margin-bottom: 4px;
   white-space: nowrap;
 }
 .sb-link span {
@@ -54,9 +54,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sb-link i { width: 20px; text-align: center; font-size: 1.05rem; transition: color var(--t); flex-shrink: 0; }
+.sb-link i { width: 22px; text-align: center; font-size: 1.1rem; transition: color var(--t); flex-shrink: 0; }
 .sb-link:hover { background: var(--c-surface-2); color: var(--c-text); }
-.sb-link.is-active { background: var(--c-primary-l); color: var(--c-primary); }
+.sb-link.is-active { background: var(--c-primary-l); color: var(--c-primary); font-weight: 700; }
 
 .sidebar-bottom {
   padding: 20px 18px; border-top: 1px solid var(--c-border);
@@ -236,19 +236,20 @@
     letter-spacing: 0.6px;
   }
   .sb-link {
-    padding: 6.5px 10px;
-    gap: 9px;
-    font-size: 0.84rem;
-    margin-bottom: 2px;
-    border-radius: 8px;
+    padding: 9px 12px;
+    min-height: 38px;
+    gap: 10px;
+    font-size: 0.88rem;
+    margin-bottom: 3px;
+    border-radius: 10px;
     white-space: nowrap;
   }
   .sb-link span {
     white-space: nowrap;
   }
   .sb-link i {
-    width: 16px;
-    font-size: 0.92rem;
+    width: 20px;
+    font-size: 0.98rem;
   }
   .sidebar-bottom {
     padding: 10px 12px;
