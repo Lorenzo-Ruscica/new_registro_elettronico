@@ -296,7 +296,7 @@ const pageTitles = {
     confronta:    'Confronta',
     monitoraggio: 'Monitoraggio',
     calendar:     'Google Calendar',
-    mensa:        'Tessere Mensa',
+    mensa:        'Tessera Mensa',
 };
 
 function navigateTo(view) {
@@ -5399,7 +5399,6 @@ window.openAppleCalendarEvent = openAppleCalendarEvent;
 // ═══════════════════════════════════════════════════════════════════════════
 
 let currentBadgeCode = "";
-let isBarcodeRotated = false;
 
 function initBadgeView() {
     if (State.data && State.data.badge && State.data.badge.codice) {
@@ -5455,41 +5454,79 @@ function renderBarcodes(code) {
     try {
         const cardSvg = document.getElementById('barcode-container');
         if (cardSvg) {
+            cardSvg.innerHTML = '';
             JsBarcode(cardSvg, code, {
                 format: "CODE128",
                 lineColor: "#000000",
-                width: 3.5,
-                height: 110,
-                displayValue: true,
-                fontOptions: "bold",
-                fontSize: 18,
-                text: code,
-                margin: 10,
+                width: 3,
+                height: 100,
+                displayValue: false,
+                margin: 8,
                 background: "#ffffff"
             });
-            cardSvg.removeAttribute('height');
+            const w = cardSvg.getAttribute('width');
+            const h = cardSvg.getAttribute('height');
+            if (w && h) {
+                const numW = parseFloat(w);
+                const numH = parseFloat(h);
+                if (numW && numH) {
+                    cardSvg.setAttribute('viewBox', `0 0 ${numW} ${numH}`);
+                }
+            }
             cardSvg.removeAttribute('width');
-        }
-
-        const modalSvg = document.getElementById('barcode-modal-container');
-        if (modalSvg) {
-            JsBarcode(modalSvg, code, {
-                format: "CODE128",
-                lineColor: "#000000",
-                width: 5,
-                height: 160,
-                displayValue: true,
-                fontOptions: "bold",
-                fontSize: 22,
-                text: code,
-                margin: 14,
-                background: "#ffffff"
-            });
-            modalSvg.removeAttribute('height');
-            modalSvg.removeAttribute('width');
+            cardSvg.removeAttribute('height');
+            cardSvg.style.width = '100%';
+            cardSvg.style.maxWidth = '420px';
+            cardSvg.style.height = 'auto';
+            cardSvg.style.display = 'block';
+            cardSvg.style.margin = '0 auto';
         }
     } catch (e) {
-        console.error('Errore generazione codice a barre:', e);
+        console.error('Errore generazione codice a barre card:', e);
+    }
+}
+
+function renderModalBarcode(code) {
+    if (!code) return;
+    if (typeof JsBarcode === 'undefined') {
+        setTimeout(() => renderModalBarcode(code), 60);
+        return;
+    }
+
+    try {
+        const modalSvg = document.getElementById('barcode-modal-container');
+        if (!modalSvg) return;
+
+        modalSvg.innerHTML = '';
+        JsBarcode(modalSvg, code, {
+            format: "CODE128",
+            lineColor: "#000000",
+            width: 4.5,
+            height: 170,
+            displayValue: false,
+            margin: 12,
+            background: "#ffffff"
+        });
+
+        const w = modalSvg.getAttribute('width');
+        const h = modalSvg.getAttribute('height');
+        if (w && h) {
+            const numW = parseFloat(w);
+            const numH = parseFloat(h);
+            if (numW && numH) {
+                modalSvg.setAttribute('viewBox', `0 0 ${numW} ${numH}`);
+            }
+        }
+        modalSvg.removeAttribute('width');
+        modalSvg.removeAttribute('height');
+        modalSvg.style.width = '100%';
+        modalSvg.style.height = 'auto';
+        modalSvg.style.minHeight = '160px';
+        modalSvg.style.maxHeight = '50vh';
+        modalSvg.style.display = 'block';
+        modalSvg.style.margin = '0 auto';
+    } catch (e) {
+        console.error('Errore generazione codice a barre modale:', e);
     }
 }
 
@@ -5504,8 +5541,12 @@ function openBarcodeModal() {
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
 
-    isBarcodeRotated = (window.innerHeight > window.innerWidth);
-    applyBarcodeRotation();
+    const code = currentBadgeCode || ($('badge-code-val') ? $('badge-code-val').textContent.trim() : '');
+    if (code && code !== '—' && code !== 'Nessun codice disponibile') {
+        const modalVal = $('barcode-modal-value');
+        if (modalVal) modalVal.textContent = code;
+        renderModalBarcode(code);
+    }
 }
 
 function closeBarcodeModal() {
@@ -5513,27 +5554,6 @@ function closeBarcodeModal() {
     if (!modal) return;
     modal.style.display = 'none';
     document.body.style.overflow = 'auto';
-}
-
-function toggleBarcodeRotation() {
-    isBarcodeRotated = !isBarcodeRotated;
-    applyBarcodeRotation();
-}
-
-function applyBarcodeRotation() {
-    const content = $('barcode-modal-content');
-    if (!content) return;
-
-    if (isBarcodeRotated) {
-        content.style.transform = 'rotate(90deg)';
-        content.style.transformOrigin = 'center center';
-        content.style.width = '75vh';
-        content.style.maxWidth = '80vh';
-    } else {
-        content.style.transform = 'none';
-        content.style.width = '90%';
-        content.style.maxWidth = '640px';
-    }
 }
 
 function copyBadgeCode() {
@@ -5601,18 +5621,12 @@ document.addEventListener('keydown', function(e) {
     }
 });
 
-window.addEventListener('resize', function() {
-    const modal = $('barcode-modal');
-    if (modal && modal.style.display === 'flex') {
-        applyBarcodeRotation();
-    }
-});
-
 window.initBadgeView = initBadgeView;
 window.populateBadge = populateBadge;
+window.renderBarcodes = renderBarcodes;
+window.renderModalBarcode = renderModalBarcode;
 window.openBarcodeModal = openBarcodeModal;
 window.closeBarcodeModal = closeBarcodeModal;
-window.toggleBarcodeRotation = toggleBarcodeRotation;
 window.copyBadgeCode = copyBadgeCode;
 window.refreshBadge = refreshBadge;
 
