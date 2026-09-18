@@ -111,6 +111,15 @@
 .tb-ai-btn:hover { transform: translateY(-1px) scale(1.04); }
 .tb-ai-btn:active { transform: scale(0.92); }
 
+.tb-feedback-btn {
+  background: var(--c-surface-2); color: var(--c-text); border: 1px solid var(--c-border);
+  width: 38px; height: 38px; border-radius: 12px; font-size: 1.05rem;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative;
+  transition: all 0.2s var(--ease-spring); flex-shrink: 0; -webkit-tap-highlight-color: transparent;
+}
+.tb-feedback-btn:hover { background: var(--c-surface-3); color: var(--c-primary); border-color: var(--c-primary-l); transform: translateY(-1px); }
+.tb-feedback-btn:active { transform: scale(0.92); }
+
 .tb-notify-btn {
   background: var(--c-surface-2); color: var(--c-text); border: 1px solid var(--c-border);
   width: 38px; height: 38px; border-radius: 12px; font-size: 1.05rem;
@@ -188,8 +197,9 @@
   .tb-date { display: none; }
   .tb-left { flex: 1; min-width: 0; gap: 8px; overflow: hidden; }
   .tb-title { font-size: 1.15rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.3px; }
-  .tb-right { flex-shrink: 0; gap: 14px; display: flex; align-items: center; }
+  .tb-right { flex-shrink: 0; gap: 10px; display: flex; align-items: center; }
   .tb-ai-btn { width: 38px; height: 38px; font-size: 1.05rem; }
+  .tb-feedback-btn { width: 38px; height: 38px; font-size: 1.05rem; }
   .tb-notify-btn { width: 38px; height: 38px; font-size: 1.05rem; }
   .tb-sync-btn { width: 38px; height: 38px; font-size: 1.05rem; }
   .tb-avatar { width: 38px; height: 38px; }
@@ -208,11 +218,12 @@
     padding: max(10px, var(--safe-top)) 16px 8px 16px;
     height: calc(54px + var(--safe-top));
     min-height: calc(54px + var(--safe-top));
-    gap: 12px; 
+    gap: 10px; 
   }
   .tb-title { font-size: 1.08rem; font-weight: 900; }
-  .tb-right { gap: 13px; }
+  .tb-right { gap: 8px; }
   .tb-ai-btn { width: 36px; height: 36px; font-size: 1rem; }
+  .tb-feedback-btn { width: 36px; height: 36px; font-size: 1rem; }
   .tb-notify-btn { width: 36px; height: 36px; font-size: 1rem; }
   .tb-sync-btn { width: 36px; height: 36px; font-size: 1rem; }
   .tb-avatar { width: 36px; height: 36px; font-size: 0.9rem; }
@@ -277,3 +288,58 @@ body.marco-mode * {
     from { opacity: 0.5; }
     to { opacity: 1; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BARCODE MODAL & MOBILE 90° ROTATION ENGINE
+   ═══════════════════════════════════════════════════════════════════════════ */
+#barcode-modal-content {
+  position: relative;
+  background: #ffffff;
+  color: #1e293b;
+  border-radius: 20px;
+  width: 100%;
+  max-width: 620px;
+  padding: 24px 22px;
+  box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+  box-sizing: border-box;
+  transition: transform 0.25s var(--ease-spring);
+}
+
+#barcode-modal-container {
+  width: 100%;
+  height: auto;
+  min-height: 150px;
+  max-height: 48vh;
+  display: block;
+  margin: 0 auto;
+}
+
+.barcode-modal-mobile-rotated {
+  transform: rotate(90deg) !important;
+  transform-origin: center center !important;
+  width: 82vh !important;
+  max-width: 85vh !important;
+  max-height: 88vw !important;
+  padding: 14px 18px !important;
+}
+
+.barcode-modal-mobile-rotated #barcode-modal-container {
+  min-height: 110px !important;
+  max-height: 40vw !important;
+}
+
+@media (max-width: 768px) and (orientation: portrait) {
+  #barcode-modal-content {
+    transform: rotate(90deg);
+    transform-origin: center center;
+    width: 82vh;
+    max-width: 85vh;
+    max-height: 88vw;
+    padding: 14px 18px;
+  }
+  #barcode-modal-content #barcode-modal-container {
+    min-height: 110px;
+    max-height: 40vw;
+  }
+}
+

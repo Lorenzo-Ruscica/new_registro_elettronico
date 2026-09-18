@@ -5486,6 +5486,17 @@ function renderBarcodes(code) {
     }
 }
 
+function updateBarcodeModalLayout() {
+    const content = $('barcode-modal-content');
+    if (!content) return;
+    const isMobilePortrait = (window.innerWidth <= 768 && window.innerHeight > window.innerWidth);
+    if (isMobilePortrait) {
+        content.classList.add('barcode-modal-mobile-rotated');
+    } else {
+        content.classList.remove('barcode-modal-mobile-rotated');
+    }
+}
+
 function renderModalBarcode(code) {
     if (!code) return;
     if (typeof JsBarcode === 'undefined') {
@@ -5498,13 +5509,15 @@ function renderModalBarcode(code) {
         if (!modalSvg) return;
 
         modalSvg.innerHTML = '';
+        const isRotated = (window.innerWidth <= 768 && window.innerHeight > window.innerWidth);
+
         JsBarcode(modalSvg, code, {
             format: "CODE128",
             lineColor: "#000000",
-            width: 4.5,
-            height: 170,
+            width: isRotated ? 4.5 : 4,
+            height: isRotated ? 140 : 160,
             displayValue: false,
-            margin: 12,
+            margin: 10,
             background: "#ffffff"
         });
 
@@ -5515,14 +5528,13 @@ function renderModalBarcode(code) {
             const numH = parseFloat(h);
             if (numW && numH) {
                 modalSvg.setAttribute('viewBox', `0 0 ${numW} ${numH}`);
+                modalSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
             }
         }
         modalSvg.removeAttribute('width');
         modalSvg.removeAttribute('height');
         modalSvg.style.width = '100%';
         modalSvg.style.height = 'auto';
-        modalSvg.style.minHeight = '160px';
-        modalSvg.style.maxHeight = '50vh';
         modalSvg.style.display = 'block';
         modalSvg.style.margin = '0 auto';
     } catch (e) {
@@ -5540,6 +5552,8 @@ function openBarcodeModal() {
     if (!modal) return;
     modal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
+
+    updateBarcodeModalLayout();
 
     const code = currentBadgeCode || ($('badge-code-val') ? $('badge-code-val').textContent.trim() : '');
     if (code && code !== '—' && code !== 'Nessun codice disponibile') {
@@ -5621,12 +5635,24 @@ document.addEventListener('keydown', function(e) {
     }
 });
 
+window.addEventListener('resize', function() {
+    const modal = $('barcode-modal');
+    if (modal && modal.style.display === 'flex') {
+        updateBarcodeModalLayout();
+        const code = currentBadgeCode || ($('badge-code-val') ? $('badge-code-val').textContent.trim() : '');
+        if (code && code !== '—' && code !== 'Nessun codice disponibile') {
+            renderModalBarcode(code);
+        }
+    }
+});
+
 window.initBadgeView = initBadgeView;
 window.populateBadge = populateBadge;
 window.renderBarcodes = renderBarcodes;
 window.renderModalBarcode = renderModalBarcode;
 window.openBarcodeModal = openBarcodeModal;
 window.closeBarcodeModal = closeBarcodeModal;
+window.updateBarcodeModalLayout = updateBarcodeModalLayout;
 window.copyBadgeCode = copyBadgeCode;
 window.refreshBadge = refreshBadge;
 
