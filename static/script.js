@@ -296,6 +296,7 @@ const pageTitles = {
     confronta:    'Confronta',
     monitoraggio: 'Monitoraggio',
     calendar:     'Google Calendar',
+    mensa:        'Tessere Mensa',
 };
 
 function navigateTo(view) {
@@ -351,6 +352,10 @@ function navigateTo(view) {
 
     if (view === 'calendar') {
         initCalendarView();
+    }
+
+    if (view === 'mensa') {
+        initBadgeView();
     }
 }
 
@@ -855,6 +860,7 @@ function populateAll(data) {
     populateNotizie(data.notizie);
     if (data.orario) populateOrario(data.orario);
     if (data.corsi) populateCorsi(data.corsi);
+    if (data.badge) populateBadge(data.badge);
     
     if ($('ai-btn-mobile')) $('ai-btn-mobile').style.display = 'flex';
 }
@@ -5387,6 +5393,228 @@ window.quickAddCompitoToApple = quickAddCompitoToApple;
 window.quickAddAgendaToApple = quickAddAgendaToApple;
 window.generateSingleIcsContent = generateSingleIcsContent;
 window.openAppleCalendarEvent = openAppleCalendarEvent;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TESSERA MENSA & BADGE BARCODE ENGINE
+// ═══════════════════════════════════════════════════════════════════════════
+
+let currentBadgeCode = "";
+let isBarcodeRotated = false;
+
+function initBadgeView() {
+    if (State.data && State.data.badge && State.data.badge.codice) {
+        populateBadge(State.data.badge);
+    } else {
+        refreshBadge(false);
+    }
+}
+
+function populateBadge(badgeData) {
+    if (!badgeData) return;
+    const code = (badgeData.codice || '').toString().trim();
+    if (!code) {
+        renderEmptyBadgeState();
+        return;
+    }
+    currentBadgeCode = code;
+
+    const studentName = badgeData.studente || (State.data && State.data.utente && State.data.utente.name) || 'Studente';
+    const nameEl = $('badge-student-name');
+    if (nameEl) nameEl.textContent = studentName;
+
+    const photoUrl = badgeData.foto || (State.data && State.data.utente && State.data.utente.foto);
+    const photoEl = $('badge-student-photo');
+    const iconEl = $('badge-student-icon');
+    if (photoEl && iconEl) {
+        if (photoUrl) {
+            photoEl.src = photoUrl;
+            photoEl.style.display = 'block';
+            iconEl.style.display = 'none';
+        } else {
+            photoEl.style.display = 'none';
+            iconEl.style.display = 'block';
+        }
+    }
+
+    const valEl = $('badge-code-val');
+    if (valEl) valEl.textContent = code;
+
+    const modalValEl = $('barcode-modal-value');
+    if (modalValEl) modalValEl.textContent = code;
+
+    renderBarcodes(code);
+}
+
+function renderBarcodes(code) {
+    if (!code) return;
+    if (typeof JsBarcode === 'undefined') {
+        setTimeout(() => renderBarcodes(code), 100);
+        return;
+    }
+
+    try {
+        const cardSvg = document.getElementById('barcode-container');
+        if (cardSvg) {
+            JsBarcode(cardSvg, code, {
+                format: "CODE128",
+                lineColor: "#000000",
+                width: 3.5,
+                height: 110,
+                displayValue: true,
+                fontOptions: "bold",
+                fontSize: 18,
+                text: code,
+                margin: 10,
+                background: "#ffffff"
+            });
+            cardSvg.removeAttribute('height');
+            cardSvg.removeAttribute('width');
+        }
+
+        const modalSvg = document.getElementById('barcode-modal-container');
+        if (modalSvg) {
+            JsBarcode(modalSvg, code, {
+                format: "CODE128",
+                lineColor: "#000000",
+                width: 5,
+                height: 160,
+                displayValue: true,
+                fontOptions: "bold",
+                fontSize: 22,
+                text: code,
+                margin: 14,
+                background: "#ffffff"
+            });
+            modalSvg.removeAttribute('height');
+            modalSvg.removeAttribute('width');
+        }
+    } catch (e) {
+        console.error('Errore generazione codice a barre:', e);
+    }
+}
+
+function renderEmptyBadgeState() {
+    const valEl = $('badge-code-val');
+    if (valEl) valEl.textContent = 'Nessun codice disponibile';
+}
+
+function openBarcodeModal() {
+    const modal = $('barcode-modal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+
+    isBarcodeRotated = (window.innerHeight > window.innerWidth);
+    applyBarcodeRotation();
+}
+
+function closeBarcodeModal() {
+    const modal = $('barcode-modal');
+    if (!modal) return;
+    modal.style.display = 'none';
+    document.body.style.overflow = 'auto';
+}
+
+function toggleBarcodeRotation() {
+    isBarcodeRotated = !isBarcodeRotated;
+    applyBarcodeRotation();
+}
+
+function applyBarcodeRotation() {
+    const content = $('barcode-modal-content');
+    if (!content) return;
+
+    if (isBarcodeRotated) {
+        content.style.transform = 'rotate(90deg)';
+        content.style.transformOrigin = 'center center';
+        content.style.width = '75vh';
+        content.style.maxWidth = '80vh';
+    } else {
+        content.style.transform = 'none';
+        content.style.width = '90%';
+        content.style.maxWidth = '640px';
+    }
+}
+
+function copyBadgeCode() {
+    if (!currentBadgeCode) {
+        showToast('Nessun codice tessera da copiare.', 'warning');
+        return;
+    }
+    const feedback = () => {
+        showToast(`Codice tessera ${currentBadgeCode} copiato!`, 'success');
+        const icon = $('copy-badge-icon');
+        const text = $('copy-badge-text');
+        if (icon && text) {
+            icon.className = 'fa-solid fa-check';
+            text.textContent = 'Copiato!';
+            setTimeout(() => {
+                icon.className = 'fa-regular fa-copy';
+                text.textContent = 'Copia Codice';
+            }, 2000);
+        }
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(currentBadgeCode).then(feedback).catch(() => {
+            feedback();
+        });
+    } else {
+        feedback();
+    }
+}
+
+async function refreshBadge(showNotification = true) {
+    const icon = $('badge-refresh-icon');
+    if (icon) icon.classList.add('fa-spin');
+
+    try {
+        const res = await fetch('/api/badge');
+        const data = await res.json();
+        if (data.success && data.badge) {
+            if (State.data) {
+                State.data.badge = data.badge;
+            }
+            populateBadge(data.badge);
+            if (showNotification) showToast('Codice tessera mensa aggiornato!', 'success');
+        } else {
+            if (showNotification) showToast(data.error || 'Impossibile aggiornare la tessera.', 'error');
+        }
+    } catch (e) {
+        console.error('Errore aggiornamento badge:', e);
+        if (showNotification) showToast('Errore di connessione.', 'error');
+    } finally {
+        if (icon) icon.classList.remove('fa-spin');
+    }
+}
+
+document.addEventListener('click', function(e) {
+    const modal = $('barcode-modal');
+    if (modal && e.target === modal) {
+        closeBarcodeModal();
+    }
+});
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' || e.keyCode === 27) {
+        closeBarcodeModal();
+    }
+});
+
+window.addEventListener('resize', function() {
+    const modal = $('barcode-modal');
+    if (modal && modal.style.display === 'flex') {
+        applyBarcodeRotation();
+    }
+});
+
+window.initBadgeView = initBadgeView;
+window.populateBadge = populateBadge;
+window.openBarcodeModal = openBarcodeModal;
+window.closeBarcodeModal = closeBarcodeModal;
+window.toggleBarcodeRotation = toggleBarcodeRotation;
+window.copyBadgeCode = copyBadgeCode;
+window.refreshBadge = refreshBadge;
 
 
 

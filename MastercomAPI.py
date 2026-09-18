@@ -704,3 +704,61 @@ class MastercomAPI:
         }
         res = self._safe_request('corsi', extra_files=extra)
         return res is not None
+
+    def get_badge(self):
+        """
+        Recupera il codice a barre per la tessera mensa e il badge dello studente.
+        Interroga anche _safe_request('badge') con i parametri ufficiali Mastercom.
+        """
+        if not self.data_session:
+            return {}
+
+        badge_code = ""
+
+        # 1. Esegui la richiesta form-data per lo stato 'badge' come da specifica Mastercom
+        try:
+            self._safe_request('badge')
+        except Exception:
+            pass
+
+        # 2. Estrazione badgeValue dalla dashboard
+        try:
+            payload = {
+                'form_stato': 'studente',
+                'stato_principale': 'home',
+                'current_user': self.data_session.get('current_user', ''),
+                'current_key': self.data_session.get('current_key', ''),
+                'db_key': self.data_session.get('db_key', ''),
+                'tipo_utente': 'studente',
+                'header': 'NO'
+            }
+            dash = self.session.post(self.url, data=payload, timeout=10)
+            m = re.search(r"var\s+badgeValue\s*=\s*['\"]([^'\"]+)['\"]", dash.text)
+            if m:
+                badge_code = m.group(1).strip()
+        except Exception:
+            pass
+
+        # Fallback 1: cerca badgeValue in qualsiasi risposta precedente
+        if not badge_code:
+            try:
+                res = self._safe_request('badge')
+                if res and res.text:
+                    m = re.search(r"badgeValue\s*=\s*['\"]([^'\"]+)['\"]", res.text)
+                    if m:
+                        badge_code = m.group(1).strip()
+            except Exception:
+                pass
+
+        # Fallback 2: identificativo studente
+        if not badge_code and self.data_session.get("current_user"):
+            badge_code = str(self.data_session.get("current_user", "")).strip()
+
+        user_info = self.data_session.get("user_info", {})
+        return {
+            "codice": badge_code,
+            "formato": "CODE128",
+            "studente": user_info.get("name", "Studente"),
+            "foto": user_info.get("foto", None),
+            "current_user": self.data_session.get("current_user", "")
+        }

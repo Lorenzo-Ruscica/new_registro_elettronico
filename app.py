@@ -325,6 +325,7 @@ def fetch_data_sequential(api):
         ("notizie", api.get_notizie),
         ("orario", api.get_orario),
         ("corsi", api.get_corsi),
+        ("badge", api.get_badge),
     ]:
         try:
             data[key] = fetch_fn()
@@ -1436,6 +1437,39 @@ def toggle_corso():
         
     success = api.toggle_corso(id_corso, action)
     return jsonify({"success": success})
+
+@app.route("/api/badge", methods=["GET"])
+def get_badge_route():
+    if 'user' not in session or 'password' not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+
+    user = session['user']
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+
+    cached_data, _ = get_cached_user_data(user_hash)
+    if cached_data and cached_data.get("badge") and cached_data["badge"].get("codice"):
+        return jsonify({
+            "success": True,
+            "badge": cached_data["badge"]
+        })
+
+    api = GLOBAL_API.get(user)
+    if not api or not getattr(api, "data_session", None):
+        api = MastercomAPI(user, session['password'])
+        if not api.login():
+            return jsonify({"error": "Sessione scaduta"}), 401
+        GLOBAL_API[user] = api
+
+    badge_data = api.get_badge()
+    if cached_data:
+        cached_data["badge"] = badge_data
+        save_user_data(user_hash, cached_data)
+        GLOBAL_CACHE[user] = cached_data
+
+    return jsonify({
+        "success": True,
+        "badge": badge_data
+    })
 
 @app.route("/api/logout", methods=["POST"])
 def logout():
