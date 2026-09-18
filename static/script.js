@@ -915,9 +915,42 @@ function populateDashboard(data) {
     
     const agendaEl = $('dash-agenda');
     agendaEl.innerHTML = '';
-    const items = data.agenda.slice(0, 5);
+
+    const today = new Date();
+    const todayTs = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+
+    // Filtra solo gli impegni di oggi e successivi (esclude quelli già passati)
+    const upcomingAgenda = (data.agenda || []).filter(a => {
+        if (!a || !a.data) return false;
+        const d = parseDateIT(a.data);
+        if (isNaN(d.getTime())) return true; // se la data non è determinabile, mantieni per sicurezza
+        const eventTs = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        return eventTs >= todayTs;
+    });
+
+    // Ordina in modo cronologico crescente (oggi -> domani -> giorni successivi)
+    upcomingAgenda.sort((a, b) => {
+        const da = parseDateIT(a.data);
+        const db = parseDateIT(b.data);
+        const ta = isNaN(da.getTime()) ? Infinity : new Date(da.getFullYear(), da.getMonth(), da.getDate()).getTime();
+        const tb = isNaN(db.getTime()) ? Infinity : new Date(db.getFullYear(), db.getMonth(), db.getDate()).getTime();
+        return ta - tb;
+    });
+
+    // Deduplica impegni identici (stesso titolo, data e orario)
+    const seen = new Set();
+    const uniqueUpcoming = [];
+    for (const a of upcomingAgenda) {
+        const key = `${(a.titolo || '').trim()}|${(a.data || '').trim()}|${(a.orario || '').trim()}`;
+        if (!seen.has(key)) {
+            seen.add(key);
+            uniqueUpcoming.push(a);
+        }
+    }
+
+    const items = uniqueUpcoming.slice(0, 5);
     if (!items.length) {
-        agendaEl.innerHTML = `<li>${emptyStateHTML('fa-regular fa-calendar-days', 'Nessun impegno', 'L\'agenda è vuota, nessun evento programmato.')}</li>`;
+        agendaEl.innerHTML = `<li>${emptyStateHTML('fa-regular fa-calendar-check', 'Nessun impegno imminente', 'Non ci sono verifiche o eventi in programma per i prossimi giorni.')}</li>`;
     } else {
         items.forEach(a => {
             const isVerifica = /ver/i.test(a.tipo);
@@ -1174,6 +1207,18 @@ function renderAgenda(agenda, filter) {
 function parseDateIT(str) {
     if (!str) return new Date(NaN);
     str = String(str).trim();
+    if (/^oggi$/i.test(str)) {
+        const d = new Date();
+        d.setHours(0, 0, 0, 0);
+        return d;
+    }
+    if (/^domani$/i.test(str)) {
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        d.setHours(0, 0, 0, 0);
+        return d;
+    }
+    str = str.replace(/^oggi\s+/i, '');
     // 1. Formato ISO: YYYY-MM-DD
     const iso = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
     if (iso) {
