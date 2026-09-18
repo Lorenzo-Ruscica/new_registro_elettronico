@@ -14,6 +14,7 @@ import urllib.parse
 import subprocess
 import tempfile
 import shutil
+import uuid
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, date, time as dtime, timedelta
@@ -167,6 +168,19 @@ def init_db():
                     created_at TEXT DEFAULT (datetime('now','localtime'))
                 )
             """)
+            # Registro storico notifiche push inviate (deduplicazione assoluta persistente)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS sent_notifications (
+                    notification_id TEXT PRIMARY KEY,
+                    user_hash       TEXT NOT NULL,
+                    category        TEXT NOT NULL,
+                    item_key        TEXT NOT NULL,
+                    title           TEXT,
+                    sent_at         TEXT DEFAULT (datetime('now','localtime'))
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notif_user ON sent_notifications(user_hash)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notif_item ON sent_notifications(item_key)")
             conn.commit()
     except Exception as e:
         app.logger.warning(f"Inizializzazione DB protetta: {e}")
@@ -370,9 +384,124 @@ def _execute_onesignal_request(url: str, payload: dict, rest_key: str):
 
     return last_res
 
-def send_push_notification(user_hash: str, title: str, message: str, data_payload: dict = None):
+NAMESPACE_EDUTRACK_NOTIF = uuid.UUID('6ba7b810-9dad-11d1-80b4-00c04fd430c8')
+
+def get_item_category(cat: str, itm: dict = None) -> str:
+    if cat == "argomenti":
+        return "compito" if (itm and itm.get("tipo") == "assegnazione") else "argomento"
+    mapping = {
+        "voti": "voto",
+        "agenda": "agenda",
+        "notizie": "notizia",
+        "assenze": "assenza",
+        "note": "nota"
+    }
+    return mapping.get(cat, cat)
+
+def build_item_key(user_hash: str, category: str, itm: dict) -> str:
+    if not isinstance(itm, dict):
+        return ""
+    if category == "voto":
+        return f"{user_hash}:voto:{itm.get('materia', '').strip()}:{itm.get('data', '').strip()}:{str(itm.get('voto', '')).strip()}:{itm.get('descrizione', '').strip()}"
+    elif category == "compito":
+        return f"{user_hash}:compito:{itm.get('materia', '').strip()}:{itm.get('data', '').strip()}:{itm.get('contenuto', '').strip()}"
+    elif category == "argomento":
+        return f"{user_hash}:argomento:{itm.get('materia', '').strip()}:{itm.get('data', '').strip()}:{itm.get('contenuto', '').strip()}:{itm.get('docente', '').strip()}"
+    elif category == "agenda":
+        return f"{user_hash}:agenda:{itm.get('data', '').strip()}:{itm.get('titolo', '').strip()}:{itm.get('orario', '').strip()}:{itm.get('docente', '').strip()}"
+    elif category == "notizia":
+        nid = str(itm.get('id_tread') or itm.get('id') or itm.get('oggetto', '')).strip()
+        return f"{user_hash}:notizia:{nid}:{itm.get('data', '').strip()}"
+    elif category == "assenza":
+        return f"{user_hash}:assenza:{itm.get('data', '').strip()}:{itm.get('tipo', '').strip()}:{itm.get('descrizione', '').strip()}"
+    elif category == "nota":
+        return f"{user_hash}:nota:{itm.get('contenuto', '').strip()}"
+    return ""
+
+def build_item_uuid(item_key: str) -> str:
+    return str(uuid.uuid5(NAMESPACE_EDUTRACK_NOTIF, item_key))
+
+ITALIAN_MONTHS_MAP = {
+    'gen': 1, 'gennaio': 1,
+    'feb': 2, 'febbraio': 2,
+    'mar': 3, 'marzo': 3,
+    'apr': 4, 'aprile': 4,
+    'mag': 5, 'maggio': 5,
+    'giu': 6, 'giugno': 6,
+    'lug': 7, 'luglio': 7,
+    'ago': 8, 'agosto': 8,
+    'set': 9, 'settembre': 9,
+    'ott': 10, 'ottobre': 10,
+    'nov': 11, 'novembre': 11,
+    'dic': 12, 'dicembre': 12
+}
+
+def parse_item_date(data_str: str):
+    if not data_str:
+        return None
+    s = str(data_str).strip().lower()
+    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y', '%d/%m/%y'):
+        try:
+            m = re.search(r'\d{1,4}[/-]\d{1,2}[/-]\d{2,4}', s)
+            if m:
+                return datetime.strptime(m.group(0), fmt).date()
+        except ValueError:
+            pass
+    m = re.search(r'(\d{1,2})\s+([a-z]{3,9})', s)
+    if m:
+        try:
+            day = int(m.group(1))
+            mon_str = m.group(2)
+            month = ITALIAN_MONTHS_MAP.get(mon_str)
+            if month:
+                today = datetime.now().date()
+                year = today.year
+                d = datetime(year, month, day).date()
+                if (d - today).days > 180:
+                    d = datetime(year - 1, month, day).date()
+                return d
+        except Exception:
+            pass
+    return None
+
+def is_item_too_old(data_str: str, max_days: int = 14) -> bool:
+    if not data_str:
+        return False
+    d = parse_item_date(data_str)
+    if not d:
+        return False
+    today = datetime.now().date()
+    return d < (today - timedelta(days=max_days))
+
+def is_notification_already_sent(user_hash: str, item_key: str, in_memory_keys: set = None) -> bool:
+    if in_memory_keys and item_key in in_memory_keys:
+        return True
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM sent_notifications WHERE item_key = ? OR notification_id = ?",
+                (item_key, item_key)
+            ).fetchone()
+            if row:
+                return True
+    except Exception as e:
+        app.logger.warning(f"Errore verifica sent_notifications: {e}")
+    return False
+
+def mark_notification_sent(user_hash: str, notification_id: str, category: str, item_key: str, title: str):
+    try:
+        with get_db() as conn:
+            conn.execute("""
+                INSERT OR IGNORE INTO sent_notifications (notification_id, user_hash, category, item_key, title, sent_at)
+                VALUES (?, ?, ?, ?, ?, datetime('now','localtime'))
+            """, (notification_id, user_hash, category, item_key, title))
+            conn.commit()
+    except Exception as e:
+        app.logger.warning(f"Errore registrazione sent_notification: {e}")
+
+def send_push_notification(user_hash: str, title: str, message: str, data_payload: dict = None, idempotency_key: str = None, collapse_id: str = None):
     """
-    Invia una notifica push tramite le REST API di OneSignal a un singolo utente.
+    Invia una notifica push tramite le REST API di OneSignal a un singolo utente con supporto a idempotency_key.
     """
     onesignal_app_id = _clean_onesignal_val(os.environ.get("ONESIGNAL_APP_ID", ""))
     onesignal_rest_key = _clean_onesignal_val(os.environ.get("ONESIGNAL_REST_KEY", ""))
@@ -393,6 +522,10 @@ def send_push_notification(user_hash: str, title: str, message: str, data_payloa
     }
     if data_payload:
         payload["data"] = data_payload
+    if idempotency_key:
+        payload["idempotency_key"] = idempotency_key
+    if collapse_id:
+        payload["collapse_id"] = collapse_id
 
     try:
         res = _execute_onesignal_request(url, payload, onesignal_rest_key)
@@ -704,6 +837,19 @@ def get_all_data():
     now = time.time()
     fresh_data["timestamp"] = now
     fresh_data["last_sync"] = now
+
+    # Preserva e arricchisci _sent_keys per evitare che elementi già sincronizzati vengano notificati dal cron
+    sent_keys = set(cached_data.get("_sent_keys", [])) if (cached_data and isinstance(cached_data, dict)) else set()
+    for cat in ("voti", "argomenti", "agenda", "notizie", "assenze", "note"):
+        for itm in fresh_data.get(cat, []):
+            if isinstance(itm, dict):
+                c_type = get_item_category(cat, itm)
+                k = build_item_key(user_hash, c_type, itm)
+                if k:
+                    sent_keys.add(k)
+                    mark_notification_sent(user_hash, build_item_uuid(k), c_type, k, "Synced in app")
+    fresh_data["_sent_keys"] = list(sent_keys)
+
     GLOBAL_CACHE[user] = fresh_data
     save_user_data(user_hash, fresh_data)
 
@@ -791,8 +937,29 @@ def cron_check_updates():
 
                 old_data, _ = get_cached_user_data(user_hash)
 
+                # Set di chiavi già notificate o viste in precedenza (deduplicazione persistente)
+                old_sent_keys = set(old_data.get("_sent_keys", [])) if (old_data and isinstance(old_data, dict)) else set()
+                try:
+                    with get_db() as conn:
+                        rows = conn.execute("SELECT item_key FROM sent_notifications WHERE user_hash = ?", (user_hash,)).fetchall()
+                        for r in rows:
+                            old_sent_keys.add(r[0])
+                except Exception:
+                    pass
+
+                current_sent_keys = set(old_sent_keys)
+
                 # Se old_data non esiste (primo snapshot dello studente), memorizziamo senza spammare
                 if not old_data:
+                    for cat in ("voti", "argomenti", "agenda", "notizie", "assenze", "note"):
+                        for itm in fresh_data.get(cat, []):
+                            if isinstance(itm, dict):
+                                c_type = get_item_category(cat, itm)
+                                k = build_item_key(user_hash, c_type, itm)
+                                if k:
+                                    current_sent_keys.add(k)
+                                    mark_notification_sent(user_hash, build_item_uuid(k), c_type, k, "Historical seed")
+                    fresh_data["_sent_keys"] = list(current_sent_keys)
                     save_user_data(user_hash, fresh_data)
                     GLOBAL_CACHE[username] = fresh_data
                     continue
@@ -830,6 +997,25 @@ def cron_check_updates():
                         str(v.get("voto", "")),
                         v.get("descrizione", "")
                     )
+                    item_key = build_item_key(user_hash, "voto", v)
+                    item_uuid = build_item_uuid(item_key)
+
+                    # Se già notificato in passato, NON rimandare mai più
+                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                        continue
+
+                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
+                    if is_item_too_old(v.get("data", "")):
+                        mark_notification_sent(user_hash, item_uuid, "voto", item_key, "Archived old vote")
+                        current_sent_keys.add(item_key)
+                        continue
+
+                    # Se era già presente nel vecchio snapshot, è storico: archivialo
+                    if v_key in old_voti_set:
+                        mark_notification_sent(user_hash, item_uuid, "voto", item_key, "Already in old snapshot")
+                        current_sent_keys.add(item_key)
+                        continue
+
                     if v_key not in old_voti_set:
                         materia = v.get("materia", "Materia")
                         voto_val = str(v.get("voto", ""))
@@ -842,10 +1028,15 @@ def cron_check_updates():
                                 user_hash,
                                 title,
                                 message,
-                                data_payload={"view": "voti", "materia": materia}
+                                data_payload={"view": "voti", "materia": materia},
+                                idempotency_key=item_uuid,
+                                collapse_id=f"{user_hash}_voto"
                             )
                             notifications_count += 1
                         
+                        mark_notification_sent(user_hash, item_uuid, "voto", item_key, title)
+                        current_sent_keys.add(item_key)
+
                         notified_items.append({
                             "type": "voto",
                             "user_hash": user_hash,
@@ -877,6 +1068,26 @@ def cron_check_updates():
                         a.get("contenuto", ""),
                         tipo_arg
                     )
+                    category_name = "compito" if tipo_arg == "assegnazione" else "argomento"
+                    item_key = build_item_key(user_hash, category_name, a)
+                    item_uuid = build_item_uuid(item_key)
+
+                    # Se già notificato in passato, NON rimandare mai più
+                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                        continue
+
+                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
+                    if is_item_too_old(a.get("data", "")):
+                        mark_notification_sent(user_hash, item_uuid, category_name, item_key, "Archived old assignment")
+                        current_sent_keys.add(item_key)
+                        continue
+
+                    # Se era già presente nel vecchio snapshot, è storico: archivialo
+                    if a_key in old_argomenti_set:
+                        mark_notification_sent(user_hash, item_uuid, category_name, item_key, "Already in old snapshot")
+                        current_sent_keys.add(item_key)
+                        continue
+
                     if a_key not in old_argomenti_set:
                         materia = a.get("materia", "Materia")
                         data_str = a.get("data", "").strip()
@@ -900,9 +1111,14 @@ def cron_check_updates():
                                 user_hash,
                                 title,
                                 message,
-                                data_payload={"view": "compiti", "materia": materia}
+                                data_payload={"view": "compiti", "materia": materia},
+                                idempotency_key=item_uuid,
+                                collapse_id=f"{user_hash}_{item_type}"
                             )
                             notifications_count += 1
+
+                        mark_notification_sent(user_hash, item_uuid, item_type, item_key, title)
+                        current_sent_keys.add(item_key)
 
                         notified_items.append({
                             "type": item_type,
@@ -934,6 +1150,25 @@ def cron_check_updates():
                         ag.get("tipo", ""),
                         ag.get("docente", "")
                     )
+                    item_key = build_item_key(user_hash, "agenda", ag)
+                    item_uuid = build_item_uuid(item_key)
+
+                    # Se già notificato in passato, NON rimandare mai più
+                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                        continue
+
+                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
+                    if is_item_too_old(ag.get("data", "")):
+                        mark_notification_sent(user_hash, item_uuid, "agenda", item_key, "Archived old agenda")
+                        current_sent_keys.add(item_key)
+                        continue
+
+                    # Se era già presente nel vecchio snapshot, è storico: archivialo
+                    if ag_key in old_agenda_set:
+                        mark_notification_sent(user_hash, item_uuid, "agenda", item_key, "Already in old snapshot")
+                        current_sent_keys.add(item_key)
+                        continue
+
                     if ag_key not in old_agenda_set:
                         data_ag = ag.get("data", "").strip()
                         titolo_ag = ag.get("titolo", "Nuovo Evento").strip()
@@ -955,9 +1190,14 @@ def cron_check_updates():
                                 user_hash,
                                 title,
                                 message,
-                                data_payload={"view": "agenda", "data": data_ag}
+                                data_payload={"view": "agenda", "data": data_ag},
+                                idempotency_key=item_uuid,
+                                collapse_id=f"{user_hash}_agenda"
                             )
                             notifications_count += 1
+
+                        mark_notification_sent(user_hash, item_uuid, "agenda", item_key, title)
+                        current_sent_keys.add(item_key)
 
                         notified_items.append({
                             "type": "agenda",
@@ -987,6 +1227,25 @@ def cron_check_updates():
                         n.get("mittente", ""),
                         n.get("data", "")
                     )
+                    item_key = build_item_key(user_hash, "notizia", n)
+                    item_uuid = build_item_uuid(item_key)
+
+                    # Se già notificato in passato, NON rimandare mai più
+                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                        continue
+
+                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
+                    if is_item_too_old(n.get("data", "")):
+                        mark_notification_sent(user_hash, item_uuid, "notizia", item_key, "Archived old notice")
+                        current_sent_keys.add(item_key)
+                        continue
+
+                    # Se era già presente nel vecchio snapshot, è storico: archivialo
+                    if n_key in old_notizie_set:
+                        mark_notification_sent(user_hash, item_uuid, "notizia", item_key, "Already in old snapshot")
+                        current_sent_keys.add(item_key)
+                        continue
+
                     if n_key not in old_notizie_set:
                         mittente = n.get("mittente", "Scuola").strip()
                         oggetto = n.get("oggetto", "Nuova Comunicazione").strip()
@@ -1000,9 +1259,14 @@ def cron_check_updates():
                                 user_hash,
                                 title,
                                 message,
-                                data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")}
+                                data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")},
+                                idempotency_key=item_uuid,
+                                collapse_id=f"{user_hash}_notizia"
                             )
                             notifications_count += 1
+
+                        mark_notification_sent(user_hash, item_uuid, "notizia", item_key, title)
+                        current_sent_keys.add(item_key)
 
                         notified_items.append({
                             "type": "notizia",
@@ -1032,6 +1296,25 @@ def cron_check_updates():
                         ass.get("tipo", ""),
                         ass.get("descrizione", "")
                     )
+                    item_key = build_item_key(user_hash, "assenza", ass)
+                    item_uuid = build_item_uuid(item_key)
+
+                    # Se già notificato in passato, NON rimandare mai più
+                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                        continue
+
+                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
+                    if is_item_too_old(ass.get("data", "")):
+                        mark_notification_sent(user_hash, item_uuid, "assenza", item_key, "Archived old absence")
+                        current_sent_keys.add(item_key)
+                        continue
+
+                    # Se era già presente nel vecchio snapshot, è storico: archivialo
+                    if ass_key in old_assenze_set:
+                        mark_notification_sent(user_hash, item_uuid, "assenza", item_key, "Already in old snapshot")
+                        current_sent_keys.add(item_key)
+                        continue
+
                     if ass_key not in old_assenze_set:
                         tipo_ass = ass.get("tipo", "Assenza").strip()
                         data_ass = ass.get("data", "").strip()
@@ -1048,9 +1331,14 @@ def cron_check_updates():
                                 user_hash,
                                 title,
                                 message,
-                                data_payload={"view": "assenze"}
+                                data_payload={"view": "assenze"},
+                                idempotency_key=item_uuid,
+                                collapse_id=f"{user_hash}_assenza"
                             )
                             notifications_count += 1
+
+                        mark_notification_sent(user_hash, item_uuid, "assenza", item_key, title)
+                        current_sent_keys.add(item_key)
 
                         notified_items.append({
                             "type": "assenza",
@@ -1072,6 +1360,19 @@ def cron_check_updates():
                     if not isinstance(nt, dict):
                         continue
                     testo_nota = nt.get("contenuto", "").strip()
+                    item_key = build_item_key(user_hash, "nota", nt)
+                    item_uuid = build_item_uuid(item_key)
+
+                    # Se già notificato in passato, NON rimandare mai più
+                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                        continue
+
+                    # Se era già presente nel vecchio snapshot, è storico: archivialo
+                    if testo_nota in old_note_set:
+                        mark_notification_sent(user_hash, item_uuid, "nota", item_key, "Already in old snapshot")
+                        current_sent_keys.add(item_key)
+                        continue
+
                     if testo_nota and testo_nota not in old_note_set:
                         title = "Nuova Nota Disciplinare"
                         message = testo_nota[:120] + ("..." if len(testo_nota) > 120 else "")
@@ -1081,9 +1382,14 @@ def cron_check_updates():
                                 user_hash,
                                 title,
                                 message,
-                                data_payload={"view": "note"}
+                                data_payload={"view": "note"},
+                                idempotency_key=item_uuid,
+                                collapse_id=f"{user_hash}_nota"
                             )
                             notifications_count += 1
+
+                        mark_notification_sent(user_hash, item_uuid, "nota", item_key, title)
+                        current_sent_keys.add(item_key)
 
                         notified_items.append({
                             "type": "nota",
@@ -1092,7 +1398,8 @@ def cron_check_updates():
                             "sent": allow_note
                         })
 
-                # Aggiornamento cache e database con il nuovo snapshot
+                # Aggiornamento cache e database con il nuovo snapshot e la lista _sent_keys
+                fresh_data["_sent_keys"] = list(current_sent_keys)
                 save_user_data(user_hash, fresh_data)
                 GLOBAL_CACHE[username] = fresh_data
 
