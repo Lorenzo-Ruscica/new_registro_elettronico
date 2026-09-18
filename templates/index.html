@@ -1244,22 +1244,53 @@
                         </button>
                     </div>
                     
-                    <!-- v1.6.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
+                    <!-- v1.8.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
                     <div class="card" style="margin-bottom: 24px; border: 1.5px solid #2563eb; background: linear-gradient(135deg, rgba(37,99,235,0.08) 0%, var(--c-surface) 100%); padding: 24px; border-radius: var(--radius-m); box-shadow: 0 6px 24px rgba(37, 99, 235, 0.12);">
                         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.6.0 (Smart Sync v2 &amp; Live Auto-Refresh)</h3>
+                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.8.0 (Tessera Mensa Digitale &amp; Topbar Polish)</h3>
                             </div>
                             <span class="badge" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; font-weight: 800; padding: 5px 12px; font-size: 0.75rem; border-radius: 6px; letter-spacing: 0.4px;"><i class="fa-solid fa-circle-check" style="margin-right: 4px; font-size: 0.7rem;"></i>ATTUALE</span>
                         </div>
-                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Accesso veloce rinnovato, auto-refresh su notifiche push e ritorno in primo piano, pulsante sync dedicato</p>
+                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Badge mensa con codice a barre CODE128, scansione ingrandita a 90° su mobile e accesso rapido al Feedback</p>
                         <ul style="color: var(--c-text); font-size: 0.92rem; line-height: 1.65; list-style-type: disc; padding-left: 18px;">
-                            <li style="margin-bottom: 6px;"><strong>Risoluzione Stale Data su Accesso Veloce:</strong> Risolto definitivamente il problema dei dati bloccati alla vecchia cache. All'avvio dell'app i dati vengono caricati istantaneamente (0ms) e aggiornati fluidamente in background con le ultime novità da Mastercom.</li>
-                            <li style="margin-bottom: 6px;"><strong>Aggiornamento Istantaneo da Notifica Push (OneSignal):</strong> Cliccando su qualsiasi notifica push, l'app naviga direttamente alla sezione interessata e avvia all'istante una sincronizzazione forzata in background per mostrare subito il nuovo voto o compito.</li>
-                            <li style="margin-bottom: 6px;"><strong>Pulsante di Sincronizzazione Rapida nella Topbar:</strong> Introdotto un nuovo tasto dedicato nella barra superiore con icona animata e stato dinamico per forzare un refresh manuale in qualunque momento.</li>
-                            <li style="margin-bottom: 6px;"><strong>Riconnessione Automatica al Rientro nell'App (Resume Sync):</strong> Rilevamento automatico del ritorno dell'app in primo piano (<code>visibilitychange</code> e <code>window focus</code>) per sincronizzare il registro se l'ultimo aggiornamento risale a più di 2 minuti fa.</li>
-                            <li style="margin-bottom: 6px;"><strong>Scraping Ultra-Resiliente &amp; Vercel Serverless Optimization:</strong> Protezione con fallback selettivo per ogni singolo modulo del registro (voti, compiti, agenda, assenze) ed estensione del timeout di esecuzione su Vercel a 60 secondi nella regione europea <code>fra1</code> a bassissima latenza.</li>
-                            <li style="margin-bottom: 6px;"><strong>Notifiche Toast Intelligenti:</strong> Rilevamento automatico delle novità rispetto alla sessione precedente con avviso non invasivo <em>"✨ Dati aggiornati dal registro"</em>.</li>
+                            <li style="margin-bottom: 6px;"><strong>Nuova Sezione Tessera Mensa:</strong> Integrazione completa del tesserino scolastico con estrazione automatica del codice badge e foto studente dai server Mastercom, accessibile sia online che offline.</li>
+                            <li style="margin-bottom: 6px;"><strong>Codice a Barre CODE128 Vettoriale:</strong> Generazione client-side in formato standard CODE128 ad altissimo contrasto per garantire la compatibilità con tutti i lettori ottici e totem dell'Istituto Agnelli.</li>
+                            <li style="margin-bottom: 6px;"><strong>Ingrandimento per Scanner con Rotazione Automatica a 90° su Mobile:</strong> Toccando <em>"Ingrandisci per Scanner"</em>, il pop-up su smartphone ruota automaticamente in orizzontale estendendosi per oltre l'80% dell'altezza dello schermo, rendendo il codice a barre gigante e istantaneamente scansionabile.</li>
+                            <li style="margin-bottom: 6px;"><strong>Navigazione Ottimizzata nella Sidebar e nel Menu Mobile:</strong> Posizionamento naturale della Tessera Mensa subito sotto ad <em>Assenze</em> nella barra laterale e subito dopo <em>Monitoraggio</em> nel menu mobile "Altro" (con griglia 3x3 perfetta).</li>
+                            <li style="margin-bottom: 6px;"><strong>Nuovo Pulsante Feedback in Topbar:</strong> Il pulsante Feedback è ora collocato in cima allo schermo accanto al tasto EduTrack AI, per inviare segnalazioni e suggerimenti in 1 solo tap da qualsiasi schermata.</li>
+                            <li style="margin-bottom: 6px;"><strong>Raffinamento Grafico e UX:</strong> Rimosse le diciture ridondanti, pulsante di aggiornamento manuale con feedback visivo e chiusura rapida del modale con un tocco sullo sfondo oscurato.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.7.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.7.0 (Zero-Duplicate Push &amp; Calendar Pro)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Deduplicazione assoluta notifiche push, supporto nativo Apple Calendar (.ics) e layout calendario edge-to-edge</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Zero Notifiche Duplicate (Idempotency Key):</strong> Riscritto il motore cron delle notifiche push con persistenza crittografica dello storico sul database. Una volta inviato un avviso (per voti, circolari, compiti o assenze), non viene mai più reinviato.</li>
+                            <li><strong>Supporto Apple Calendar One-Click:</strong> Nuovo pulsante dedicato per esportare istantaneamente qualsiasi impegno o lezione direttamente nell'app Calendario di iOS, iPadOS e macOS tramite file <code>.ics</code> generato al volo.</li>
+                            <li><strong>Dettagli Lezioni Arricchiti nel Calendario:</strong> Ogni evento esportato include orari precisi di inizio/fine lezione e la descrizione completa nel formato <em>"Lezione: MATERIA - Dettagli"</em>.</li>
+                            <li><strong>Layout Calendario Edge-to-Edge:</strong> Riprogettato lo spazio orizzontale eliminando i vuoti laterali su tablet e desktop, ottimizzando la leggibilità degli impegni quotidiani e settimanali.</li>
+                            <li><strong>Ottimizzazione Build Vercel:</strong> Risolto il conflitto tra configurazioni di build e funzioni serverless, garantendo deployment ultra-rapidi e stabilità del backend.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.6.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.6.0 (Smart Sync v2 &amp; Live Auto-Refresh)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Accesso veloce rinnovato, auto-refresh su notifiche push e ritorno in primo piano, pulsante sync dedicato</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Risoluzione Stale Data su Accesso Veloce:</strong> Risolto definitivamente il problema dei dati bloccati alla vecchia cache. All'avvio dell'app i dati vengono caricati istantaneamente (0ms) e aggiornati fluidamente in background con le ultime novità da Mastercom.</li>
+                            <li><strong>Aggiornamento Istantaneo da Notifica Push (OneSignal):</strong> Cliccando su qualsiasi notifica push, l'app naviga direttamente alla sezione interessata e avvia all'istante una sincronizzazione forzata in background per mostrare subito il nuovo voto o compito.</li>
+                            <li><strong>Pulsante di Sincronizzazione Rapida nella Topbar:</strong> Introdotto un nuovo tasto dedicato nella barra superiore con icona animata e stato dinamico per forzare un refresh manuale in qualunque momento.</li>
+                            <li><strong>Riconnessione Automatica al Rientro nell'App (Resume Sync):</strong> Rilevamento automatico del ritorno dell'app in primo piano (<code>visibilitychange</code> e <code>window focus</code>) per sincronizzare il registro se l'ultimo aggiornamento risale a più di 2 minuti fa.</li>
+                            <li><strong>Scraping Ultra-Resiliente &amp; Vercel Serverless Optimization:</strong> Protezione con fallback selettivo per ogni singolo modulo del registro (voti, compiti, agenda, assenze) ed estensione del timeout di esecuzione su Vercel a 60 secondi nella regione europea <code>fra1</code> a bassissima latenza.</li>
+                            <li><strong>Notifiche Toast Intelligenti:</strong> Rilevamento automatico delle novità rispetto alla sessione precedente con avviso non invasivo <em>"✨ Dati aggiornati dal registro"</em>.</li>
                         </ul>
                     </div>
 

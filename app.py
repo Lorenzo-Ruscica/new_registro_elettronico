@@ -34,7 +34,7 @@ app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # Versione app: traccia il commit SHA o versione
-APP_VERSION = "v1.6.0"
+APP_VERSION = "v1.8.0"
 
 def get_app_build_info():
     commit = os.environ.get("VERCEL_GIT_COMMIT_SHA")
