@@ -17,7 +17,28 @@
   transition: transform .35s var(--ease-out), background .3s;
 }
 
-.sidebar-top { flex: 1; padding: 24px 18px 16px; overflow-y: auto; }
+.sidebar-top {
+  flex: 1;
+  padding: 24px 18px 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-border-2) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.sidebar-top::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-top::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-top::-webkit-scrollbar-thumb {
+  background: var(--c-border-2);
+  border-radius: 4px;
+}
+.sidebar-top::-webkit-scrollbar-thumb:hover {
+  background: var(--c-muted);
+}
 .sb-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 32px; padding: 0 8px; }
 .sb-logo { width: 40px; height: 40px; border-radius: 12px; background: var(--c-primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; }
 .sb-name { font-weight: 800; font-size: 1.25rem; letter-spacing: -.4px; }
@@ -171,8 +192,89 @@
 
 .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 140; }
 
-@media (max-width: 1100px) {
-  .tb-search-wrap { width: 220px; } .tb-search-wrap:focus-within { width: 260px; }
+/* ═══════════════════════════════════════════════════════════════════════════
+   TABLET & COMPACT SCREENS (iPad Landscape, 1024px-1280px, Heights <= 950px)
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 1280px), (max-height: 950px) {
+  :root {
+    --sidebar-w: 235px;
+  }
+  .sidebar-top {
+    padding: 12px 10px 8px;
+  }
+  .sb-brand {
+    margin-bottom: 12px;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  .sb-logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+  }
+  .sb-name {
+    font-size: 1.12rem;
+  }
+  .sb-section-label {
+    margin: 6px 8px 3px !important;
+    font-size: 0.65rem;
+    letter-spacing: 0.6px;
+  }
+  .sb-link {
+    padding: 6.5px 10px;
+    gap: 9px;
+    font-size: 0.84rem;
+    margin-bottom: 2px;
+    border-radius: 8px;
+  }
+  .sb-link i {
+    width: 16px;
+    font-size: 0.92rem;
+  }
+  .sidebar-bottom {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .user-block {
+    gap: 8px;
+    padding: 2px;
+  }
+  .sb-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.88rem;
+  }
+  .sb-user-info strong {
+    font-size: 0.85rem;
+    margin-bottom: 1px;
+  }
+  .sb-user-info small {
+    font-size: 0.7rem;
+  }
+  .action-grid {
+    gap: 8px;
+  }
+  .action-btn {
+    height: 34px;
+    padding: 4px 8px;
+    font-size: 0.78rem;
+    gap: 6px;
+  }
+  .action-btn i {
+    font-size: 0.88rem;
+  }
+  .sidebar-bottom > div:last-child {
+    margin-top: 6px !important;
+    font-size: 0.68rem !important;
+  }
+}
+
+@media (max-width: 1280px) {
+  .tb-search-wrap { width: 190px; }
+  .tb-search-wrap:focus-within { width: 230px; }
+  .topbar { padding: var(--safe-top) 18px 0 18px; }
+  .views-container { padding: 18px 22px; }
 }
 
 @media (max-width: 900px) {
@@ -210,6 +312,38 @@
     padding-bottom: var(--safe-bottom);
     border-top: 1px solid var(--c-border);
     padding-top: 4px;
+  }
+}
+
+/* Tablet Portrait Enhancements (601px - 900px) */
+@media (min-width: 601px) and (max-width: 900px) {
+  .tb-search-wrap {
+    display: flex !important;
+    width: 170px;
+    padding: 0 12px;
+  }
+  .tb-search-wrap input {
+    font-size: 0.85rem;
+    padding: 8px 0;
+  }
+  .tb-search-wrap:focus-within {
+    width: 210px;
+  }
+  .tb-date {
+    display: block !important;
+    font-size: 0.8rem;
+  }
+  .bottom-nav {
+    max-width: 580px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 20px 20px 0 0;
+    border: 1px solid var(--c-border);
+    border-bottom: none;
+    box-shadow: 0 -8px 30px rgba(0,0,0,0.25);
+  }
+  .views-container {
+    padding: 16px 20px calc(var(--bottom-h) + var(--safe-bottom) + 12px) !important;
   }
 }
 
@@ -253,7 +387,6 @@
   }
   .mm-item i { font-size: 1.4rem; color: var(--c-primary); }
   .mm-item:active { background: var(--c-surface-3); }
-}
 
 body.marco-mode {
     animation: chaoticShake 0.1s infinite alternate;

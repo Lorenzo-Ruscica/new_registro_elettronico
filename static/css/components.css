@@ -817,11 +817,25 @@
     50%      { transform: scale(1.05); opacity: 0.85; }
 }
 
+.subject-bars .empty-state,
+.recent-voti-grid .empty-state,
+.event-list .empty-state {
+    padding: 24px 16px;
+}
+
+@media (max-width: 1280px) {
+    .card-header { padding: 18px 20px; }
+    .empty-state { padding: 28px 16px; }
+    .empty-state-icon { width: 52px; height: 52px; font-size: 1.3rem; margin-bottom: 12px; }
+    .empty-state-title { font-size: 0.98rem; }
+    .empty-state-sub { font-size: 0.82rem; }
+}
+
 @media (max-width: 768px) {
-    .empty-state { padding: 36px 16px; }
-    .empty-state-icon { width: 52px; height: 52px; font-size: 1.3rem; margin-bottom: 14px; }
-    .empty-state-title { font-size: 0.95rem; }
-    .empty-state-sub { font-size: 0.8rem; }
+    .empty-state { padding: 24px 14px; }
+    .empty-state-icon { width: 48px; height: 48px; font-size: 1.2rem; margin-bottom: 12px; }
+    .empty-state-title { font-size: 0.92rem; }
+    .empty-state-sub { font-size: 0.78rem; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
