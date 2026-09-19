@@ -1378,8 +1378,11 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
             const item = document.createElement('div');
             item.className = `feed-item ${isCompito ? 'it-compito' : 'it-argomento'}`;
             item.innerHTML = `
-                <div class="feed-top-row" style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                    <div class="feed-materia">${c.materia}</div>
+                <div class="feed-top-row">
+                    <div class="feed-top-left">
+                        <span class="feed-badge ${isCompito ? 'badge-compito' : 'badge-argomento'}">${tipoLabel}</span>
+                        <span class="feed-materia">${c.materia}</span>
+                    </div>
                     <div class="card-cal-actions">
                         <button class="btn-gcal-card-icon" title="Aggiungi a Google Calendar" aria-label="Aggiungi a Google Calendar">
                             <i class="fa-brands fa-google"></i>
@@ -1389,10 +1392,7 @@ function renderTimeline(argomenti, filterType, filterMateria = 'all') {
                         </button>
                     </div>
                 </div>
-                <div class="feed-row">
-                    <div class="feed-badge">${tipoLabel}</div>
-                    <div class="feed-text">${c.contenuto}</div>
-                </div>
+                <div class="feed-text">${c.contenuto}</div>
                 ${c.docente ? `<div class="feed-docente"><i class="fa-solid fa-user-tie"></i> ${c.docente}</div>` : ''}
             `;
             const gcalBtn = item.querySelector('.btn-gcal-card-icon');
@@ -2306,12 +2306,12 @@ $('global-search').addEventListener('input', function() {
     });
 
     
-    $$('#compiti-timeline .tl-card').forEach(c => {
+    $$('#compiti-timeline .feed-item, #compiti-timeline .tl-card').forEach(c => {
         c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
     
-    $$('#compiti-timeline .tl-day-block').forEach(b => {
-        const visibleCards = Array.from(b.querySelectorAll('.tl-card')).filter(c => c.style.display !== 'none');
+    $$('#compiti-timeline .feed-day-group, #compiti-timeline .tl-day-block').forEach(b => {
+        const visibleCards = Array.from(b.querySelectorAll('.feed-item, .tl-card')).filter(c => c.style.display !== 'none');
         b.style.display = (!q || visibleCards.length) ? '' : 'none';
     });
 
