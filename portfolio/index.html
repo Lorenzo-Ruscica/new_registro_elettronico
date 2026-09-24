@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portfolio - Educazione Civica</title>
+  <meta name="description" content="Portfolio di Educazione Civica" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- SCHERMATA PRINCIPALE (LISTA ANNI E ARGOMENTI) -->
+  <div id="main-view">
+    <header class="hero">
+      <div class="hero-inner">
+        <h1>Educazione Civica</h1>
+        <p class="subtitle">Percorso di studi e approfondimenti</p>
+      </div>
+    </header>
+
+    <nav class="tab-nav" role="tablist">
+      <button class="tab-btn active" role="tab" data-year="3" aria-selected="true" id="tab-3">Terzo Anno</button>
+      <button class="tab-btn" role="tab" data-year="4" aria-selected="false" id="tab-4">Quarto Anno</button>
+    </nav>
+
+    <main class="container">
+      
+      <!-- TERZO ANNO -->
+      <section class="year-section active" id="year-3" role="tabpanel" aria-labelledby="tab-3">
+        <div class="cards-grid">
+          <div class="card" data-topic="codice-fiscale">
+            <h3>Codice Fiscale</h3>
+            <p>Clicca per leggere l'approfondimento completo.</p>
+          </div>
+          <div class="card" data-topic="cyberbullismo">
+            <h3>Cyberbullismo</h3>
+            <p>Clicca per leggere l'approfondimento completo.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- QUARTO ANNO -->
+      <section class="year-section" id="year-4" role="tabpanel" aria-labelledby="tab-4" hidden>
+        <div class="cards-grid">
+          <div class="card" data-topic="violenza-donne">
+            <h3>Violenza sulle donne</h3>
+            <p>Clicca per leggere l'approfondimento completo.</p>
+          </div>
+          <div class="card" data-topic="quiz-patente">
+            <h3>Quiz patente</h3>
+            <p>Clicca per leggere l'approfondimento completo.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- SCHERMATA DETTAGLIO (PAGINA INTERA) -->
+  <div id="details-view" hidden>
+    <div class="details-header-bar">
+      <div class="container-narrow">
+        <button id="back-btn" class="back-btn">&larr; Torna al portfolio</button>
+      </div>
+    </div>
+
+    <main class="container-narrow details-content">
+      <h1 id="details-title">Titolo dell'argomento</h1>
+      <div id="details-text" class="text-content">
+        <!-- Il testo viene inserito dinamicamente via JS -->
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Portfolio di Educazione Civica</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

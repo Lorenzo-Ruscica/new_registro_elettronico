@@ -1363,4 +1363,61 @@
   transform: translateY(0) scale(0.96);
 }
 
+/* ═══════════════════════════════════════════════
+   Modal Onboarding Notifiche Push
+   ═══════════════════════════════════════════════ */
+.push-prompt-card {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    position: relative;
+    max-height: 92vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+[data-theme="light"] .push-prompt-card {
+    background: #ffffff;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+.push-prompt-bell-wrapper {
+    animation: bellFloat 3.2s ease-in-out infinite;
+}
+
+@keyframes bellFloat {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    30% { transform: translateY(-4px) rotate(4deg); }
+    60% { transform: translateY(-2px) rotate(-4deg); }
+}
+
+.push-features-list > div {
+    transition: transform var(--t, 0.2s), border-color var(--t, 0.2s), background var(--t, 0.2s);
+}
+
+.push-features-list > div:hover {
+    border-color: var(--c-border-2);
+    transform: translateY(-1px);
+}
+
+#btn-dismiss-push-modal:hover {
+    color: var(--c-text);
+    background: var(--c-surface-2);
+}
+
+#close-push-prompt-btn:hover {
+    background: var(--c-surface-3);
+    color: var(--c-text);
+    transform: rotate(90deg);
+}
+
+@media (max-width: 480px) {
+    .push-prompt-card {
+        padding: 24px 18px 20px !important;
+        border-radius: 20px !important;
+        max-width: 95vw !important;
+    }
+}
+
+
 

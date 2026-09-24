@@ -4749,6 +4749,20 @@ function updateNotifyUI() {
         catsWrap.style.pointerEvents = prefs.all ? 'auto' : 'none';
     }
 
+    // Verifica se le notifiche sono autorizzate a livello di browser
+    const isGranted = (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+    const alertBanner = document.getElementById('notify-prefs-permission-alert');
+    const grantedBadge = document.getElementById('notify-prefs-granted-badge');
+    if (alertBanner && grantedBadge) {
+        if (isGranted) {
+            alertBanner.style.display = 'none';
+            grantedBadge.style.display = 'flex';
+        } else {
+            alertBanner.style.display = 'flex';
+            grantedBadge.style.display = 'none';
+        }
+    }
+
     const openBtn = document.getElementById('open-notify-modal-btn');
     if (openBtn) {
         const hasAnyEnabled = prefs.all && (prefs.voti || prefs.compiti || prefs.argomenti || prefs.agenda || prefs.notizie || prefs.assenze || prefs.note);
@@ -4788,7 +4802,29 @@ function closeNotifyModal() {
 window.openNotifyModal = openNotifyModal;
 window.closeNotifyModal = closeNotifyModal;
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
+    const grantBtn = e.target.closest('#btn-grant-permission-from-prefs');
+    if (grantBtn) {
+        e.preventDefault();
+        grantBtn.disabled = true;
+        grantBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> <span>Attivazione...</span>';
+        try {
+            const granted = await requestPushNotificationPermission(true);
+            if (granted) {
+                const prefs = getLocalNotifyPrefs();
+                prefs.all = true;
+                saveNotifyPrefs(prefs);
+                updateNotifyUI();
+            }
+        } finally {
+            if (grantBtn) {
+                grantBtn.disabled = false;
+                grantBtn.innerHTML = '<i class="fa-solid fa-bell"></i> <span>Consenti Notifiche</span>';
+            }
+        }
+        return;
+    }
+
     const openBtn = e.target.closest('#open-notify-modal-btn');
     if (openBtn) {
         e.preventDefault();
@@ -4815,7 +4851,7 @@ document.addEventListener('click', (e) => {
 });
 
 notifyKeys.forEach(k => {
-    document.addEventListener('change', (e) => {
+    document.addEventListener('change', async (e) => {
         if (e.target && e.target.id === 'notify-pref-' + k) {
             const current = getLocalNotifyPrefs();
             current[k] = e.target.checked;
@@ -4823,64 +4859,206 @@ notifyKeys.forEach(k => {
             if (k === 'all') {
                 updateSettingsPushToggleState(e.target.checked);
             }
+            // Se l'utente attiva una notifica ma non ha ancora concesso il permesso al browser, chiedilo subito
+            if (e.target.checked && typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
+                await requestPushNotificationPermission(true);
+                updateNotifyUI();
+            }
         }
     });
 });
 
 
-// ── Richiesta Nativa Permesso Notifiche Push di Sistema ───────────────────────
-function checkNotificationOnboarding() {
+
+// ── Modal Onboarding & Permesso Notifiche Push ───────────────────────────
+function hasAcceptedPushNotifications() {
+    if (localStorage.getItem("push_notifications_accepted") === "true") return true;
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        localStorage.setItem("push_notifications_accepted", "true");
+        return true;
+    }
+    return false;
+}
+
+function openPushPromptModal(force = false) {
+    const modal = document.getElementById('push-prompt-modal');
+    if (!modal) return;
+    if (!force && hasAcceptedPushNotifications()) return;
+
+    // Rilevamento specifico per iOS
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    const iosHint = document.getElementById('push-ios-hint');
+    if (iosHint) {
+        if (isIOS && !isStandalone && !('Notification' in window)) {
+            iosHint.style.display = 'block';
+        } else {
+            iosHint.style.display = 'none';
+        }
+    }
+
+    const btn = document.getElementById('btn-accept-push-modal');
+    if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span>Attiva Notifiche</span>';
+    }
+
+    modal.style.display = 'flex';
+}
+window.openPushPromptModal = openPushPromptModal;
+
+function closePushPromptModal(isDismiss = false) {
+    const modal = document.getElementById('push-prompt-modal');
+    if (modal) modal.style.display = 'none';
+    if (isDismiss) {
+        sessionStorage.setItem("push_prompt_dismissed_session", "true");
+    }
+}
+
+async function handleAcceptPushModal() {
+    const btn = document.getElementById('btn-accept-push-modal');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> <span>Attivazione in corso...</span>';
+    }
+
     try {
-        if (localStorage.getItem("notification_prompt_shown") === "true") return;
-        if (typeof Notification === 'undefined' || Notification.permission !== 'default') {
-            localStorage.setItem("notification_prompt_shown", "true");
+        if (typeof Notification === 'undefined') {
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (isIOS) {
+                showToast('💡 Su iPhone tocca Condividi e "Aggiungi a Schermata Home" per abilitare le notifiche!', 'info');
+                const iosHint = document.getElementById('push-ios-hint');
+                if (iosHint) iosHint.style.display = 'block';
+            } else {
+                showToast('Notifiche push non supportate da questo browser.', 'warn');
+            }
+            closePushPromptModal(true);
             return;
         }
+
+        const granted = await requestPushNotificationPermission(true);
+
+        if (granted) {
+            closePushPromptModal(false);
+        } else {
+            if (Notification.permission === 'denied') {
+                showToast('⚠️ Permesso notifiche bloccato nelle impostazioni del browser', 'info');
+                closePushPromptModal(false);
+            } else {
+                closePushPromptModal(true);
+            }
+        }
+    } catch (err) {
+        console.warn('[PushModal] Errore attivazione:', err);
+        closePushPromptModal(true);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span>Attiva Notifiche</span>';
+        }
+    }
+}
+
+function checkNotificationOnboarding() {
+    try {
+        // 1. Se già accettate su questo dispositivo, non mostrare MAI più
+        if (hasAcceptedPushNotifications()) return;
+
+        // 2. Se rifiutate permanentemente dal browser nativo, non mostrare
+        if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return;
+
+        // 3. Se l'utente ha cliccato 'Non ora' durante questa sessione, non disturbarlo
+        if (sessionStorage.getItem("push_prompt_dismissed_session") === "true") return;
+
+        // 4. Verifichiamo che l'utente sia loggato
         const userCreds = localStorage.getItem('edu-creds') || localStorage.getItem('edu-data-cache');
         if (!userCreds) return;
 
-        localStorage.setItem("notification_prompt_shown", "true");
+        // Mostra il modal con un breve ritardo per garantire che la dashboard sia visibile
         setTimeout(() => {
-            requestPushNotificationPermission(false);
-        }, 1200);
+            if (hasAcceptedPushNotifications()) return;
+            openPushPromptModal();
+        }, 800);
     } catch (e) {
-        console.warn('Error checking notification onboarding:', e);
+        console.warn('[PushOnboarding] Errore verifica:', e);
     }
 }
 
 async function requestPushNotificationPermission(showToastFeedback = true) {
     const userHash = localStorage.getItem("user_hash") || (State && State.data && State.data.user_hash);
-    
-    if (window.OneSignalDeferred) {
-        window.OneSignalDeferred.push(async function(OneSignal) {
-            try {
-                await OneSignal.Notifications.requestPermission();
-                if (userHash) {
-                    await OneSignal.login(userHash);
+    let perm = null;
+
+    // 1. Richiesta sincrona e diretta dell'autorizzazione nativa del browser (User Gesture valida)
+    if (typeof Notification !== 'undefined') {
+        try {
+            // Chiamata con timeout di sicurezza di 12 secondi per evitare qualsiasi freeze
+            const reqPromise = Notification.requestPermission();
+            const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(Notification.permission), 12000));
+            perm = await Promise.race([reqPromise, timeoutPromise]);
+        } catch (e) {
+            perm = await new Promise((resolve) => {
+                try {
+                    Notification.requestPermission(resolve);
+                } catch (err) {
+                    resolve(Notification.permission || 'default');
                 }
-                const isGranted = (typeof Notification !== 'undefined' && Notification.permission === 'granted');
-                if (isGranted) {
-                    if (showToastFeedback) showToast('🔔 Notifiche attivate con successo!', 'success');
-                    updateSettingsPushToggleState(true);
-                } else {
-                    updateSettingsPushToggleState(false);
+            });
+        }
+    }
+
+    const isGranted = (perm === 'granted') || (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+
+    if (isGranted) {
+        localStorage.setItem('push_notifications_accepted', 'true');
+        localStorage.setItem('notification_prompt_shown', 'true');
+        if (showToastFeedback) showToast('🔔 Notifiche attivate con successo!', 'success');
+        updateSettingsPushToggleState(true);
+
+        // 2. Notifica / registra OneSignal in background se configurato (senza bloccare la UI)
+        if (window.ONESIGNAL_APP_ID && window.ONESIGNAL_APP_ID.trim() !== '') {
+            try {
+                if (window.OneSignal && window.OneSignal.Notifications) {
+                    window.OneSignal.Notifications.requestPermission().catch(() => {});
+                    if (userHash && window.OneSignal.login) {
+                        window.OneSignal.login(userHash).catch(() => {});
+                    }
+                } else if (window.OneSignalDeferred) {
+                    window.OneSignalDeferred.push(async function(OneSignal) {
+                        try {
+                            if (OneSignal.Notifications) await OneSignal.Notifications.requestPermission();
+                            if (userHash && OneSignal.login) await OneSignal.login(userHash);
+                        } catch (err) {}
+                    });
                 }
             } catch (err) {
-                console.warn('[OneSignal] Permesso fallito:', err);
+                console.warn('[OneSignal] Background sync err:', err);
             }
-        });
-    } else if (typeof Notification !== 'undefined') {
-        try {
-            const perm = await Notification.requestPermission();
-            if (perm === 'granted') {
-                if (showToastFeedback) showToast('🔔 Notifiche attivate con successo!', 'success');
-                updateSettingsPushToggleState(true);
-            } else {
-                updateSettingsPushToggleState(false);
-            }
-        } catch (e) {}
+        }
+        return true;
+    } else {
+        updateSettingsPushToggleState(false);
+        return false;
     }
 }
+
+// Event Listeners per il Modal di Onboarding Notifiche
+document.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-accept-push-modal')) {
+        e.preventDefault();
+        handleAcceptPushModal();
+        return;
+    }
+    if (e.target.closest('#btn-dismiss-push-modal') || e.target.closest('#close-push-prompt-btn')) {
+        e.preventDefault();
+        closePushPromptModal(true);
+        return;
+    }
+    const modal = document.getElementById('push-prompt-modal');
+    if (modal && e.target === modal) {
+        closePushPromptModal(true);
+    }
+});
+
 
 // ── Sincronizzazione Notifiche nelle Impostazioni ─────────────────────────────
 function updateSettingsPushToggleState(forceState) {
