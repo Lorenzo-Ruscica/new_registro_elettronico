@@ -997,6 +997,9 @@
   .chart-wrap { height: 260px; padding: 16px; }
   .ev-item { padding: 16px; }
   .ag-card { padding: 20px; }
+  .agenda-day-header { gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+  .agenda-day-pill { font-size: .8rem; padding: 5px 12px; }
+  .agenda-day-line { display: none; }
   .tl-card-body { padding: 16px; }
   .absence-risk-card { padding: 24px 20px; }
   .arc-header { flex-direction: column; gap: 16px; }
