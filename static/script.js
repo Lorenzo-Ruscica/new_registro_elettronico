@@ -1119,7 +1119,9 @@ function renderAgenda(agenda, filter) {
     
     const sortedDays = Object.keys(byDay).sort((a, b) => {
         const pa = parseDateIT(a), pb = parseDateIT(b);
-        return pa - pb;
+        const ta = isNaN(pa.getTime()) ? 0 : pa.getTime();
+        const tb = isNaN(pb.getTime()) ? 0 : pb.getTime();
+        return tb - ta;
     });
 
     sortedDays.forEach(day => {
