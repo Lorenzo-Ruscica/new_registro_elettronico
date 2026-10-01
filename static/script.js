@@ -1864,6 +1864,10 @@ function renderChartIfNeeded(view) {
         } else if (view === 'voti') {
             const viewEl = $('view-voti');
             if (!viewEl || !viewEl.classList.contains('is-active')) return;
+            const chartsLayout = $('voti-charts-layout');
+            if (chartsLayout && (chartsLayout.style.display === 'none' || getComputedStyle(chartsLayout).display === 'none')) {
+                return;
+            }
             renderMedieChart();
             renderRadarChart();
         } else if (view === 'monitoraggio') {
@@ -2064,10 +2068,13 @@ $('filter-materia').addEventListener('change', e => {
         r.style.display = (val === 'all' || r.dataset.materia === val) ? '' : 'none';
     });
     
-    setTimeout(() => {
-        renderMedieChart();
-        renderRadarChart();
-    }, 100);
+    const chartsLayout = $('voti-charts-layout');
+    if (chartsLayout && chartsLayout.style.display !== 'none' && getComputedStyle(chartsLayout).display !== 'none') {
+        setTimeout(() => {
+            renderMedieChart();
+            renderRadarChart();
+        }, 100);
+    }
 });
 
 $('sort-voti').addEventListener('click', function() {
@@ -2099,8 +2106,11 @@ $('sort-voti').addEventListener('click', function() {
         tbody.style.opacity = '1'; 
         $('filter-materia').value = 'all';
         
-        renderMedieChart();
-        renderRadarChart();
+        const chartsLayout = $('voti-charts-layout');
+        if (chartsLayout && chartsLayout.style.display !== 'none' && getComputedStyle(chartsLayout).display !== 'none') {
+            renderMedieChart();
+            renderRadarChart();
+        }
     }, 250);
 });
 
@@ -2838,6 +2848,27 @@ function setupChartListeners() {
             renderDashChart();
         });
     });
+
+    const toggleVotiBtn = $('btn-toggle-voti-charts');
+    const votiChartsLayout = $('voti-charts-layout');
+    if (toggleVotiBtn && votiChartsLayout) {
+        toggleVotiBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const isHidden = votiChartsLayout.style.display === 'none' || getComputedStyle(votiChartsLayout).display === 'none';
+            if (isHidden) {
+                votiChartsLayout.style.display = 'grid';
+                toggleVotiBtn.classList.add('active');
+                toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie"></i> Nascondi Grafici';
+                // Render immediato e di sicurezza a reflow completato
+                setTimeout(() => renderChartIfNeeded('voti'), 50);
+                setTimeout(() => renderChartIfNeeded('voti'), 200);
+            } else {
+                votiChartsLayout.style.display = 'none';
+                toggleVotiBtn.classList.remove('active');
+                toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie"></i> Grafici';
+            }
+        });
+    }
 }
 
 setupChartListeners();

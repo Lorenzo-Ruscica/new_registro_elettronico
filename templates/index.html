@@ -840,11 +840,12 @@
                         <select id="filter-materia" class="styled-select"><option value="all">Tutte le materie</option></select>
                     </div>
                     <div class="btn-group">
+                        <button class="btn-pill" id="btn-toggle-voti-charts" title="Mostra o nascondi i grafici"><i class="fa-solid fa-chart-pie"></i> Grafici</button>
                         <button class="btn-pill" id="sort-voti"><i class="fa-solid fa-sort"></i> Per Data</button>
                     </div>
                 </div>
 
-                <div class="voti-layout">
+                <div class="voti-layout" id="voti-charts-layout" style="display: none;">
                     <div class="card chart-voti-card">
                         <div class="card-header"><h3>Media per Materia</h3></div>
                         <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="materieChart"></canvas></div></div>
