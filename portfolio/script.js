@@ -38,7 +38,7 @@ const topicsData = {
     `
   },
   'quiz-patente': {
-    title: 'Quiz patente',
+    title: 'Quiz patente', 
     content: `
       <p>Lo studio delle regole della strada e la preparazione all'esame teorico per la patente di guida non sono solo adempimenti formali, ma rappresentano un percorso di educazione alla sicurezza e alla legalità. Conoscere le norme del Codice della Strada è indispensabile per la tutela della vita umana propria e degli altri utenti.</p>
       
