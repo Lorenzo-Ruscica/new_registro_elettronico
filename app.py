@@ -291,6 +291,235 @@ def save_user_data(user_hash, data_dict):
         return False
 
 
+def safe_str(val, default="") -> str:
+    if val is None:
+        return default
+    return str(val).strip()
+
+
+def merge_student_data(old_data, new_data):
+    """
+    Esegue il merge additivo e conservativo dei dati studente:
+    non cancella MAI elementi storici precedenti e aggiunge tutti i nuovi
+    voti, eventi in agenda, compiti, assenze, note e notizie senza duplicati.
+    """
+    if not old_data or not isinstance(old_data, dict):
+        return new_data or {}
+    if not new_data or not isinstance(new_data, dict):
+        return old_data or {}
+
+    merged = dict(old_data)
+
+    # 1. Utente
+    utente_old = old_data.get("utente", {}) or {}
+    utente_new = new_data.get("utente", {}) or {}
+    utente_merged = dict(utente_old)
+    for k, v in utente_new.items():
+        if v:
+            utente_merged[k] = v
+    merged["utente"] = utente_merged
+
+    # 2. Voti: chiave univoca (data, materia, voto, descrizione, tipo)
+    def _voto_key(v):
+        if not isinstance(v, dict): return str(v)
+        return (
+            safe_str(v.get("data")),
+            safe_str(v.get("materia")).lower(),
+            safe_str(v.get("voto")),
+            safe_str(v.get("descrizione")),
+            safe_str(v.get("tipo"))
+        )
+
+    old_voti = old_data.get("voti", []) or []
+    new_voti = new_data.get("voti", []) or []
+    seen_voti = set()
+    combined_voti = []
+    for v in new_voti:
+        if isinstance(v, dict):
+            k = _voto_key(v)
+            if k not in seen_voti:
+                seen_voti.add(k)
+                combined_voti.append(v)
+    for v in old_voti:
+        if isinstance(v, dict):
+            k = _voto_key(v)
+            if k not in seen_voti:
+                seen_voti.add(k)
+                combined_voti.append(v)
+
+    def _voto_date_sort(v):
+        if not isinstance(v, dict): return 0
+        raw_d = safe_str(v.get("data"))
+        parts = re.split(r'[/.-]', raw_d)
+        if len(parts) == 3:
+            try:
+                if len(parts[0]) == 4:
+                    return int(parts[0]) * 10000 + int(parts[1]) * 100 + int(parts[2])
+                return int(parts[2]) * 10000 + int(parts[1]) * 100 + int(parts[0])
+            except (ValueError, TypeError):
+                pass
+        return 0
+
+    combined_voti.sort(key=_voto_date_sort, reverse=True)
+    merged["voti"] = combined_voti
+
+    # 3. Agenda: chiave univoca (data, titolo, orario, tipo, docente)
+    def _agenda_key(a):
+        if not isinstance(a, dict): return str(a)
+        return (
+            safe_str(a.get("data")),
+            safe_str(a.get("titolo") or a.get("nota")).lower(),
+            safe_str(a.get("orario")),
+            safe_str(a.get("tipo")).lower(),
+            safe_str(a.get("docente")).lower()
+        )
+
+    old_agenda = old_data.get("agenda", []) or []
+    new_agenda = new_data.get("agenda", []) or []
+    seen_agenda = set()
+    combined_agenda = []
+    for a in new_agenda:
+        if isinstance(a, dict):
+            k = _agenda_key(a)
+            if k not in seen_agenda:
+                seen_agenda.add(k)
+                combined_agenda.append(a)
+    for a in old_agenda:
+        if isinstance(a, dict):
+            k = _agenda_key(a)
+            if k not in seen_agenda:
+                seen_agenda.add(k)
+                combined_agenda.append(a)
+    combined_agenda.sort(key=_voto_date_sort, reverse=True)
+    merged["agenda"] = combined_agenda
+
+    # 4. Argomenti & Compiti: chiave univoca (data, materia, compiti, argomento, tipo)
+    def _arg_key(c):
+        if not isinstance(c, dict): return str(c)
+        return (
+            safe_str(c.get("data")),
+            safe_str(c.get("materia")).lower(),
+            safe_str(c.get("compiti") or c.get("contenuto")).lower(),
+            safe_str(c.get("argomento")).lower(),
+            safe_str(c.get("tipo")).lower()
+        )
+
+    old_arg = old_data.get("argomenti", []) or []
+    new_arg = new_data.get("argomenti", []) or []
+    seen_arg = set()
+    combined_arg = []
+    for c in new_arg:
+        if isinstance(c, dict):
+            k = _arg_key(c)
+            if k not in seen_arg:
+                seen_arg.add(k)
+                combined_arg.append(c)
+    for c in old_arg:
+        if isinstance(c, dict):
+            k = _arg_key(c)
+            if k not in seen_arg:
+                seen_arg.add(k)
+                combined_arg.append(c)
+    combined_arg.sort(key=_voto_date_sort, reverse=True)
+    merged["argomenti"] = combined_arg
+
+    # 5. Assenze: chiave univoca (data, tipo, ore, dettaglio)
+    def _ass_key(ass):
+        if not isinstance(ass, dict): return str(ass)
+        return (
+            safe_str(ass.get("data")),
+            safe_str(ass.get("tipo")).lower(),
+            safe_str(ass.get("ore")),
+            safe_str(ass.get("dettaglio") or ass.get("descrizione")).lower()
+        )
+
+    old_ass = old_data.get("assenze", []) or []
+    new_ass = new_data.get("assenze", []) or []
+    seen_ass = set()
+    combined_ass = []
+    for a in new_ass:
+        if isinstance(a, dict):
+            k = _ass_key(a)
+            if k not in seen_ass:
+                seen_ass.add(k)
+                combined_ass.append(a)
+    for a in old_ass:
+        if isinstance(a, dict):
+            k = _ass_key(a)
+            if k not in seen_ass:
+                seen_ass.add(k)
+                combined_ass.append(a)
+    combined_ass.sort(key=_voto_date_sort, reverse=True)
+    merged["assenze"] = combined_ass
+
+    # 6. Note: chiave univoca (data, docente, testo)
+    def _note_key(n):
+        if not isinstance(n, dict): return str(n)
+        return (
+            safe_str(n.get("data")),
+            safe_str(n.get("docente")).lower(),
+            safe_str(n.get("testo") or n.get("contenuto"))
+        )
+
+    old_note = old_data.get("note", []) or []
+    new_note = new_data.get("note", []) or []
+    seen_note = set()
+    combined_note = []
+    for n in new_note:
+        if isinstance(n, dict):
+            k = _note_key(n)
+            if k not in seen_note:
+                seen_note.add(k)
+                combined_note.append(n)
+    for n in old_note:
+        if isinstance(n, dict):
+            k = _note_key(n)
+            if k not in seen_note:
+                seen_note.add(k)
+                combined_note.append(n)
+    merged["note"] = combined_note
+
+    # 7. Notizie: chiave univoca id o (data, oggetto, mittente)
+    def _notiz_key(noz):
+        if not isinstance(noz, dict): return str(noz)
+        nid = safe_str(noz.get("id_tread") or noz.get("id"))
+        if nid: return "id:" + nid
+        return (
+            safe_str(noz.get("data")),
+            safe_str(noz.get("oggetto")).lower(),
+            safe_str(noz.get("mittente")).lower()
+        )
+
+    old_noz = old_data.get("notizie", []) or []
+    new_noz = new_data.get("notizie", []) or []
+    seen_noz = set()
+    combined_noz = []
+    for n in new_noz:
+        if isinstance(n, dict):
+            k = _notiz_key(n)
+            if k not in seen_noz:
+                seen_noz.add(k)
+                combined_noz.append(n)
+    for n in old_noz:
+        if isinstance(n, dict):
+            k = _notiz_key(n)
+            if k not in seen_noz:
+                seen_noz.add(k)
+                combined_noz.append(n)
+    merged["notizie"] = combined_noz
+
+    # 8. Orario, corsi, badge
+    for simple_key in ("orario", "corsi", "badge"):
+        if new_data.get(simple_key):
+            merged[simple_key] = new_data[simple_key]
+        elif old_data.get(simple_key):
+            merged[simple_key] = old_data[simple_key]
+
+    merged["timestamp"] = time.time()
+    merged["last_sync"] = time.time()
+    return merged
+
+
 def get_user_cached_or_db_data(user):
     """
     Recupera i dati dello studente cercando prima in GLOBAL_CACHE (RAM),
@@ -315,7 +544,7 @@ def get_user_cached_or_db_data(user):
 def fetch_data_sequential(api):
     # Esegue in modo rigorosamente sequenziale per non invalidare la current_key
     now = time.time()
-    data = {"utente": api.data_session.get("user_info", {})}
+    data = {"utente": (api.data_session.get("user_info", {}) if getattr(api, "data_session", None) and isinstance(api.data_session, dict) else {})}
     for key, fetch_fn in [
         ("voti", api.prendi_voti),
         ("agenda", api.get_agenda),
@@ -403,20 +632,20 @@ def build_item_key(user_hash: str, category: str, itm: dict) -> str:
     if not isinstance(itm, dict):
         return ""
     if category == "voto":
-        return f"{user_hash}:voto:{itm.get('materia', '').strip()}:{itm.get('data', '').strip()}:{str(itm.get('voto', '')).strip()}:{itm.get('descrizione', '').strip()}"
+        return f"{user_hash}:voto:{safe_str(itm.get('materia'))}:{safe_str(itm.get('data'))}:{safe_str(itm.get('voto'))}:{safe_str(itm.get('descrizione'))}"
     elif category == "compito":
-        return f"{user_hash}:compito:{itm.get('materia', '').strip()}:{itm.get('data', '').strip()}:{itm.get('contenuto', '').strip()}"
+        return f"{user_hash}:compito:{safe_str(itm.get('materia'))}:{safe_str(itm.get('data'))}:{safe_str(itm.get('contenuto') or itm.get('compiti') or itm.get('argomento'))}"
     elif category == "argomento":
-        return f"{user_hash}:argomento:{itm.get('materia', '').strip()}:{itm.get('data', '').strip()}:{itm.get('contenuto', '').strip()}:{itm.get('docente', '').strip()}"
+        return f"{user_hash}:argomento:{safe_str(itm.get('materia'))}:{safe_str(itm.get('data'))}:{safe_str(itm.get('contenuto') or itm.get('argomento'))}:{safe_str(itm.get('docente'))}"
     elif category == "agenda":
-        return f"{user_hash}:agenda:{itm.get('data', '').strip()}:{itm.get('titolo', '').strip()}:{itm.get('orario', '').strip()}:{itm.get('docente', '').strip()}"
+        return f"{user_hash}:agenda:{safe_str(itm.get('data'))}:{safe_str(itm.get('titolo') or itm.get('nota'))}:{safe_str(itm.get('orario'))}:{safe_str(itm.get('docente'))}"
     elif category == "notizia":
-        nid = str(itm.get('id_tread') or itm.get('id') or itm.get('oggetto', '')).strip()
-        return f"{user_hash}:notizia:{nid}:{itm.get('data', '').strip()}"
+        nid = safe_str(itm.get('id_tread') or itm.get('id') or itm.get('oggetto'))
+        return f"{user_hash}:notizia:{nid}:{safe_str(itm.get('data'))}"
     elif category == "assenza":
-        return f"{user_hash}:assenza:{itm.get('data', '').strip()}:{itm.get('tipo', '').strip()}:{itm.get('descrizione', '').strip()}"
+        return f"{user_hash}:assenza:{safe_str(itm.get('data'))}:{safe_str(itm.get('tipo'))}:{safe_str(itm.get('descrizione') or itm.get('dettaglio'))}"
     elif category == "nota":
-        return f"{user_hash}:nota:{itm.get('contenuto', '').strip()}"
+        return f"{user_hash}:nota:{safe_str(itm.get('contenuto') or itm.get('testo'))}"
     return ""
 
 def build_item_uuid(item_key: str) -> str:
@@ -832,29 +1061,27 @@ def get_all_data():
         GLOBAL_API[user] = api
 
     fresh_data = fetch_data_sequential(api)
-    if not fresh_data.get("utente") and cached_data:
-        fresh_data["utente"] = cached_data.get("utente", {})
+    merged_data = merge_student_data(cached_data, fresh_data)
 
     now = time.time()
-    fresh_data["timestamp"] = now
-    fresh_data["last_sync"] = now
+    merged_data["timestamp"] = now
+    merged_data["last_sync"] = now
 
     # Preserva e arricchisci _sent_keys per evitare che elementi già sincronizzati vengano notificati dal cron
     sent_keys = set(cached_data.get("_sent_keys", [])) if (cached_data and isinstance(cached_data, dict)) else set()
     for cat in ("voti", "argomenti", "agenda", "notizie", "assenze", "note"):
-        for itm in fresh_data.get(cat, []):
+        for itm in merged_data.get(cat, []):
             if isinstance(itm, dict):
                 c_type = get_item_category(cat, itm)
                 k = build_item_key(user_hash, c_type, itm)
                 if k:
                     sent_keys.add(k)
-                    mark_notification_sent(user_hash, build_item_uuid(k), c_type, k, "Synced in app")
-    fresh_data["_sent_keys"] = list(sent_keys)
+    merged_data["_sent_keys"] = list(sent_keys)
 
-    GLOBAL_CACHE[user] = fresh_data
-    save_user_data(user_hash, fresh_data)
+    GLOBAL_CACHE[user] = merged_data
+    save_user_data(user_hash, merged_data)
 
-    response_data = dict(fresh_data)
+    response_data = dict(merged_data)
     response_data["source"] = "live_sync"
     response_data["last_sync"] = now
     response_data["user_hash"] = user_hash
@@ -1018,9 +1245,9 @@ def cron_check_updates():
                         continue
 
                     if v_key not in old_voti_set:
-                        materia = v.get("materia", "Materia")
-                        voto_val = str(v.get("voto", ""))
-                        desc = v.get("descrizione", "").strip()
+                        materia = safe_str(v.get("materia"), "Materia")
+                        voto_val = safe_str(v.get("voto"))
+                        desc = safe_str(v.get("descrizione"))
                         title = f"Nuovo Voto - {materia}"
                         message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
                         
@@ -1090,10 +1317,10 @@ def cron_check_updates():
                         continue
 
                     if a_key not in old_argomenti_set:
-                        materia = a.get("materia", "Materia")
-                        data_str = a.get("data", "").strip()
-                        contenuto = a.get("contenuto", "").strip()
-                        docente = a.get("docente", "").strip()
+                        materia = safe_str(a.get("materia"), "Materia")
+                        data_str = safe_str(a.get("data"))
+                        contenuto = safe_str(a.get("contenuto"))
+                        docente = safe_str(a.get("docente"))
 
                         if tipo_arg == "assegnazione":
                             title = f"Nuovo Compito: {materia}"
@@ -1171,10 +1398,10 @@ def cron_check_updates():
                         continue
 
                     if ag_key not in old_agenda_set:
-                        data_ag = ag.get("data", "").strip()
-                        titolo_ag = ag.get("titolo", "Nuovo Evento").strip()
-                        orario_ag = ag.get("orario", "").strip()
-                        docente_ag = ag.get("docente", "").strip()
+                        data_ag = safe_str(ag.get("data"))
+                        titolo_ag = safe_str(ag.get("titolo"), "Nuovo Evento")
+                        orario_ag = safe_str(ag.get("orario"))
+                        docente_ag = safe_str(ag.get("docente"))
 
                         title = f"Agenda: {titolo_ag}"
                         dettagli = []
@@ -1248,9 +1475,9 @@ def cron_check_updates():
                         continue
 
                     if n_key not in old_notizie_set:
-                        mittente = n.get("mittente", "Scuola").strip()
-                        oggetto = n.get("oggetto", "Nuova Comunicazione").strip()
-                        data_notizia = n.get("data", "").strip()
+                        mittente = safe_str(n.get("mittente"), "Scuola")
+                        oggetto = safe_str(n.get("oggetto"), "Nuova Comunicazione")
+                        data_notizia = safe_str(n.get("data"))
 
                         title = f"Comunicazione: {mittente}"
                         message = f"{oggetto}" + (f" ({data_notizia})" if data_notizia else "")
@@ -1317,9 +1544,9 @@ def cron_check_updates():
                         continue
 
                     if ass_key not in old_assenze_set:
-                        tipo_ass = ass.get("tipo", "Assenza").strip()
-                        data_ass = ass.get("data", "").strip()
-                        desc_ass = ass.get("descrizione", "").strip()
+                        tipo_ass = safe_str(ass.get("tipo"), "Assenza")
+                        data_ass = safe_str(ass.get("data"))
+                        desc_ass = safe_str(ass.get("descrizione"))
                         giustificata = ass.get("giustificata", False)
 
                         title = f"Registro: {tipo_ass}"
@@ -1352,7 +1579,7 @@ def cron_check_updates():
                 # 6. Diffing Note Disciplinari
                 old_note = old_data.get("note", [])
                 old_note_set = {
-                    nt.get("contenuto", "").strip()
+                    safe_str(nt.get("contenuto"))
                     for nt in old_note if isinstance(nt, dict)
                 }
 
@@ -1360,7 +1587,7 @@ def cron_check_updates():
                 for nt in new_note:
                     if not isinstance(nt, dict):
                         continue
-                    testo_nota = nt.get("contenuto", "").strip()
+                    testo_nota = safe_str(nt.get("contenuto"))
                     item_key = build_item_key(user_hash, "nota", nt)
                     item_uuid = build_item_uuid(item_key)
 

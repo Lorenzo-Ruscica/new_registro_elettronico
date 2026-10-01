@@ -514,7 +514,9 @@ $('login-form').addEventListener('submit', async e => {
             $('sb-avatar-initial').textContent = username[0]?.toUpperCase() || 'S';
             
             if (data.data) {
-                handleSyncSuccess(data.data, true, null);
+                const oldSnapshot = State.data || JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
+                const merged = mergeStudentData(oldSnapshot, data.data);
+                handleSyncSuccess(merged, true, null);
                 setTimeout(() => {
                     runSync(false, true);
                 }, 300);
@@ -568,6 +570,265 @@ function _syncSetProgress(pct) {
     if (pctEl) pctEl.textContent = Math.round(pct) + '%';
 }
 
+function _parseItemTimestamp(str) {
+    if (!str) return 0;
+    try {
+        if (typeof parseDateIT === 'function') {
+            const d = parseDateIT(str);
+            if (d && !isNaN(d.getTime())) return d.getTime();
+        }
+        const s = String(str).trim();
+        const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+        if (m) {
+            let y = m[3] ? parseInt(m[3], 10) : new Date().getFullYear();
+            if (y < 100) y += 2000;
+            return new Date(y, parseInt(m[2], 10) - 1, parseInt(m[1], 10)).getTime();
+        }
+    } catch (e) {}
+    return 0;
+}
+
+function mergeStudentData(oldData, newData) {
+    if (!oldData || typeof oldData !== 'object') return newData || {};
+    if (!newData || typeof newData !== 'object') return oldData || {};
+
+    const merged = { ...oldData };
+
+    // 1. Utente
+    const oldUser = (oldData.utente && typeof oldData.utente === 'object') ? oldData.utente : {};
+    const newUser = (newData.utente && typeof newData.utente === 'object') ? newData.utente : {};
+    merged.utente = { ...oldUser };
+    for (const [k, v] of Object.entries(newUser)) {
+        if (v !== undefined && v !== null && v !== '') {
+            merged.utente[k] = v;
+        }
+    }
+
+    // 2. Voti: chiave univoca (data, materia, voto, descrizione, tipo)
+    const votoKey = v => {
+        if (!v || typeof v !== 'object') return String(v);
+        return [
+            String(v.data || '').trim(),
+            String(v.materia || '').trim().toLowerCase(),
+            String(v.voto || '').trim(),
+            String(v.descrizione || '').trim(),
+            String(v.tipo || '').trim()
+        ].join('|');
+    };
+    const seenVoti = new Set();
+    const combinedVoti = [];
+    const newVoti = Array.isArray(newData.voti) ? newData.voti : [];
+    const oldVoti = Array.isArray(oldData.voti) ? oldData.voti : [];
+    for (const v of newVoti) {
+        if (v && typeof v === 'object') {
+            const k = votoKey(v);
+            if (!seenVoti.has(k)) {
+                seenVoti.add(k);
+                combinedVoti.push(v);
+            }
+        }
+    }
+    for (const v of oldVoti) {
+        if (v && typeof v === 'object') {
+            const k = votoKey(v);
+            if (!seenVoti.has(k)) {
+                seenVoti.add(k);
+                combinedVoti.push(v);
+            }
+        }
+    }
+    combinedVoti.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
+    merged.voti = combinedVoti;
+
+    // 3. Agenda: chiave univoca (data, titolo, orario, tipo, docente)
+    const agendaKey = a => {
+        if (!a || typeof a !== 'object') return String(a);
+        return [
+            String(a.data || '').trim(),
+            String(a.titolo || a.nota || '').trim().toLowerCase(),
+            String(a.orario || '').trim(),
+            String(a.tipo || '').trim().toLowerCase(),
+            String(a.docente || '').trim().toLowerCase()
+        ].join('|');
+    };
+    const seenAgenda = new Set();
+    const combinedAgenda = [];
+    const newAgenda = Array.isArray(newData.agenda) ? newData.agenda : [];
+    const oldAgenda = Array.isArray(oldData.agenda) ? oldData.agenda : [];
+    for (const a of newAgenda) {
+        if (a && typeof a === 'object') {
+            const k = agendaKey(a);
+            if (!seenAgenda.has(k)) {
+                seenAgenda.add(k);
+                combinedAgenda.push(a);
+            }
+        }
+    }
+    for (const a of oldAgenda) {
+        if (a && typeof a === 'object') {
+            const k = agendaKey(a);
+            if (!seenAgenda.has(k)) {
+                seenAgenda.add(k);
+                combinedAgenda.push(a);
+            }
+        }
+    }
+    combinedAgenda.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
+    merged.agenda = combinedAgenda;
+
+    // 4. Argomenti & Compiti: chiave univoca (data, materia, compiti, argomento, tipo)
+    const argKey = c => {
+        if (!c || typeof c !== 'object') return String(c);
+        return [
+            String(c.data || '').trim(),
+            String(c.materia || '').trim().toLowerCase(),
+            String(c.compiti || c.contenuto || '').trim().toLowerCase(),
+            String(c.argomento || '').trim().toLowerCase(),
+            String(c.tipo || '').trim().toLowerCase()
+        ].join('|');
+    };
+    const seenArg = new Set();
+    const combinedArg = [];
+    const newArg = Array.isArray(newData.argomenti) ? newData.argomenti : [];
+    const oldArg = Array.isArray(oldData.argomenti) ? oldData.argomenti : [];
+    for (const c of newArg) {
+        if (c && typeof c === 'object') {
+            const k = argKey(c);
+            if (!seenArg.has(k)) {
+                seenArg.add(k);
+                combinedArg.push(c);
+            }
+        }
+    }
+    for (const c of oldArg) {
+        if (c && typeof c === 'object') {
+            const k = argKey(c);
+            if (!seenArg.has(k)) {
+                seenArg.add(k);
+                combinedArg.push(c);
+            }
+        }
+    }
+    combinedArg.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
+    merged.argomenti = combinedArg;
+
+    // 5. Assenze: chiave univoca (data, tipo, ore, dettaglio)
+    const assKey = a => {
+        if (!a || typeof a !== 'object') return String(a);
+        return [
+            String(a.data || '').trim(),
+            String(a.tipo || '').trim().toLowerCase(),
+            String(a.ore || '').trim(),
+            String(a.dettaglio || a.descrizione || '').trim().toLowerCase()
+        ].join('|');
+    };
+    const seenAss = new Set();
+    const combinedAss = [];
+    const newAss = Array.isArray(newData.assenze) ? newData.assenze : [];
+    const oldAss = Array.isArray(oldData.assenze) ? oldData.assenze : [];
+    for (const a of newAss) {
+        if (a && typeof a === 'object') {
+            const k = assKey(a);
+            if (!seenAss.has(k)) {
+                seenAss.add(k);
+                combinedAss.push(a);
+            }
+        }
+    }
+    for (const a of oldAss) {
+        if (a && typeof a === 'object') {
+            const k = assKey(a);
+            if (!seenAss.has(k)) {
+                seenAss.add(k);
+                combinedAss.push(a);
+            }
+        }
+    }
+    combinedAss.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
+    merged.assenze = combinedAss;
+
+    // 6. Note: chiave univoca (data, docente, testo)
+    const noteKey = n => {
+        if (!n || typeof n !== 'object') return String(n);
+        return [
+            String(n.data || '').trim(),
+            String(n.docente || '').trim().toLowerCase(),
+            String(n.testo || n.contenuto || '').trim()
+        ].join('|');
+    };
+    const seenNote = new Set();
+    const combinedNote = [];
+    const newNote = Array.isArray(newData.note) ? newData.note : [];
+    const oldNote = Array.isArray(oldData.note) ? oldData.note : [];
+    for (const n of newNote) {
+        if (n && typeof n === 'object') {
+            const k = noteKey(n);
+            if (!seenNote.has(k)) {
+                seenNote.add(k);
+                combinedNote.push(n);
+            }
+        }
+    }
+    for (const n of oldNote) {
+        if (n && typeof n === 'object') {
+            const k = noteKey(n);
+            if (!seenNote.has(k)) {
+                seenNote.add(k);
+                combinedNote.push(n);
+            }
+        }
+    }
+    merged.note = combinedNote;
+
+    // 7. Notizie: chiave univoca id_tread o id o (data, oggetto, mittente)
+    const notizKey = noz => {
+        if (!noz || typeof noz !== 'object') return String(noz);
+        const nid = String(noz.id_tread || noz.id || '').trim();
+        if (nid) return 'id:' + nid;
+        return [
+            String(noz.data || '').trim(),
+            String(noz.oggetto || '').trim().toLowerCase(),
+            String(noz.mittente || '').trim().toLowerCase()
+        ].join('|');
+    };
+    const seenNotiz = new Set();
+    const combinedNotiz = [];
+    const newNotiz = Array.isArray(newData.notizie) ? newData.notizie : [];
+    const oldNotiz = Array.isArray(oldData.notizie) ? oldData.notizie : [];
+    for (const n of newNotiz) {
+        if (n && typeof n === 'object') {
+            const k = notizKey(n);
+            if (!seenNotiz.has(k)) {
+                seenNotiz.add(k);
+                combinedNotiz.push(n);
+            }
+        }
+    }
+    for (const n of oldNotiz) {
+        if (n && typeof n === 'object') {
+            const k = notizKey(n);
+            if (!seenNotiz.has(k)) {
+                seenNotiz.add(k);
+                combinedNotiz.push(n);
+            }
+        }
+    }
+    merged.notizie = combinedNotiz;
+
+    // 8. Campi singoli: orario, corsi, badge
+    for (const k of ['orario', 'corsi', 'badge']) {
+        if (newData[k] && (Array.isArray(newData[k]) ? newData[k].length > 0 : Object.keys(newData[k]).length > 0)) {
+            merged[k] = newData[k];
+        } else if (oldData[k]) {
+            merged[k] = oldData[k];
+        }
+    }
+
+    merged.timestamp = Date.now();
+    merged.last_sync = Date.now();
+    return merged;
+}
+
 function handleSyncSuccess(data, showUI, ticker) {
     if (ticker) clearInterval(ticker);
     State.data = data;
@@ -575,8 +836,17 @@ function handleSyncSuccess(data, showUI, ticker) {
         syncOneSignalUser(data.user_hash);
     }
     
-    localStorage.setItem('edu-data-cache', JSON.stringify(data));
-    localStorage.setItem('edu-data-ts', Date.now());
+    try {
+        localStorage.setItem('edu-data-cache', JSON.stringify(data));
+        localStorage.setItem('edu-data-ts', Date.now().toString());
+    } catch (e) {
+        console.warn('[Cache] Errore salvataggio localStorage (quota):', e);
+        try {
+            const trimmed = { ...data, orario: (data.orario || []).slice(0, 50) };
+            localStorage.setItem('edu-data-cache', JSON.stringify(trimmed));
+            localStorage.setItem('edu-data-ts', Date.now().toString());
+        } catch (e2) {}
+    }
 
     if (showUI) {
         _syncSetProgress(100);
@@ -690,7 +960,9 @@ async function runSync(showUI = true, force = false, isManual = false) {
                     const loginData = await loginRes.json();
                     if (loginData.success) {
                         if (loginData.data) {
-                            handleSyncSuccess(loginData.data, showUI, ticker);
+                            const oldSnapshot = State.data ? JSON.parse(JSON.stringify(State.data)) : JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
+                            const mergedWithLogin = mergeStudentData(oldSnapshot, loginData.data);
+                            handleSyncSuccess(mergedWithLogin, showUI, ticker);
                             if (showUI) {
                                 setTimeout(() => runSync(false, true), 300);
                                 return;
@@ -711,10 +983,12 @@ async function runSync(showUI = true, force = false, isManual = false) {
         if (!res.ok) throw new Error('Errore di rete (' + res.status + ')');
         
         const freshData = await res.json();
-        const hadOldData = !!State.data;
-        const hasChanges = detectDataChanges(State.data, freshData);
+        const oldSnapshot = State.data ? JSON.parse(JSON.stringify(State.data)) : JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
+        const mergedData = mergeStudentData(oldSnapshot, freshData);
+        const hadOldData = !!oldSnapshot;
+        const hasChanges = detectDataChanges(oldSnapshot, mergedData);
 
-        handleSyncSuccess(freshData, showUI, ticker);
+        handleSyncSuccess(mergedData, showUI, ticker);
 
         if (freshData.is_stale && !force) {
             setTimeout(() => runSync(false, true), 300);
@@ -757,14 +1031,13 @@ async function runSync(showUI = true, force = false, isManual = false) {
             navigateTo('dashboard');
             checkNotificationOnboarding();
             
-            console.log('Using cache, checking background sync...');
-            const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
-            const fiveMinutes = 5 * 60 * 1000;
-            if (Date.now() - lastSync > fiveMinutes) {
-                setTimeout(() => runSync(false, true), 300); 
-            }
+            // 1. Apertura istantanea da cache (0ms)
+            // 2. Sincronizzazione in background per recuperare novità
+            console.log('[Init] Caricamento istantaneo da cache completato. Avvio sincronizzazione in background...');
+            setTimeout(() => runSync(false, true), 300);
             return;
         } catch (e) {
+            console.warn('[Init] Errore parse cache:', e);
             localStorage.removeItem('edu-data-cache');
         }
     }
