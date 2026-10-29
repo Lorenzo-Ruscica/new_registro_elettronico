@@ -962,11 +962,12 @@ def login():
     except Exception:
         pass
 
-    if is_saved and cached_data:
+    if is_saved and (cached_data or data.get("has_local_cache")):
         session.permanent = True
         session['user'] = user
         session['password'] = password
-        GLOBAL_CACHE[user] = cached_data
+        if cached_data:
+            GLOBAL_CACHE[user] = cached_data
         return jsonify({
             "success": True,
             "message": "Login istantaneo!",

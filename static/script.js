@@ -443,10 +443,108 @@ function logoutOneSignal() {
     });
 }
 
+function _normUsername(u) {
+    return String(u || '').trim().toLowerCase();
+}
+
+function _computeAuthSig(u, p) {
+    const str = `${_normUsername(u)}:${String(p || '')}`;
+    let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+function hasValidStudentCache(d) {
+    if (!d || typeof d !== 'object') return false;
+    return Boolean(
+        (d.utente && typeof d.utente === 'object' && Object.keys(d.utente).length > 0) ||
+        (Array.isArray(d.voti) && d.voti.length > 0) ||
+        (Array.isArray(d.agenda) && d.agenda.length > 0) ||
+        (Array.isArray(d.argomenti) && d.argomenti.length > 0) ||
+        (Array.isArray(d.assenze) && d.assenze.length > 0) ||
+        (Array.isArray(d.notizie) && d.notizie.length > 0) ||
+        (Array.isArray(d.orario) && d.orario.length > 0)
+    );
+}
+
+function saveLocalUserCache(data, usernameHint) {
+    if (!hasValidStudentCache(data)) return;
+    let savedCreds = null;
+    try {
+        savedCreds = JSON.parse(localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || 'null');
+    } catch (e) {}
+    const u = _normUsername(usernameHint || data._cached_user || savedCreds?.u || localStorage.getItem('edu-last-user'));
+    const h = String(data.user_hash || '').trim();
+    if (u) {
+        data._cached_user = u;
+        localStorage.setItem('edu-last-user', u);
+    }
+
+    const writeAll = (obj) => {
+        const raw = JSON.stringify(obj);
+        localStorage.setItem('edu-data-cache', raw);
+        localStorage.setItem('edu-data-ts', Date.now().toString());
+        if (u) localStorage.setItem('edu-cache-u:' + u, raw);
+        if (h) localStorage.setItem('edu-cache-h:' + h, raw);
+    };
+
+    try {
+        writeAll(data);
+    } catch (e) {
+        console.warn('[Cache] Errore salvataggio localStorage (quota):', e);
+        try {
+            const trimmed = { ...data, orario: (data.orario || []).slice(0, 50) };
+            writeAll(trimmed);
+        } catch (e2) {}
+    }
+}
+
+function getLocalUserCache(username, userHash) {
+    const u = _normUsername(username);
+    const h = String(userHash || '').trim();
+
+    if (u) {
+        try {
+            const byUser = JSON.parse(localStorage.getItem('edu-cache-u:' + u) || 'null');
+            if (hasValidStudentCache(byUser)) return byUser;
+        } catch (e) {}
+    }
+    if (h) {
+        try {
+            const byHash = JSON.parse(localStorage.getItem('edu-cache-h:' + h) || 'null');
+            if (hasValidStudentCache(byHash)) return byHash;
+        } catch (e) {}
+    }
+    try {
+        const generic = JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
+        if (hasValidStudentCache(generic)) {
+            if (!u && !h) return generic;
+            const genUser = _normUsername(generic._cached_user);
+            const genHash = String(generic.user_hash || '').trim();
+            const lastUser = _normUsername(localStorage.getItem('edu-last-user'));
+            if (
+                (u && genUser && genUser === u) ||
+                (h && genHash && genHash === h) ||
+                (!genUser && (!lastUser || lastUser === u))
+            ) {
+                return generic;
+            }
+        }
+    } catch (e) {}
+    return null;
+}
+
 const doLogout = () => {
     logoutOneSignal();
     localStorage.removeItem('edu-creds');
     localStorage.removeItem('edu-data-cache');
+    try { sessionStorage.removeItem('edu-session-creds'); } catch (e) {}
     $('app-screen').style.opacity = '0';
     $('app-screen').style.transition = 'opacity .4s';
     setTimeout(() => fetch('/api/logout', { method:'POST' }).then(() => location.reload()), 350);
@@ -493,15 +591,67 @@ $('login-form').addEventListener('submit', async e => {
     ctaLoad.hidden = false;
     btn.disabled   = true;
 
+    const normU = _normUsername(username);
+    const localCached = getLocalUserCache(username, null);
+    const savedSig = localStorage.getItem('edu-auth-sig:' + normU);
+    const currentSig = _computeAuthSig(username, password);
+
+    // 1. Apertura ISTANTANEA (0ms) per QUALSIASI utente che abbia già effettuato l'accesso su questo dispositivo
+    if (hasValidStudentCache(localCached) && savedSig && savedSig === currentSig) {
+        try { sessionStorage.setItem('edu-session-creds', JSON.stringify({ u: username, p: password })); } catch (e) {}
+        localStorage.setItem('edu-last-user', normU);
+        if (remember) {
+            localStorage.setItem('edu-creds', JSON.stringify({ u: username, p: password }));
+        } else {
+            localStorage.removeItem('edu-creds');
+        }
+        $('user-display').textContent      = localCached.utente?.name || username;
+        $('sb-avatar-initial').textContent = (localCached.utente?.name || username)[0]?.toUpperCase() || 'S';
+
+        ctaTxt.hidden  = false;
+        ctaLoad.hidden = true;
+        btn.disabled   = false;
+
+        handleSyncSuccess(localCached, true, null, username);
+
+        // Autentica la sessione server e sincronizza i nuovi dati in background senza bloccare l'utente
+        (async () => {
+            try {
+                const bgRes = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password, has_local_cache: true }),
+                });
+                const bgData = await bgRes.json();
+                if (bgData && bgData.success) {
+                    if (bgData.user_hash) syncOneSignalUser(bgData.user_hash);
+                    if (bgData.data) {
+                        const mergedBg = mergeStudentData(State.data || localCached, bgData.data);
+                        if (bgData.user_hash) mergedBg.user_hash = bgData.user_hash;
+                        handleSyncSuccess(mergedBg, false, null, username);
+                    }
+                    runSync(false, true);
+                }
+            } catch (bgErr) {
+                console.warn('[BgLogin] Errore sincronizzazione in background:', bgErr);
+            }
+        })();
+        return;
+    }
+
     try {
         const res  = await fetch('/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password }),
+            body: JSON.stringify({ username, password, has_local_cache: hasValidStudentCache(localCached) }),
         });
         const data = await res.json();
 
         if (data.success) {
+            localStorage.setItem('edu-auth-sig:' + normU, currentSig);
+            localStorage.setItem('edu-last-user', normU);
+            try { sessionStorage.setItem('edu-session-creds', JSON.stringify({ u: username, p: password })); } catch (e) {}
+
             if (data.user_hash) {
                 syncOneSignalUser(data.user_hash);
             }
@@ -512,11 +662,17 @@ $('login-form').addEventListener('submit', async e => {
             }
             $('user-display').textContent      = username;
             $('sb-avatar-initial').textContent = username[0]?.toUpperCase() || 'S';
+
+            ctaTxt.hidden  = false;
+            ctaLoad.hidden = true;
+            btn.disabled   = false;
             
-            if (data.data) {
-                const oldSnapshot = State.data || JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
-                const merged = mergeStudentData(oldSnapshot, data.data);
-                handleSyncSuccess(merged, true, null);
+            const existingCache = localCached || getLocalUserCache(username, data.user_hash);
+            const merged = mergeStudentData(existingCache, data.data);
+            if (data.user_hash) merged.user_hash = data.user_hash;
+
+            if (hasValidStudentCache(merged)) {
+                handleSyncSuccess(merged, true, null, username);
                 setTimeout(() => {
                     runSync(false, true);
                 }, 300);
@@ -591,8 +747,13 @@ function _parseItemTimestamp(str) {
 function mergeStudentData(oldData, newData) {
     if (!oldData || typeof oldData !== 'object') return newData || {};
     if (!newData || typeof newData !== 'object') return oldData || {};
+    if (oldData.user_hash && newData.user_hash && oldData.user_hash !== newData.user_hash) {
+        return { ...newData };
+    }
 
     const merged = { ...oldData };
+    if (newData.user_hash) merged.user_hash = newData.user_hash;
+    if (newData._cached_user) merged._cached_user = newData._cached_user;
 
     // 1. Utente
     const oldUser = (oldData.utente && typeof oldData.utente === 'object') ? oldData.utente : {};
@@ -829,24 +990,14 @@ function mergeStudentData(oldData, newData) {
     return merged;
 }
 
-function handleSyncSuccess(data, showUI, ticker) {
+function handleSyncSuccess(data, showUI, ticker, usernameHint) {
     if (ticker) clearInterval(ticker);
     State.data = data;
     if (data.user_hash) {
         syncOneSignalUser(data.user_hash);
     }
-    
-    try {
-        localStorage.setItem('edu-data-cache', JSON.stringify(data));
-        localStorage.setItem('edu-data-ts', Date.now().toString());
-    } catch (e) {
-        console.warn('[Cache] Errore salvataggio localStorage (quota):', e);
-        try {
-            const trimmed = { ...data, orario: (data.orario || []).slice(0, 50) };
-            localStorage.setItem('edu-data-cache', JSON.stringify(trimmed));
-            localStorage.setItem('edu-data-ts', Date.now().toString());
-        } catch (e2) {}
-    }
+
+    saveLocalUserCache(data, usernameHint);
 
     if (showUI) {
         _syncSetProgress(100);
@@ -860,6 +1011,7 @@ function handleSyncSuccess(data, showUI, ticker) {
 
     if (showUI) {
         setTimeout(() => {
+            if ($('app-screen')) $('app-screen').style.opacity = '1';
             switchScreen('app-screen');
             navigateTo('dashboard');
             checkNotificationOnboarding();
@@ -946,23 +1098,32 @@ async function runSync(showUI = true, force = false, isManual = false) {
     }
 
     try {
+        let saved = null;
+        try {
+            saved = JSON.parse(localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || 'null');
+        } catch (e) {}
+
         const url = force ? '/api/data?force=true' : '/api/data';
         let res = await fetch(url);
         if (!res.ok) {
             if (res.status === 401) {
-                const saved = JSON.parse(localStorage.getItem('edu-creds') || 'null');
                 if (saved && saved.u && saved.p) {
+                    const localSnap = State.data || getLocalUserCache(saved.u, null);
                     const loginRes = await fetch('/api/login', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ username: saved.u, password: saved.p }),
+                        body: JSON.stringify({ username: saved.u, password: saved.p, has_local_cache: hasValidStudentCache(localSnap) }),
                     });
                     const loginData = await loginRes.json();
                     if (loginData.success) {
-                        if (loginData.data) {
-                            const oldSnapshot = State.data ? JSON.parse(JSON.stringify(State.data)) : JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
-                            const mergedWithLogin = mergeStudentData(oldSnapshot, loginData.data);
-                            handleSyncSuccess(mergedWithLogin, showUI, ticker);
+                        const oldSnapshot = State.data
+                            ? JSON.parse(JSON.stringify(State.data))
+                            : (localSnap || getLocalUserCache(saved.u, loginData.user_hash));
+                        const mergedWithLogin = mergeStudentData(oldSnapshot, loginData.data);
+                        if (loginData.user_hash) mergedWithLogin.user_hash = loginData.user_hash;
+
+                        if (hasValidStudentCache(mergedWithLogin)) {
+                            handleSyncSuccess(mergedWithLogin, showUI, ticker, saved.u);
                             if (showUI) {
                                 setTimeout(() => runSync(false, true), 300);
                                 return;
@@ -983,12 +1144,14 @@ async function runSync(showUI = true, force = false, isManual = false) {
         if (!res.ok) throw new Error('Errore di rete (' + res.status + ')');
         
         const freshData = await res.json();
-        const oldSnapshot = State.data ? JSON.parse(JSON.stringify(State.data)) : JSON.parse(localStorage.getItem('edu-data-cache') || 'null');
+        const oldSnapshot = State.data
+            ? JSON.parse(JSON.stringify(State.data))
+            : getLocalUserCache(saved?.u, freshData.user_hash);
         const mergedData = mergeStudentData(oldSnapshot, freshData);
-        const hadOldData = !!oldSnapshot;
+        const hadOldData = hasValidStudentCache(oldSnapshot);
         const hasChanges = detectDataChanges(oldSnapshot, mergedData);
 
-        handleSyncSuccess(mergedData, showUI, ticker);
+        handleSyncSuccess(mergedData, showUI, ticker, saved?.u);
 
         if (freshData.is_stale && !force) {
             setTimeout(() => runSync(false, true), 300);
@@ -1019,14 +1182,22 @@ async function runSync(showUI = true, force = false, isManual = false) {
 }
 
 (function initApp() {
-    const cachedData = localStorage.getItem('edu-data-cache');
-    const savedCreds = localStorage.getItem('edu-creds');
+    let savedObj = null;
+    try {
+        savedObj = JSON.parse(localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || 'null');
+    } catch (e) {}
 
-    if (cachedData) {
+    const cachedObj = getLocalUserCache(savedObj?.u, null) || (() => {
+        try { return JSON.parse(localStorage.getItem('edu-data-cache') || 'null'); } catch (e) { return null; }
+    })();
+
+    if (hasValidStudentCache(cachedObj)) {
         try {
-            State.data = JSON.parse(cachedData);
+            State.data = cachedObj;
+            saveLocalUserCache(cachedObj, savedObj?.u);
             populateAll(State.data);
             initWrappedVisibility();
+            if ($('app-screen')) $('app-screen').style.opacity = '1';
             switchScreen('app-screen');
             navigateTo('dashboard');
             checkNotificationOnboarding();
@@ -1042,7 +1213,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
         }
     }
 
-    if (savedCreds) {
+    if (savedObj && savedObj.u && savedObj.p) {
         switchScreen('sync-screen');
         runSync(true, false);
     } else {
@@ -1723,21 +1894,19 @@ function isFestivo(d) {
     return FESTIVI_FISSI.has(mmdd) || FESTIVI_DATE.has(yyyymmdd);
 }
 
+const MONTE_ORE_TOTALE     = 1056; // Monte ore totale annuale
+const FREQUENZA_MINIMA_ORE = 792;  // Frequenza minima richiesta (75% = 792h)
+const ASSENZA_MASSIMA_ORE  = 264;  // Assenza massima consentita (25% = 264h)
+
 function getOrePer(date) {
     const dow = date.getDay(); 
-    if (dow === 0) return 0; 
+    if (dow === 0 || dow === 6) return 0; 
     if (isFestivo(date)) return 0;
     return dow === 4 ? 8 : 6; 
 }
 
 function calcTotaleOreAnno() {
-    let tot = 0;
-    const cur = new Date(SCHOOL_START);
-    while (cur <= SCHOOL_END) {
-        tot += getOrePer(cur);
-        cur.setDate(cur.getDate() + 1);
-    }
-    return tot;
+    return MONTE_ORE_TOTALE;
 }
 
 function classifyAssenza(a) {
@@ -1804,13 +1973,15 @@ function calcOreAssenza(a) {
 
 function populateAssenze(assenze) {
     const SOGLIA_PCT = 25;
-    const totAnno   = calcTotaleOreAnno();
+    const totAnno    = MONTE_ORE_TOTALE;     // 1056 ore
+    const freqMinOre = FREQUENZA_MINIMA_ORE; // 792 ore (75%)
+    const maxAssOre  = ASSENZA_MASSIMA_ORE;  // 264 ore (25%)
 
     
     let nAssenze = 0, nRitardi = 0, nUscite = 0, nOk = 0, nNg = 0;
     let oreAssenze = 0, oreRitardi = 0, oreUscite = 0, oreTotMancate = 0;
 
-    assenze.forEach(a => {
+    (assenze || []).forEach(a => {
         const cat = classifyAssenza(a);
         const ore = calcOreAssenza(a);
         oreTotMancate += ore;
@@ -1823,16 +1994,14 @@ function populateAssenze(assenze) {
         else nNg++;
     });
 
-    const pct       = totAnno > 0 ? (oreTotMancate / totAnno) * 100 : 0;
-    const pctStr    = pct.toFixed(1);
-    const oreRimaste = Math.max(0, totAnno * (SOGLIA_PCT / 100) - oreTotMancate);
+    const pct        = totAnno > 0 ? (oreTotMancate / totAnno) * 100 : 0;
+    const pctStr     = pct.toFixed(1);
+    const oreRimaste = Math.max(0, maxAssOre - oreTotMancate);
 
     
     const badge   = $('arc-pct-badge');
     const barFill = $('arc-bar-fill');
 
-    
-    
     const barPct = Math.min(pct, 100);
 
     setTimeout(() => {
@@ -1843,21 +2012,21 @@ function populateAssenze(assenze) {
     badge.className   = 'arc-pct-badge';
     barFill.className = 'arc-bar-fill';
 
-    if (pct >= SOGLIA_PCT) {
+    if (oreTotMancate >= maxAssOre || pct >= SOGLIA_PCT) {
         badge.classList.add('pct-danger');
         barFill.classList.add('bar-danger');
-    } else if (pct >= SOGLIA_PCT * 0.7) {
+    } else if (oreTotMancate >= maxAssOre * 0.7 || pct >= SOGLIA_PCT * 0.7) {
         badge.classList.add('pct-warn');
         barFill.classList.add('bar-warn');
     }
 
-    $('arc-legend-hours').textContent  = `${oreTotMancate}h mancate`;
-    $('arc-legend-total').textContent  = `su ${totAnno}h totali anno scolastico`;
+    $('arc-legend-hours').textContent  = `${oreTotMancate}h / ${maxAssOre}h max assenza`;
+    $('arc-legend-total').textContent  = `Monte ore: ${totAnno}h (Freq. min. 75%: ${freqMinOre}h)`;
     const leftEl = $('arc-legend-left');
-    if (pct >= SOGLIA_PCT) {
-        leftEl.innerHTML = `<span style="color:var(--c-danger);font-weight:700"><i class="fa-solid fa-skull-crossbones"></i> Soglia SUPERATA di ${(oreTotMancate - totAnno*SOGLIA_PCT/100).toFixed(0)}h</span>`;
+    if (oreTotMancate >= maxAssOre) {
+        leftEl.innerHTML = `<span style="color:var(--c-danger);font-weight:700"><i class="fa-solid fa-skull-crossbones"></i> Soglia 25% (${maxAssOre}h) SUPERATA di ${(oreTotMancate - maxAssOre).toFixed(0)}h</span>`;
     } else {
-        leftEl.innerHTML = `<span style="color:var(--c-ok);font-weight:700"><i class="fa-solid fa-shield-halved"></i> Margine: ancora ${oreRimaste.toFixed(0)}h prima del 25%</span>`;
+        leftEl.innerHTML = `<span style="color:var(--c-ok);font-weight:700"><i class="fa-solid fa-shield-halved"></i> Margine: ancora ${oreRimaste.toFixed(0)}h prima del 25% (${maxAssOre}h)</span>`;
     }
 
     
