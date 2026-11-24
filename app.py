@@ -561,6 +561,22 @@ def fetch_data_sequential(api):
         except Exception as ex:
             app.logger.error(f"[FETCH] Errore recupero {key}: {ex}")
             data[key] = []
+
+    if getattr(api, "data_session", None) and isinstance(api.data_session, dict):
+        user_info = api.data_session.get("user_info")
+        if isinstance(user_info, dict) and user_info:
+            merged_utente = dict(data.get("utente") or {})
+            for k, v in user_info.items():
+                if v:
+                    merged_utente[k] = v
+            data["utente"] = merged_utente
+
+    if isinstance(data.get("badge"), dict) and data["badge"].get("foto"):
+        if not isinstance(data.get("utente"), dict):
+            data["utente"] = {}
+        if not data["utente"].get("foto") or str(data["badge"]["foto"]).startswith("data:"):
+            data["utente"]["foto"] = data["badge"]["foto"]
+
     data["timestamp"] = now
     data["last_sync"] = now
     return data
@@ -998,11 +1014,24 @@ def login():
         except Exception as e:
             app.logger.error(f"Errore registrazione push_subscriber per {user_hash}: {e}")
 
+        response_cached = cached_data
+        fresh_foto = (api.data_session.get("user_info") or {}).get("foto") if isinstance(getattr(api, "data_session", None), dict) else None
+        if isinstance(cached_data, dict) and fresh_foto:
+            response_cached = dict(cached_data)
+            utente_copy = dict(cached_data.get("utente") or {})
+            utente_copy["foto"] = fresh_foto
+            response_cached["utente"] = utente_copy
+            if isinstance(cached_data.get("badge"), dict):
+                badge_copy = dict(cached_data["badge"])
+                badge_copy["foto"] = fresh_foto
+                response_cached["badge"] = badge_copy
+            GLOBAL_CACHE[user] = response_cached
+
         return jsonify({
             "success": True,
             "message": "Login effettuato!",
             "user_hash": user_hash,
-            "data": cached_data if cached_data else None
+            "data": response_cached if response_cached else None
         })
     else:
         return jsonify({"success": False, "message": "Credenziali non valide o login fallito."}), 401

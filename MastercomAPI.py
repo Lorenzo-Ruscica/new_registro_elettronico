@@ -4,6 +4,8 @@ import re
 from bs4 import BeautifulSoup
 import json
 import urllib.parse
+import base64
+import html
 
 class MastercomAPI:
     def __init__(self, user, password):
@@ -20,6 +22,83 @@ class MastercomAPI:
             "Origin": "https://agnelli-to.registroelettronico.com",
             "Referer": "https://agnelli-to.registroelettronico.com/mastercom/index.php"
         }
+
+    ### FOTO PROFILO ###
+
+    def _normalize_photo_url(self, raw_url):
+        """Normalizza l'URL foto studente (OVH S3 presigned, protocol-relative, o relativo Mastercom)."""
+        if not raw_url:
+            return None
+        url = html.unescape(str(raw_url).strip()).strip('\'"').replace('\\/', '/')
+        if not url:
+            return None
+        if url.startswith('data:'):
+            return url
+        if url.startswith('//'):
+            url = 'https:' + url
+        elif not url.startswith(('http://', 'https://')):
+            url = urllib.parse.urljoin("https://agnelli-to.registroelettronico.com/mastercom/", url)
+        if 's3.' in url or 'io.cloud.ovh.net' in url:
+            url = re.sub(r'&visualizza_app=[^&]*', '', url)
+        return url
+
+    def _extract_photo_url(self, soup, raw_html=""):
+        """Estrae l'URL della foto profilo da <img>, stili inline url(...) o HTML/JS grezzo."""
+        photo_pattern = re.compile(
+            r'foto_student[ei]|(?:s3\.|io\.cloud\.ovh\.net).*/foto\.(?:jpe?g|png|webp)',
+            re.IGNORECASE
+        )
+
+        if soup is not None:
+            # Priorità 1: tag <img> (src, data-src, data-original)
+            for img in soup.find_all('img'):
+                for attr in ('src', 'data-src', 'data-original'):
+                    val = img.get(attr)
+                    if val and photo_pattern.search(str(val)):
+                        return self._normalize_photo_url(val)
+
+            # Priorità 2: elementi con style inline url(...)
+            for el in soup.find_all(style=True):
+                style_val = str(el.get('style') or '')
+                for m in re.finditer(r"url\(\s*(['\"]?)(.*?)\1\s*\)", style_val, re.IGNORECASE):
+                    candidate = html.unescape(m.group(2).strip()).replace('\\/', '/')
+                    if candidate and photo_pattern.search(candidate):
+                        return self._normalize_photo_url(candidate)
+
+        # Priorità 3: fallback regex su HTML/JS grezzo
+        if raw_html:
+            cleaned_html = str(raw_html).replace('\\/', '/')
+            for regex in (
+                r'https?://[^\s"\'<>\\)]+foto_student[ei][^\s"\'<>\\)]*',
+                r'https?://[^\s"\'<>\\)]*(?:s3\.|io\.cloud\.ovh\.net)[^\s"\'<>\\)]*/foto\.(?:jpe?g|png|webp)[^\s"\'<>\\)]*',
+            ):
+                m = re.search(regex, cleaned_html, re.IGNORECASE)
+                if m:
+                    return self._normalize_photo_url(m.group(0))
+
+        return None
+
+    def _fetch_photo_as_data_uri(self, photo_url):
+        """Scarica la foto profilo e la converte in Data URI permanente per resistere alla scadenza S3."""
+        if not photo_url or str(photo_url).startswith('data:'):
+            return photo_url
+        MAX_PHOTO_BYTES = 300 * 1024
+        try:
+            is_s3 = ('s3.' in photo_url or 'io.cloud.ovh.net' in photo_url)
+            if is_s3:
+                resp = requests.get(photo_url, timeout=6)
+                if not resp.ok:
+                    resp = self.session.get(photo_url, timeout=6)
+            else:
+                resp = self.session.get(photo_url, timeout=6)
+
+            ct = (resp.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+            if resp.ok and ct.startswith('image/') and 0 < len(resp.content) <= MAX_PHOTO_BYTES:
+                b64 = base64.b64encode(resp.content).decode('ascii')
+                return f"data:{ct};base64,{b64}"
+        except Exception:
+            pass
+        return photo_url
 
     ### LOGIN ###
 
@@ -61,9 +140,9 @@ class MastercomAPI:
                         name_txt = name_txt[5:].strip()
                     user_info["name"] = name_txt
                     
-                img_tag = soup.find('img', src=re.compile(r'foto_studenti'))
-                if img_tag and 'src' in img_tag.attrs:
-                    user_info["foto"] = "https://agnelli-to.registroelettronico.com/mastercom/" + img_tag['src']
+                raw_foto = self._extract_photo_url(soup, res.text)
+                if raw_foto:
+                    user_info["foto"] = self._fetch_photo_as_data_uri(raw_foto)
             except Exception:
                 pass
                 
@@ -714,10 +793,12 @@ class MastercomAPI:
             return {}
 
         badge_code = ""
+        badge_res = None
+        dash_text = ""
 
         # 1. Esegui la richiesta form-data per lo stato 'badge' come da specifica Mastercom
         try:
-            self._safe_request('badge')
+            badge_res = self._safe_request('badge')
         except Exception:
             pass
 
@@ -733,17 +814,19 @@ class MastercomAPI:
                 'header': 'NO'
             }
             dash = self.session.post(self.url, data=payload, timeout=10)
-            m = re.search(r"var\s+badgeValue\s*=\s*['\"]([^'\"]+)['\"]", dash.text)
+            dash_text = dash.text or ""
+            m = re.search(r"var\s+badgeValue\s*=\s*['\"]([^'\"]+)['\"]", dash_text)
             if m:
                 badge_code = m.group(1).strip()
         except Exception:
             pass
 
-        # Fallback 1: cerca badgeValue in qualsiasi risposta precedente
+        # Fallback 1: cerca badgeValue nella risposta 'badge'
         if not badge_code:
             try:
-                res = self._safe_request('badge')
+                res = badge_res if (badge_res and badge_res.text) else self._safe_request('badge')
                 if res and res.text:
+                    badge_res = res
                     m = re.search(r"badgeValue\s*=\s*['\"]([^'\"]+)['\"]", res.text)
                     if m:
                         badge_code = m.group(1).strip()
@@ -754,7 +837,26 @@ class MastercomAPI:
         if not badge_code and self.data_session.get("current_user"):
             badge_code = str(self.data_session.get("current_user", "")).strip()
 
-        user_info = self.data_session.get("user_info", {})
+        user_info = self.data_session.get("user_info")
+        if not isinstance(user_info, dict):
+            user_info = {"name": "Studente", "foto": None}
+            self.data_session["user_info"] = user_info
+
+        # Fallback foto da dashboard/home o pagina badge se assente in login
+        if user_info.get("foto") is None:
+            for candidate_html in (dash_text, getattr(badge_res, "text", "") or ""):
+                if not candidate_html:
+                    continue
+                try:
+                    c_soup = BeautifulSoup(candidate_html, 'html.parser')
+                    raw_foto = self._extract_photo_url(c_soup, candidate_html)
+                    if raw_foto:
+                        user_info["foto"] = self._fetch_photo_as_data_uri(raw_foto)
+                        self.data_session["user_info"]["foto"] = user_info["foto"]
+                        break
+                except Exception:
+                    pass
+
         return {
             "codice": badge_code,
             "formato": "CODE128",

@@ -1264,31 +1264,37 @@ function checkAnnoConclusoMode(data) {
     dashSection.classList.add('anno-concluso-active');
 }
 
+function renderAvatarEl(el, fotoUrl, fallbackText, clearBg = true) {
+    if (!el) return;
+    el.textContent = fallbackText;
+    if (clearBg) el.style.background = '';
+    if (!fotoUrl) return;
+
+    const img = document.createElement('img');
+    img.alt = 'Profilo';
+    img.onerror = () => {
+        if (clearBg) el.style.background = '';
+        el.textContent = fallbackText;
+    };
+    img.src = fotoUrl;
+    if (clearBg) el.style.background = 'transparent';
+    el.replaceChildren(img);
+}
+
 function populateAll(data) {
     State.data = data;
     updateDynamicTheme();
     if (data.utente) {
+        const displayName = data.utente.name || 'Studente';
         if (data.utente.name) {
             $('user-display').textContent = data.utente.name;
-            const init = data.utente.name.charAt(0).toUpperCase();
-            $('sb-avatar-initial').textContent = init;
-            if ($('tb-avatar-mobile')) $('tb-avatar-mobile').textContent = init;
             if ($('mm-username')) $('mm-username').textContent = data.utente.name;
-            if ($('mm-avatar')) $('mm-avatar').textContent = init;
         }
-        if (data.utente.foto) {
-            const imgHtml = `<img src="${data.utente.foto}" alt="Profilo">`;
-            $('sb-avatar-initial').style.background = 'transparent';
-            $('sb-avatar-initial').innerHTML = imgHtml;
-            if ($('tb-avatar-mobile')) {
-                $('tb-avatar-mobile').style.background = 'transparent';
-                $('tb-avatar-mobile').innerHTML = imgHtml;
-            }
-            if ($('mm-avatar')) {
-                $('mm-avatar').style.background = 'transparent';
-                $('mm-avatar').innerHTML = imgHtml;
-            }
-        }
+        const init = displayName.charAt(0).toUpperCase() || 'S';
+        const foto = data.utente.foto || (data.badge && data.badge.foto) || null;
+        renderAvatarEl($('sb-avatar-initial'), foto, init, true);
+        renderAvatarEl($('tb-avatar-mobile'), foto, init, true);
+        renderAvatarEl($('mm-avatar'), foto, init, true);
     }
 
     // Controlla se il registro è vuoto → Anno Concluso
@@ -4868,23 +4874,8 @@ function renderVsBattle(data) {
     $('vs-fr-name').textContent = frName;
 
     // Avatar
-    const myAvEl = $('vs-my-av');
-    if (myAvEl) {
-        if (data.me.foto) {
-            myAvEl.innerHTML = `<img src="${data.me.foto}" alt="${myName}">`;
-        } else {
-            myAvEl.textContent = myName.charAt(0).toUpperCase();
-        }
-    }
-
-    const frAvEl = $('vs-fr-av');
-    if (frAvEl) {
-        if (data.friend.foto) {
-            frAvEl.innerHTML = `<img src="${data.friend.foto}" alt="${frName}">`;
-        } else {
-            frAvEl.textContent = frName.charAt(0).toUpperCase();
-        }
-    }
+    renderAvatarEl($('vs-my-av'), data.me.foto, myName.charAt(0).toUpperCase() || 'T', false);
+    renderAvatarEl($('vs-fr-av'), data.friend.foto, frName.charAt(0).toUpperCase() || 'A', false);
 
     // Grades Counter Animation
     animateCounterValue($('vs-my-media'), 0, data.me.media_globale, 1200, 2);
@@ -6323,11 +6314,19 @@ function populateBadge(badgeData) {
     const nameEl = $('badge-student-name');
     if (nameEl) nameEl.textContent = studentName;
 
-    const photoUrl = badgeData.foto || (State.data && State.data.utente && State.data.utente.foto);
+    const userFoto = State.data && State.data.utente && State.data.utente.foto;
+    const badgeFoto = badgeData.foto;
+    const photoUrl = [userFoto, badgeFoto].find(u => typeof u === 'string' && u.startsWith('data:'))
+        || badgeFoto
+        || userFoto;
     const photoEl = $('badge-student-photo');
     const iconEl = $('badge-student-icon');
     if (photoEl && iconEl) {
         if (photoUrl) {
+            photoEl.onerror = () => {
+                photoEl.style.display = 'none';
+                iconEl.style.display = 'block';
+            };
             photoEl.src = photoUrl;
             photoEl.style.display = 'block';
             iconEl.style.display = 'none';
