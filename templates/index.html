@@ -494,12 +494,15 @@
                 
                 <div class="dash-grid">
                     <div class="card">
-                        <div class="card-header">
-                            <h3>Andamento Voti</h3>
-                            <div class="chip-row">
+                        <div class="card-header" style="flex-wrap:wrap; gap:12px;">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <h3>Andamento Media</h3>
+                                <span class="badge-accent" id="dash-chart-media-badge" style="padding:4px 10px; border-radius:20px; font-weight:800; font-size:0.8rem; background:var(--c-primary-l); color:var(--c-primary);">Media: —</span>
+                            </div>
+                            <div class="chip-row" style="margin-right:0;">
                                 <button class="chip active" data-range="all">Tutto l'anno</button>
-                                <button class="chip" data-range="q1">1° Periodo (Set-Gen)</button>
-                                <button class="chip" data-range="q2">2° Periodo (Feb-Giu)</button>
+                                <button class="chip" data-range="q1" title="Settembre – Gennaio">1° Quadrimestre</button>
+                                <button class="chip" data-range="q2" title="Febbraio – Giugno">2° Quadrimestre</button>
                             </div>
                         </div>
                         <div class="chart-wrap"><div class="chart-scroll-inner"><canvas id="dashChart"></canvas></div></div>

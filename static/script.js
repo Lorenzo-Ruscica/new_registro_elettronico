@@ -2321,6 +2321,97 @@ function renderChartIfNeeded(view) {
     });
 }
 
+function _hexToRgba(hex, alpha) {
+    if (typeof hex !== 'string') return `rgba(37, 99, 235, ${alpha})`;
+    const clean = hex.trim().replace(/^#/, '');
+    let full = clean;
+    if (clean.length === 3 && /^[0-9a-fA-F]{3}$/.test(clean)) {
+        full = clean.split('').map(c => c + c).join('');
+    } else if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+        return `rgba(37, 99, 235, ${alpha})`;
+    }
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Calcola la serie storica della media ponderata cumulativa raggruppata per data,
+ * ordinata cronologicamente e filtrata per periodo ('all' | 'q1' | 'q2').
+ */
+function computeMediaTrendSeries(voti, range = 'all') {
+    if (!Array.isArray(voti) || !voti.length) return [];
+
+    const byDay = {};
+    voti.forEach(v => {
+        if (!v || typeof v !== 'object') return;
+        const val = parseVoto(v.voto);
+        if (val === null || v.peso_zero) return;
+
+        const peso = (v.peso !== undefined && v.peso !== null && !isNaN(Number(v.peso)))
+            ? Number(v.peso)
+            : 1.0;
+        if (peso <= 0) return;
+
+        const dateObj = parseDateIT(v.data);
+        if (!dateObj || isNaN(dateObj.getTime())) return;
+
+        const m = dateObj.getMonth() + 1;
+        if (range === 'q1' && !(m >= 9 || m <= 1)) return;
+        if (range === 'q2' && !(m >= 2 && m <= 8)) return;
+
+        const dayKey = `${dateObj.getFullYear()}-${String(m).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+        if (!byDay[dayKey]) {
+            byDay[dayKey] = {
+                dayKey,
+                dateObj,
+                dateRaw: v.data,
+                voti: []
+            };
+        }
+        byDay[dayKey].voti.push({
+            materia: v.materia || 'Materia',
+            voto: v.voto,
+            val,
+            peso
+        });
+    });
+
+    const sortedKeys = Object.keys(byDay).sort();
+    if (!sortedKeys.length) return [];
+
+    let sumWeighted = 0;
+    let sumWeights = 0;
+    let totaleVotiFinora = 0;
+    let prevMedia = null;
+
+    return sortedKeys.map(key => {
+        const day = byDay[key];
+        day.voti.forEach(g => {
+            sumWeighted += g.val * g.peso;
+            sumWeights += g.peso;
+            totaleVotiFinora += 1;
+        });
+        const media = sumWeights > 0 ? sumWeighted / sumWeights : 0;
+        const mediaFixed = Number(media.toFixed(2));
+        const delta = prevMedia !== null ? (media - prevMedia) : null;
+        prevMedia = media;
+
+        return {
+            dayKey: day.dayKey,
+            dateObj: day.dateObj,
+            dateRaw: day.dateRaw,
+            label: formatDate(day.dateRaw),
+            media,
+            mediaFixed,
+            delta,
+            votiDelGiorno: day.voti,
+            totaleVotiFinora
+        };
+    });
+}
+
 function renderDashChart() {
     if (!State.data?.voti) return;
 
@@ -2331,69 +2422,178 @@ function renderDashChart() {
 
     destroyChart(canvas);
 
-    const votiValidi = [...State.data.voti]
-        .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
-        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
-
     const r = State.dashRange || 'all';
-    let slice = votiValidi;
-    if (r === 'q1') {
-        slice = votiValidi.filter(v => {
-            const m = parseDateIT(v.data).getMonth() + 1;
-            return m >= 9 || m === 1;
-        });
-    } else if (r === 'q2') {
-        slice = votiValidi.filter(v => {
-            const m = parseDateIT(v.data).getMonth() + 1;
-            return m >= 2 && m <= 8;
-        });
+    $$('.chip[data-range]').forEach(c => c.classList.toggle('active', c.dataset.range === r));
+
+    const series = computeMediaTrendSeries(State.data.voti, r);
+
+    const badgeEl = $('dash-chart-media-badge');
+    if (badgeEl) {
+        if (!series.length) {
+            badgeEl.textContent = 'Nessun voto';
+            badgeEl.style.background = 'var(--c-surface-2)';
+            badgeEl.style.color = 'var(--c-muted)';
+        } else {
+            const last = series[series.length - 1];
+            badgeEl.textContent = `Media: ${last.media.toFixed(2)}`;
+            if (last.media < 6) {
+                badgeEl.style.background = 'var(--c-danger-l)';
+                badgeEl.style.color = 'var(--c-danger)';
+            } else if (last.media < 6.5) {
+                badgeEl.style.background = 'var(--c-warn-l)';
+                badgeEl.style.color = 'var(--c-warn)';
+            } else {
+                badgeEl.style.background = 'var(--c-primary-l)';
+                badgeEl.style.color = 'var(--c-primary)';
+            }
+        }
     }
 
     if (innerWrap.classList.contains('chart-scroll-inner')) {
         let parentW = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
         if (parentW === 0) parentW = window.innerWidth - 64;
-        const minWidth = Math.max(parentW, Math.max(slice.length, 3) * 56);
+        const minWidth = Math.max(parentW, Math.max(series.length, 3) * 60);
         innerWrap.style.minWidth = minWidth + 'px';
+        if (innerWrap.parentElement) innerWrap.parentElement.scrollLeft = 0;
     }
 
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--c-primary').trim() || State.accentColor || '#2563eb';
     const ctx = canvas.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 0, 260);
-    grad.addColorStop(0, 'rgba(37,99,235,.35)');
-    grad.addColorStop(1, 'rgba(37,99,235,.0)');
+    grad.addColorStop(0, _hexToRgba(accent, 0.30));
+    grad.addColorStop(1, _hexToRgba(accent, 0.0));
 
-    let labels = slice.map(v => formatDate(v.data));
-    let dataNums = slice.map(v => parseVoto(v.voto));
-    if (slice.length === 0) { labels = ['Nessun voto nel periodo']; dataNums = [null]; }
+    let labels = series.map(p => p.label);
+    let dataNums = series.map(p => p.mediaFixed);
+    let yMin = 2;
+    let yMax = 10;
+
+    if (series.length === 0) {
+        labels = ['Nessun voto nel periodo'];
+        dataNums = [null];
+    } else {
+        const minVal = Math.min(...dataNums);
+        const maxVal = Math.max(...dataNums);
+        yMin = Math.max(1, Math.floor((minVal - 0.6) * 2) / 2);
+        yMax = Math.min(10, Math.ceil((maxVal + 0.6) * 2) / 2);
+        if (yMax - yMin < 2) {
+            yMin = Math.max(1, Math.floor(minVal - 1));
+            yMax = Math.min(10, yMin + 2);
+            if (yMax === 10) yMin = Math.max(1, 8);
+        }
+    }
+
+    const sufficienzaLinePlugin = {
+        id: 'sufficienzaLinePlugin',
+        beforeDatasetsDraw(chart) {
+            const yScale = chart.scales?.y;
+            const chartArea = chart.chartArea;
+            if (!yScale || !chartArea) return;
+            if (6 < yScale.min || 6 > yScale.max) return;
+
+            const yPos = yScale.getPixelForValue(6);
+            const c = chart.ctx;
+            c.save();
+            c.beginPath();
+            c.setLineDash([5, 5]);
+            c.lineWidth = 1.5;
+            c.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+            c.moveTo(chartArea.left, yPos);
+            c.lineTo(chartArea.right, yPos);
+            c.stroke();
+
+            c.setLineDash([]);
+            c.fillStyle = 'rgba(239, 68, 68, 0.75)';
+            c.font = "700 10px 'Inter', system-ui, sans-serif";
+            c.textAlign = 'right';
+            c.textBaseline = 'bottom';
+            c.fillText('6.00', chartArea.right - 6, yPos - 3);
+            c.restore();
+        }
+    };
 
     State.charts.dash = new Chart(ctx, {
         type: 'line',
+        plugins: [sufficienzaLinePlugin],
         data: {
             labels,
             datasets: [{
-                data: dataNums, fill: true,
-                backgroundColor: grad, borderColor: '#2563eb',
-                borderWidth: 2.5, tension: .4, pointRadius: 4,
-                pointBackgroundColor: '#fff', pointBorderColor: '#2563eb',
-                pointHoverRadius: 7
+                label: 'Media',
+                data: dataNums,
+                fill: true,
+                backgroundColor: grad,
+                borderColor: accent,
+                borderWidth: 2.5,
+                tension: 0.35,
+                pointRadius: series.length === 1 ? 6 : 4.5,
+                pointHoverRadius: 7,
+                pointBackgroundColor: '#fff',
+                pointBorderColor: series.length ? series.map(p => p.media < 6 ? '#ef4444' : accent) : accent,
+                pointBorderWidth: 2
             }]
         },
         options: {
-            responsive: true, maintainAspectRatio: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
             plugins: {
-                legend:{ display:false },
-                tooltip:{
-                    padding:12, cornerRadius:10,
+                legend: { display: false },
+                tooltip: {
+                    enabled: series.length > 0,
+                    padding: 12,
+                    cornerRadius: 10,
                     callbacks: {
-                        title: (ctx) => {
-                            const i = ctx[0].dataIndex;
-                            return slice[i]?.materia + ' - ' + formatDate(slice[i]?.data);
+                        title: (items) => {
+                            const i = items?.[0]?.dataIndex;
+                            const pt = series[i];
+                            if (!pt) return '';
+                            return pt.dateObj.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
+                        },
+                        label: (item) => {
+                            const pt = series[item.dataIndex];
+                            if (!pt) return '';
+                            let txt = `Media: ${pt.media.toFixed(2)}`;
+                            if (pt.delta !== null) {
+                                txt += ` (${pt.delta >= 0 ? '+' : ''}${pt.delta.toFixed(2)})`;
+                            }
+                            return txt;
+                        },
+                        afterBody: (items) => {
+                            const i = items?.[0]?.dataIndex;
+                            const pt = series[i];
+                            if (!pt) return [];
+                            const lines = pt.votiDelGiorno.map(g => {
+                                const pesoStr = g.peso < 0.99 ? ` (peso ${Math.round(g.peso * 100)}%)` : '';
+                                return `• ${g.materia}: ${g.voto}${pesoStr}`;
+                            });
+                            lines.push(`Voti considerati: ${pt.totaleVotiFinora}`);
+                            return lines;
                         }
                     }
                 }
             },
             scales: {
-                y: { min:2, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] }, ticks: { color: '#8b8b9e', font: { size: 10 } } },
-                x: { grid:{ display:false }, ticks:{ color: '#8b8b9e', font: { size: 10, weight: '700' }, autoSkip: false, maxRotation: 0, padding: 12 } }
+                y: {
+                    min: yMin,
+                    max: yMax,
+                    grid: { color: gridColor() },
+                    border: { dash: [4, 4] },
+                    ticks: {
+                        color: '#8b8b9e',
+                        font: { size: 10 },
+                        callback: v => Number(v).toFixed(1)
+                    }
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: '#8b8b9e',
+                        font: { size: 10, weight: '700' },
+                        autoSkip: false,
+                        maxRotation: 0,
+                        padding: 12
+                    }
+                }
             }
         }
     });
@@ -2407,21 +2607,26 @@ function renderSparkChart() {
 
     destroyChart(canvas);
 
-    const validi = [...State.data.voti]
-        .filter(v => parseVoto(v.voto) !== null && !v.peso_zero)
-        .sort((a,b) => parseDateIT(a.data) - parseDateIT(b.data));
-    const nums = validi.map(v => parseVoto(v.voto)).slice(-8);
+    const series = computeMediaTrendSeries(State.data.voti, 'all');
+    let nums = series.map(p => p.mediaFixed).slice(-12);
     if (!nums.length) return;
+    if (nums.length === 1) nums = [nums[0], nums[0]];
 
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--c-primary').trim() || State.accentColor || '#2563eb';
     const ctx = canvas.getContext('2d');
     State.charts.spark = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: nums.map((_,i) => i),
-            datasets: [{ data: nums, borderColor:'rgba(37,99,235,.6)', borderWidth:2, pointRadius:0, tension:.4 }]
+            labels: nums.map((_, i) => i),
+            datasets: [{ data: nums, borderColor: _hexToRgba(accent, 0.7), borderWidth: 2, pointRadius: 0, tension: 0.4 }]
         },
-        options: { responsive:true, maintainAspectRatio:false, animation:false,
-            plugins:{legend:{display:false}}, scales:{x:{display:false},y:{display:false}} }
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { display: false }, y: { display: false } }
+        }
     });
 }
 
