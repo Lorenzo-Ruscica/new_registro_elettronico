@@ -26,10 +26,6 @@ try:
 except ImportError:
     pass
 
-from fake_admin_students import (
-    get_fake_student_summaries,
-    get_fake_student_detail,
-)
 from firebase_store import (
     CACHE_SCHEMA_VERSION,
     compute_student_content_hash,
@@ -993,20 +989,15 @@ def admin_db_list():
         except Exception as exc:
             app.logger.error(f"[AdminDB] Errore lettura fallback SQLite: {exc}")
 
-    for s in real_students:
-        s["is_fake"] = False
-
-    fake_students = get_fake_student_summaries()
-    combined = list(real_students) + list(fake_students)
-    combined.sort(key=lambda x: float(x.get("last_sync") or 0), reverse=True)
-    total_bytes = sum(int(s.get("compressed_bytes") or 0) for s in combined)
+    real_students.sort(key=lambda x: float(x.get("last_sync") or 0), reverse=True)
+    total_bytes = sum(int(s.get("compressed_bytes") or 0) for s in real_students)
 
     return jsonify({
         "success": True,
         "firebase_enabled": fb_active,
-        "total_students": len(combined),
+        "total_students": len(real_students),
         "total_compressed_bytes": total_bytes,
-        "students": combined,
+        "students": real_students,
     })
 
 
@@ -1014,7 +1005,7 @@ def admin_db_list():
 def admin_db_student():
     """
     Decomprime e restituisce i dati completi di UN singolo studente solo per la sessione
-    autenticata di Lorenzo Ruscica (0 letture Firebase per i profili simulati, 1 lettura per i reali).
+    autenticata di Lorenzo Ruscica (1 lettura Firestore, 0 scritture).
     """
     if not _is_authenticated_admin_owner():
         return jsonify({"success": False, "error": "Accesso negato: riservato esclusivamente a Lorenzo Ruscica."}), 403
@@ -1024,16 +1015,6 @@ def admin_db_student():
     if not user_hash:
         return jsonify({"success": False, "error": "user_hash mancante."}), 400
 
-    fake_detail = get_fake_student_detail(user_hash)
-    if fake_detail is not None:
-        return jsonify({
-            "success": True,
-            "user_hash": user_hash,
-            "is_fake": True,
-            "last_sync": fake_detail.get("last_sync", 0),
-            "data": fake_detail,
-        })
-
     cached_data, last_sync = get_cached_user_data(user_hash)
     if not cached_data:
         return jsonify({"success": False, "error": "Dati studente non trovati o cache obsoleta."}), 404
@@ -1042,12 +1023,10 @@ def admin_db_student():
         k: v for k, v in cached_data.items()
         if k not in ("_content_hash", "_sent_keys")
     }
-    clean_data["is_fake"] = False
     clean_data["sent_notifications_count"] = len(cached_data.get("_sent_keys") or [])
     return jsonify({
         "success": True,
         "user_hash": user_hash,
-        "is_fake": False,
         "last_sync": last_sync,
         "data": clean_data,
     })
