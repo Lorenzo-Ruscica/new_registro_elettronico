@@ -443,8 +443,42 @@ function logoutOneSignal() {
     });
 }
 
+const EDU_CACHE_SCHEMA_VERSION = 3;
+
+// Forza una sola volta per TUTTI gli account la pulizia della vecchia cache v1/v2
+// (che conteneva voti cancellati o assenze sdoppiate), preservando credenziali e tema.
+(function purgeLegacyLocalCacheOnce() {
+    try {
+        const storedVer = Number(localStorage.getItem('edu-cache-schema-v') || 0);
+        if (storedVer < EDU_CACHE_SCHEMA_VERSION) {
+            const keysToRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (
+                    k === 'edu-data-cache' ||
+                    k === 'edu-data-ts' ||
+                    (k && k.startsWith('edu-cache-u:')) ||
+                    (k && k.startsWith('edu-cache-h:'))
+                ) {
+                    keysToRemove.push(k);
+                }
+            }
+            keysToRemove.forEach(k => localStorage.removeItem(k));
+            localStorage.setItem('edu-cache-schema-v', String(EDU_CACHE_SCHEMA_VERSION));
+        }
+    } catch (e) {
+        console.warn('[Cache] Pulizia legacy cache ignorata:', e);
+    }
+})();
+
 function _normUsername(u) {
     return String(u || '').trim().toLowerCase();
+}
+
+function _normEpochSec(ts) {
+    const n = Number(ts || 0);
+    if (!isFinite(n) || n <= 0) return 0;
+    return n > 1e11 ? Math.floor(n / 1000) : n;
 }
 
 function _computeAuthSig(u, p) {
@@ -462,6 +496,7 @@ function _computeAuthSig(u, p) {
 
 function hasValidStudentCache(d) {
     if (!d || typeof d !== 'object') return false;
+    if (Number(d.schema_version || 0) < EDU_CACHE_SCHEMA_VERSION) return false;
     return Boolean(
         (d.utente && typeof d.utente === 'object' && Object.keys(d.utente).length > 0) ||
         (Array.isArray(d.voti) && d.voti.length > 0) ||
@@ -474,6 +509,8 @@ function hasValidStudentCache(d) {
 }
 
 function saveLocalUserCache(data, usernameHint) {
+    if (!data || typeof data !== 'object') return;
+    data.schema_version = EDU_CACHE_SCHEMA_VERSION;
     if (!hasValidStudentCache(data)) return;
     let savedCreds = null;
     try {
@@ -490,6 +527,7 @@ function saveLocalUserCache(data, usernameHint) {
         const raw = JSON.stringify(obj);
         localStorage.setItem('edu-data-cache', raw);
         localStorage.setItem('edu-data-ts', Date.now().toString());
+        localStorage.setItem('edu-cache-schema-v', String(EDU_CACHE_SCHEMA_VERSION));
         if (u) localStorage.setItem('edu-cache-u:' + u, raw);
         if (h) localStorage.setItem('edu-cache-h:' + h, raw);
     };
@@ -620,15 +658,26 @@ $('login-form').addEventListener('submit', async e => {
                 const bgRes = await fetch('/api/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password, has_local_cache: true }),
+                    body: JSON.stringify({
+                        username,
+                        password,
+                        has_local_cache: true,
+                        client_schema_version: EDU_CACHE_SCHEMA_VERSION,
+                    }),
                 });
                 const bgData = await bgRes.json();
                 if (bgData && bgData.success) {
                     if (bgData.user_hash) syncOneSignalUser(bgData.user_hash);
-                    if (bgData.data) {
-                        const mergedBg = mergeStudentData(State.data || localCached, bgData.data);
-                        if (bgData.user_hash) mergedBg.user_hash = bgData.user_hash;
-                        handleSyncSuccess(mergedBg, false, null, username);
+                    if (bgData.data && hasValidStudentCache(bgData.data)) {
+                        const prevSnap = State.data ? JSON.parse(JSON.stringify(State.data)) : localCached;
+                        const bgSyncTs = _normEpochSec(bgData.data.last_sync || bgData.data.timestamp);
+                        const localSyncTs = _normEpochSec(prevSnap?.last_sync || prevSnap?.timestamp);
+                        if (!prevSnap || bgSyncTs >= localSyncTs) {
+                            const reconciledBg = mergeStudentData(prevSnap, bgData.data);
+                            if (bgData.user_hash) reconciledBg.user_hash = bgData.user_hash;
+                            const changedBg = detectDataChanges(prevSnap, reconciledBg);
+                            handleSyncSuccess(reconciledBg, false, null, username, changedBg);
+                        }
                     }
                     runSync(false, true);
                 }
@@ -643,7 +692,12 @@ $('login-form').addEventListener('submit', async e => {
         const res  = await fetch('/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password, has_local_cache: hasValidStudentCache(localCached) }),
+            body: JSON.stringify({
+                username,
+                password,
+                has_local_cache: hasValidStudentCache(localCached),
+                client_schema_version: EDU_CACHE_SCHEMA_VERSION,
+            }),
         });
         const data = await res.json();
 
@@ -745,17 +799,29 @@ function _parseItemTimestamp(str) {
 }
 
 function mergeStudentData(oldData, newData) {
-    if (!oldData || typeof oldData !== 'object') return newData || {};
-    if (!newData || typeof newData !== 'object') return oldData || {};
+    // Riconciliazione AUTOREVOLE: lo snapshot proveniente da Mastercom / Firestore
+    // sostituisce integralmente le liste (voti, assenze, agenda, compiti, note, notizie,
+    // orario, corsi), così i voti eliminati spariscono e le assenze giustificate
+    // sostituiscono quelle non giustificate senza mai duplicarsi.
+    if (!newData || typeof newData !== 'object' || Object.keys(newData).length === 0) {
+        return (oldData && typeof oldData === 'object') ? { ...oldData } : {};
+    }
+    if (!oldData || typeof oldData !== 'object') {
+        return { ...newData, schema_version: EDU_CACHE_SCHEMA_VERSION };
+    }
     if (oldData.user_hash && newData.user_hash && oldData.user_hash !== newData.user_hash) {
-        return { ...newData };
+        return { ...newData, schema_version: EDU_CACHE_SCHEMA_VERSION };
     }
 
-    const merged = { ...oldData };
-    if (newData.user_hash) merged.user_hash = newData.user_hash;
-    if (newData._cached_user) merged._cached_user = newData._cached_user;
+    const merged = { ...oldData, ...newData };
+    if (newData.user_hash || oldData.user_hash) {
+        merged.user_hash = newData.user_hash || oldData.user_hash;
+    }
+    if (newData._cached_user || oldData._cached_user) {
+        merged._cached_user = newData._cached_user || oldData._cached_user;
+    }
 
-    // 1. Utente
+    // Utente: preserva foto/nome precedenti solo se assenti nel nuovo payload
     const oldUser = (oldData.utente && typeof oldData.utente === 'object') ? oldData.utente : {};
     const newUser = (newData.utente && typeof newData.utente === 'object') ? newData.utente : {};
     merged.utente = { ...oldUser };
@@ -765,233 +831,43 @@ function mergeStudentData(oldData, newData) {
         }
     }
 
-    // 2. Voti: chiave univoca (data, materia, voto, descrizione, tipo)
-    const votoKey = v => {
-        if (!v || typeof v !== 'object') return String(v);
-        return [
-            String(v.data || '').trim(),
-            String(v.materia || '').trim().toLowerCase(),
-            String(v.voto || '').trim(),
-            String(v.descrizione || '').trim(),
-            String(v.tipo || '').trim()
-        ].join('|');
-    };
-    const seenVoti = new Set();
-    const combinedVoti = [];
-    const newVoti = Array.isArray(newData.voti) ? newData.voti : [];
-    const oldVoti = Array.isArray(oldData.voti) ? oldData.voti : [];
-    for (const v of newVoti) {
-        if (v && typeof v === 'object') {
-            const k = votoKey(v);
-            if (!seenVoti.has(k)) {
-                seenVoti.add(k);
-                combinedVoti.push(v);
+    // Sezioni lista: se newData contiene un array valido (anche []), sostituisce del tutto oldData!
+    const listSections = ['voti', 'agenda', 'argomenti', 'assenze', 'note', 'notizie', 'orario', 'corsi'];
+    for (const sec of listSections) {
+        if (Array.isArray(newData[sec])) {
+            const arr = [...newData[sec]];
+            if (sec === 'voti' || sec === 'agenda' || sec === 'argomenti' || sec === 'assenze') {
+                arr.sort((a, b) => _parseItemTimestamp(b?.data) - _parseItemTimestamp(a?.data));
             }
-        }
-    }
-    for (const v of oldVoti) {
-        if (v && typeof v === 'object') {
-            const k = votoKey(v);
-            if (!seenVoti.has(k)) {
-                seenVoti.add(k);
-                combinedVoti.push(v);
-            }
-        }
-    }
-    combinedVoti.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
-    merged.voti = combinedVoti;
-
-    // 3. Agenda: chiave univoca (data, titolo, orario, tipo, docente)
-    const agendaKey = a => {
-        if (!a || typeof a !== 'object') return String(a);
-        return [
-            String(a.data || '').trim(),
-            String(a.titolo || a.nota || '').trim().toLowerCase(),
-            String(a.orario || '').trim(),
-            String(a.tipo || '').trim().toLowerCase(),
-            String(a.docente || '').trim().toLowerCase()
-        ].join('|');
-    };
-    const seenAgenda = new Set();
-    const combinedAgenda = [];
-    const newAgenda = Array.isArray(newData.agenda) ? newData.agenda : [];
-    const oldAgenda = Array.isArray(oldData.agenda) ? oldData.agenda : [];
-    for (const a of newAgenda) {
-        if (a && typeof a === 'object') {
-            const k = agendaKey(a);
-            if (!seenAgenda.has(k)) {
-                seenAgenda.add(k);
-                combinedAgenda.push(a);
-            }
-        }
-    }
-    for (const a of oldAgenda) {
-        if (a && typeof a === 'object') {
-            const k = agendaKey(a);
-            if (!seenAgenda.has(k)) {
-                seenAgenda.add(k);
-                combinedAgenda.push(a);
-            }
-        }
-    }
-    combinedAgenda.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
-    merged.agenda = combinedAgenda;
-
-    // 4. Argomenti & Compiti: chiave univoca (data, materia, compiti, argomento, tipo)
-    const argKey = c => {
-        if (!c || typeof c !== 'object') return String(c);
-        return [
-            String(c.data || '').trim(),
-            String(c.materia || '').trim().toLowerCase(),
-            String(c.compiti || c.contenuto || '').trim().toLowerCase(),
-            String(c.argomento || '').trim().toLowerCase(),
-            String(c.tipo || '').trim().toLowerCase()
-        ].join('|');
-    };
-    const seenArg = new Set();
-    const combinedArg = [];
-    const newArg = Array.isArray(newData.argomenti) ? newData.argomenti : [];
-    const oldArg = Array.isArray(oldData.argomenti) ? oldData.argomenti : [];
-    for (const c of newArg) {
-        if (c && typeof c === 'object') {
-            const k = argKey(c);
-            if (!seenArg.has(k)) {
-                seenArg.add(k);
-                combinedArg.push(c);
-            }
-        }
-    }
-    for (const c of oldArg) {
-        if (c && typeof c === 'object') {
-            const k = argKey(c);
-            if (!seenArg.has(k)) {
-                seenArg.add(k);
-                combinedArg.push(c);
-            }
-        }
-    }
-    combinedArg.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
-    merged.argomenti = combinedArg;
-
-    // 5. Assenze: chiave univoca (data, tipo, ore, dettaglio)
-    const assKey = a => {
-        if (!a || typeof a !== 'object') return String(a);
-        return [
-            String(a.data || '').trim(),
-            String(a.tipo || '').trim().toLowerCase(),
-            String(a.ore || '').trim(),
-            String(a.dettaglio || a.descrizione || '').trim().toLowerCase()
-        ].join('|');
-    };
-    const seenAss = new Set();
-    const combinedAss = [];
-    const newAss = Array.isArray(newData.assenze) ? newData.assenze : [];
-    const oldAss = Array.isArray(oldData.assenze) ? oldData.assenze : [];
-    for (const a of newAss) {
-        if (a && typeof a === 'object') {
-            const k = assKey(a);
-            if (!seenAss.has(k)) {
-                seenAss.add(k);
-                combinedAss.push(a);
-            }
-        }
-    }
-    for (const a of oldAss) {
-        if (a && typeof a === 'object') {
-            const k = assKey(a);
-            if (!seenAss.has(k)) {
-                seenAss.add(k);
-                combinedAss.push(a);
-            }
-        }
-    }
-    combinedAss.sort((a, b) => _parseItemTimestamp(b.data) - _parseItemTimestamp(a.data));
-    merged.assenze = combinedAss;
-
-    // 6. Note: chiave univoca (data, docente, testo)
-    const noteKey = n => {
-        if (!n || typeof n !== 'object') return String(n);
-        return [
-            String(n.data || '').trim(),
-            String(n.docente || '').trim().toLowerCase(),
-            String(n.testo || n.contenuto || '').trim()
-        ].join('|');
-    };
-    const seenNote = new Set();
-    const combinedNote = [];
-    const newNote = Array.isArray(newData.note) ? newData.note : [];
-    const oldNote = Array.isArray(oldData.note) ? oldData.note : [];
-    for (const n of newNote) {
-        if (n && typeof n === 'object') {
-            const k = noteKey(n);
-            if (!seenNote.has(k)) {
-                seenNote.add(k);
-                combinedNote.push(n);
-            }
-        }
-    }
-    for (const n of oldNote) {
-        if (n && typeof n === 'object') {
-            const k = noteKey(n);
-            if (!seenNote.has(k)) {
-                seenNote.add(k);
-                combinedNote.push(n);
-            }
-        }
-    }
-    merged.note = combinedNote;
-
-    // 7. Notizie: chiave univoca id_tread o id o (data, oggetto, mittente)
-    const notizKey = noz => {
-        if (!noz || typeof noz !== 'object') return String(noz);
-        const nid = String(noz.id_tread || noz.id || '').trim();
-        if (nid) return 'id:' + nid;
-        return [
-            String(noz.data || '').trim(),
-            String(noz.oggetto || '').trim().toLowerCase(),
-            String(noz.mittente || '').trim().toLowerCase()
-        ].join('|');
-    };
-    const seenNotiz = new Set();
-    const combinedNotiz = [];
-    const newNotiz = Array.isArray(newData.notizie) ? newData.notizie : [];
-    const oldNotiz = Array.isArray(oldData.notizie) ? oldData.notizie : [];
-    for (const n of newNotiz) {
-        if (n && typeof n === 'object') {
-            const k = notizKey(n);
-            if (!seenNotiz.has(k)) {
-                seenNotiz.add(k);
-                combinedNotiz.push(n);
-            }
-        }
-    }
-    for (const n of oldNotiz) {
-        if (n && typeof n === 'object') {
-            const k = notizKey(n);
-            if (!seenNotiz.has(k)) {
-                seenNotiz.add(k);
-                combinedNotiz.push(n);
-            }
-        }
-    }
-    merged.notizie = combinedNotiz;
-
-    // 8. Campi singoli: orario, corsi, badge
-    for (const k of ['orario', 'corsi', 'badge']) {
-        if (newData[k] && (Array.isArray(newData[k]) ? newData[k].length > 0 : Object.keys(newData[k]).length > 0)) {
-            merged[k] = newData[k];
-        } else if (oldData[k]) {
-            merged[k] = oldData[k];
+            merged[sec] = arr;
+        } else if (Array.isArray(oldData[sec])) {
+            merged[sec] = [...oldData[sec]];
+        } else {
+            merged[sec] = [];
         }
     }
 
-    merged.timestamp = Date.now();
-    merged.last_sync = Date.now();
+    // Badge
+    if (newData.badge && typeof newData.badge === 'object' && newData.badge.codice) {
+        merged.badge = {
+            ...(oldData.badge || {}),
+            ...newData.badge,
+            foto: newData.badge.foto || oldData.badge?.foto || merged.utente?.foto || null,
+        };
+    } else if (oldData.badge && typeof oldData.badge === 'object') {
+        merged.badge = { ...oldData.badge };
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    merged.schema_version = EDU_CACHE_SCHEMA_VERSION;
+    merged.timestamp = _normEpochSec(newData.timestamp || oldData.timestamp) || nowSec;
+    merged.last_sync = _normEpochSec(newData.last_sync || oldData.last_sync) || nowSec;
     return merged;
 }
 
-function handleSyncSuccess(data, showUI, ticker, usernameHint) {
+function handleSyncSuccess(data, showUI, ticker, usernameHint, shouldRender = true) {
     if (ticker) clearInterval(ticker);
+    data.schema_version = EDU_CACHE_SCHEMA_VERSION;
     State.data = data;
     if (data.user_hash) {
         syncOneSignalUser(data.user_hash);
@@ -1006,8 +882,10 @@ function handleSyncSuccess(data, showUI, ticker, usernameHint) {
         if (status) status.textContent = 'Completato!';
     }
 
-    populateAll(data);
-    initWrappedVisibility();
+    if (showUI || shouldRender) {
+        populateAll(data);
+        initWrappedVisibility();
+    }
 
     if (showUI) {
         setTimeout(() => {
@@ -1017,40 +895,40 @@ function handleSyncSuccess(data, showUI, ticker, usernameHint) {
             checkNotificationOnboarding();
             checkCompareDeepLink();
         }, 100);
-    } else {
+    } else if (shouldRender) {
         const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
         const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
         renderChartIfNeeded(currentView);
     }
 }
 
+function _buildContentSignature(d) {
+    if (!d || typeof d !== 'object') return '';
+    return JSON.stringify({
+        utente_name: d.utente?.name || '',
+        utente_foto_len: (d.utente?.foto || '').length,
+        voti: d.voti || [],
+        assenze: d.assenze || [],
+        agenda: d.agenda || [],
+        argomenti: d.argomenti || [],
+        note: d.note || [],
+        notizie: (d.notizie || []).map(n => ({
+            id: n?.id || '',
+            id_tread: n?.id_tread || '',
+            data: n?.data || '',
+            oggetto: n?.oggetto || '',
+            mittente: n?.mittente || '',
+            letta: Boolean(n?.letta),
+        })),
+        orario_len: (d.orario || []).length,
+        corsi: (d.corsi || []).map(c => ({ id: c?.id || '', iscritto: Boolean(c?.iscritto) })),
+        badge: d.badge?.codice || '',
+    });
+}
+
 function detectDataChanges(oldData, newData) {
-    if (!oldData || !newData) return false;
-    const oldArgs = (oldData.argomenti || []).length;
-    const newArgs = (newData.argomenti || []).length;
-    if (newArgs !== oldArgs) return true;
-
-    const oldVoti = (oldData.voti || []).length;
-    const newVoti = (newData.voti || []).length;
-    if (newVoti !== oldVoti) return true;
-
-    const oldAgenda = (oldData.agenda || []).length;
-    const newAgenda = (newData.agenda || []).length;
-    if (newAgenda !== oldAgenda) return true;
-
-    const oldAssenze = (oldData.assenze || []).length;
-    const newAssenze = (newData.assenze || []).length;
-    if (newAssenze !== oldAssenze) return true;
-
-    const oldNote = (oldData.note || []).length;
-    const newNote = (newData.note || []).length;
-    if (newNote !== oldNote) return true;
-
-    const oldNotizie = (oldData.notizie || []).length;
-    const newNotizie = (newData.notizie || []).length;
-    if (newNotizie !== oldNotizie) return true;
-
-    return false;
+    if (!oldData || !newData) return true;
+    return _buildContentSignature(oldData) !== _buildContentSignature(newData);
 }
 
 function setSyncUIState(isSyncing) {
@@ -1112,7 +990,12 @@ async function runSync(showUI = true, force = false, isManual = false) {
                     const loginRes = await fetch('/api/login', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ username: saved.u, password: saved.p, has_local_cache: hasValidStudentCache(localSnap) }),
+                        body: JSON.stringify({
+                            username: saved.u,
+                            password: saved.p,
+                            has_local_cache: hasValidStudentCache(localSnap),
+                            client_schema_version: EDU_CACHE_SCHEMA_VERSION,
+                        }),
                     });
                     const loginData = await loginRes.json();
                     if (loginData.success) {
@@ -1123,7 +1006,8 @@ async function runSync(showUI = true, force = false, isManual = false) {
                         if (loginData.user_hash) mergedWithLogin.user_hash = loginData.user_hash;
 
                         if (hasValidStudentCache(mergedWithLogin)) {
-                            handleSyncSuccess(mergedWithLogin, showUI, ticker, saved.u);
+                            const changedOnLogin = detectDataChanges(oldSnapshot, mergedWithLogin);
+                            handleSyncSuccess(mergedWithLogin, showUI, ticker, saved.u, showUI || changedOnLogin || isManual);
                             if (showUI) {
                                 setTimeout(() => runSync(false, true), 300);
                                 return;
@@ -1151,9 +1035,12 @@ async function runSync(showUI = true, force = false, isManual = false) {
         const hadOldData = hasValidStudentCache(oldSnapshot);
         const hasChanges = detectDataChanges(oldSnapshot, mergedData);
 
-        handleSyncSuccess(mergedData, showUI, ticker, saved?.u);
+        // Se siamo in background (!showUI) e non è cambiato nulla rispetto alla cache già visibile,
+        // aggiorniamo solo cache/timestamp senza rigenerare inutilmente le tabelle a schermo.
+        const shouldRenderDOM = showUI || !hadOldData || hasChanges || isManual;
+        handleSyncSuccess(mergedData, showUI, ticker, saved?.u, shouldRenderDOM);
 
-        if (freshData.is_stale && !force) {
+        if ((freshData.source === 'database' || freshData.is_stale) && !force) {
             setTimeout(() => runSync(false, true), 300);
         }
 

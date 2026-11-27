@@ -4,5 +4,8 @@ __pycache__/
 venv/
 env/
 .env
+.firebase/
+*firebase-adminsdk*.json
+firebase-service-account.json
 .ipynb_checkpoints/
 .vscode/

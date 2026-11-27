@@ -1,0 +1,149 @@
+rules_version = '2';
+
+// ===============================================================
+// EduTrack Electronic Register — Firestore Security Rules
+// ===============================================================
+//
+// Architecture & Security Model:
+//   - EduTrack is a server-rendered / API-driven Python Flask backend
+//     (`app.py`) deployed on Vercel Serverless.
+//   - ALL Cloud Firestore reads and writes are executed strictly
+//     server-side by the trusted Python backend using `firebase-admin`
+//     authenticated with Google Cloud Service Account credentials
+//     (which authorize via IAM and bypass client security rules).
+//   - NO browser, PWA, or mobile client accesses Cloud Firestore
+//     directly via the Firebase Client SDK or client REST tokens.
+//   - Consequently, ALL direct client-side read and write operations
+//     across the entire database are unconditionally denied
+//     (`allow read, write: if false;`) to protect student PII,
+//     cached academic records, credentials, and private tokens.
+//
+// ===============================================================
+// Assumed Data Model (Server-Managed via Admin SDK Only)
+// ===============================================================
+//
+// Collection: student_cache
+// Document ID: {userHash} (SHA-256 user identifier)
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - data: string/map (required) - serialized student academic cache (PII)
+//   - last_sync: number/timestamp (required) - Unix epoch / sync timestamp
+//
+// Collection: push_subscribers
+// Document ID: {userHash}
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - username: string (required) - school register username (sensitive)
+//   - password: string (required) - encrypted/stored register credential (sensitive)
+//   - updated_at: string/timestamp (required) - last subscription update time
+//
+// Collection: leaderboard
+// Document ID: {userHash}
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - display_name: string (required) - student display name / alias
+//   - media: number (required) - computed grade average
+//   - submitted_at: string/timestamp (required) - leaderboard submission time
+//
+// Collection: user_prefs
+// Document ID: {userHash}
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - lb_consent: string (required) - leaderboard opt-in consent state
+//   - updated_at: string/timestamp (required) - preference update timestamp
+//
+// Collection: ai_usage
+// Document ID: {usageId} (composite `{user_hash}_{usage_date}`)
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - usage_date: string (required, immutable) - ISO date YYYY-MM-DD
+//   - count: int (required) - daily AI assistant message counter
+//
+// Collection: user_notify_prefs
+// Document ID: {userHash}
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - prefs_json: string/map (required) - per-category push notification preferences
+//   - updated_at: string/timestamp (required) - preference update timestamp
+//
+// Collection: share_codes
+// Document ID: {code}
+// Fields:
+//   - code: string (required, immutable) - unique share/comparison code
+//   - user_hash: string (required, immutable) - owner user hash
+//   - data_json: string/map (required) - shared academic snapshot payload
+//   - created_at: number/timestamp (required, immutable) - creation timestamp
+//
+// Collection: calendar_tokens
+// Document ID: {userHash}
+// Fields:
+//   - user_hash: string (required, immutable) - deterministic user hash
+//   - feed_token: string (required) - private secret token for iCal feed
+//   - created_at: string/timestamp (required, immutable) - token creation time
+//
+// Collection: sent_notifications
+// Document ID: {notificationId}
+// Fields:
+//   - notification_id: string (required, immutable) - unique deduplication key
+//   - user_hash: string (required, immutable) - recipient user hash
+//   - category: string (required) - notification type/category
+//   - item_key: string (required) - upstream register item identifier
+//   - title: string (optional) - notification summary title
+//   - sent_at: string/timestamp (required, immutable) - dispatch timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Student academic cache (contains sensitive PII, grades, absences) — Admin SDK only
+    match /student_cache/{userHash} {
+      allow read, write: if false;
+    }
+
+    // Background push polling credentials (strictly confidential) — Admin SDK only
+    match /push_subscribers/{userHash} {
+      allow read, write: if false;
+    }
+
+    // Grade average leaderboard (server-validated & consent-gated) — Admin SDK only
+    match /leaderboard/{userHash} {
+      allow read, write: if false;
+    }
+
+    // User privacy & leaderboard consent preferences — Admin SDK only
+    match /user_prefs/{userHash} {
+      allow read, write: if false;
+    }
+
+    // Daily AI usage quota counters (anti-abuse rate limiting) — Admin SDK only
+    match /ai_usage/{usageId} {
+      allow read, write: if false;
+    }
+
+    // Per-category push notification preferences — Admin SDK only
+    match /user_notify_prefs/{userHash} {
+      allow read, write: if false;
+    }
+
+    // Persistent academic comparison share codes — Admin SDK only
+    match /share_codes/{code} {
+      allow read, write: if false;
+    }
+
+    // Private iCalendar / Google Calendar feed secret tokens — Admin SDK only
+    match /calendar_tokens/{userHash} {
+      allow read, write: if false;
+    }
+
+    // Sent push notification deduplication log — Admin SDK only
+    match /sent_notifications/{notificationId} {
+      allow read, write: if false;
+    }
+
+    // Default deny catch-all for all documents, subcollections, and future paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -173,17 +173,27 @@ class MastercomAPI:
         if extra_files:
             files.update(extra_files)
 
-        res = self.session.post(self.url, headers=self.ajax_headers, files=files)
-        text_lower = res.text.lower()
+        try:
+            res = self.session.post(self.url, headers=self.ajax_headers, files=files, timeout=25)
+        except Exception:
+            return None
+
+        text_lower = (res.text or "").lower()
         
         # Gestione race condition e sessioni invalidate
-        if not res.text or 'sincronizzazione' in text_lower or 'form_login' in text_lower:
+        if not res.ok or not res.text or 'sincronizzazione' in text_lower or 'form_login' in text_lower:
             # Token invalidato o scaduto. Ritentiamo una volta con nuovo login
             if self.login():
                 files['current_user'] = (None, self.data_session["current_user"])
                 files['current_key'] = (None, self.data_session["current_key"])
                 files['db_key'] = (None, self.data_session.get("db_key", ""))
-                res = self.session.post(self.url, headers=self.ajax_headers, files=files)
+                try:
+                    res = self.session.post(self.url, headers=self.ajax_headers, files=files, timeout=25)
+                except Exception:
+                    return None
+                retry_lower = (res.text or "").lower()
+                if not res.ok or not res.text or 'sincronizzazione' in retry_lower or 'form_login' in retry_lower:
+                    return None
             else:
                 return None
 
@@ -193,7 +203,7 @@ class MastercomAPI:
 
     def prendi_voti(self):
         res = self._safe_request('voti')
-        if not res: return []
+        if not res: return None
 
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', attrs={'data-tipo': 'voto'})
@@ -283,7 +293,7 @@ class MastercomAPI:
 
     def get_assenze(self):
         res = self._safe_request('assenze')
-        if not res: return []
+        if not res: return None
 
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', attrs={'data-giustificata': True})
@@ -293,7 +303,8 @@ class MastercomAPI:
             tds = riga.find_all('td')
             if len(tds) < 3: continue
             
-            tipo = tds[0].find('strong').text.strip()
+            strong_el = tds[0].find('strong')
+            tipo = strong_el.get_text(strip=True) if strong_el else tds[0].get_text(strip=True)
             data = riga.get('data-date', '')
             descrizione = tds[2].get_text(" ", strip=True).replace("Giustificata", "").strip()
             giustificata = riga.get('data-giustificata') == "1"
@@ -308,7 +319,7 @@ class MastercomAPI:
 
     def get_agenda(self):
         res = self._safe_request('agenda')
-        if not res: return []
+        if not res: return None
 
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', class_='border-bottom')
@@ -342,7 +353,7 @@ class MastercomAPI:
     
     def get_argomenti_compiti(self):
         res = self._safe_request('argomenti-compiti')
-        if not res: return []
+        if not res: return None
 
         soup = BeautifulSoup(res.text, 'html.parser')
         righe = soup.find_all('tr', class_='border-bottom')
@@ -412,7 +423,7 @@ class MastercomAPI:
             'padding-bottom': (None, '15')
         }
         res = self._safe_request('messenger', extra_files=extra)
-        if not res: return []
+        if not res: return None
 
         soup = BeautifulSoup(res.text, 'html.parser')
         notizie = []
@@ -689,7 +700,7 @@ class MastercomAPI:
 
     def get_note(self):
         res = self._safe_request('note-disciplinari')
-        if not res: return []
+        if not res: return None
 
         if "Nessuna nota disciplinare trovata" in res.text:
             return []
@@ -711,7 +722,7 @@ class MastercomAPI:
 
     def get_orario(self):
         res = self._safe_request('orario')
-        if not res: return []
+        if not res: return None
 
         m = re.search(r"var\s+riepilogo_orario\s*=\s*JSON\.parse\('([^']+)'\)", res.text)
         if not m:
@@ -726,7 +737,7 @@ class MastercomAPI:
 
     def get_corsi(self):
         res = self._safe_request('corsi')
-        if not res: return []
+        if not res: return None
 
         soup = BeautifulSoup(res.text, 'html.parser')
         

@@ -26,6 +26,31 @@ try:
 except ImportError:
     pass
 
+from firebase_store import (
+    CACHE_SCHEMA_VERSION,
+    compute_student_content_hash,
+    is_firebase_enabled,
+    fs_get_student_cache,
+    fs_save_student_cache,
+    fs_get_subscriber,
+    fs_upsert_subscriber,
+    fs_list_subscribers,
+    fs_get_notify_prefs,
+    fs_save_notify_prefs,
+    fs_get_ai_usage,
+    fs_increment_ai_usage,
+    fs_save_share_code,
+    fs_get_share_code,
+    fs_upsert_leaderboard,
+    fs_get_leaderboard,
+    fs_delete_leaderboard,
+    fs_get_lb_consent,
+    fs_set_lb_consent,
+    fs_get_calendar_token,
+    fs_save_calendar_token,
+    fs_find_user_by_calendar_token,
+)
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "chiave_super_segreta_statica_vercel_123")
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=365)
@@ -204,6 +229,11 @@ DEFAULT_NOTIFY_PREFS = {
 def get_user_notify_prefs(user_hash: str) -> dict:
     if not user_hash:
         return dict(DEFAULT_NOTIFY_PREFS)
+    fb_prefs = fs_get_notify_prefs(user_hash)
+    if isinstance(fb_prefs, dict):
+        res = dict(DEFAULT_NOTIFY_PREFS)
+        res.update(fb_prefs)
+        return res
     try:
         with get_db() as conn:
             row = conn.execute(
@@ -222,6 +252,8 @@ def get_user_notify_prefs(user_hash: str) -> dict:
 def save_user_notify_prefs(user_hash: str, prefs: dict) -> bool:
     if not user_hash or not isinstance(prefs, dict):
         return False
+    fb_ok = fs_save_notify_prefs(user_hash, prefs)
+    sq_ok = False
     try:
         with get_db() as conn:
             conn.execute("""
@@ -232,10 +264,10 @@ def save_user_notify_prefs(user_hash: str, prefs: dict) -> bool:
                     updated_at = excluded.updated_at
             """, (user_hash, json.dumps(prefs, ensure_ascii=False)))
             conn.commit()
-            return True
+            sq_ok = True
     except Exception as e:
         app.logger.error(f"Errore salvataggio user_notify_prefs per {user_hash}: {e}")
-        return False
+    return fb_ok or sq_ok
 
 
 def hash_user(user: str) -> str:
@@ -246,11 +278,16 @@ def hash_user(user: str) -> str:
 
 def get_cached_user_data(user_hash):
     """
-    Recupera data (decodificato da JSON a dizionario Python) e last_sync.
-    Restituisce (data_dict, last_sync) oppure (None, 0) se l'utente non è presente.
+    Recupera lo snapshot dello studente da Cloud Firestore (primario) o SQLite (fallback).
+    Se schema_version < CACHE_SCHEMA_VERSION, invalida la vecchia cache restituendo (None, 0)
+    così da forzare una risincronizzazione pulita per tutti gli account.
     """
     if not user_hash:
         return None, 0
+
+    if is_firebase_enabled():
+        return fs_get_student_cache(user_hash)
+
     try:
         with get_db() as conn:
             row = conn.execute(
@@ -259,6 +296,10 @@ def get_cached_user_data(user_hash):
             ).fetchone()
             if row:
                 data_dict = json.loads(row["data"])
+                if not isinstance(data_dict, dict):
+                    return None, 0
+                if int(data_dict.get("schema_version") or 0) < CACHE_SCHEMA_VERSION:
+                    return None, 0
                 last_sync = float(row["last_sync"])
                 return data_dict, last_sync
     except Exception as e:
@@ -266,16 +307,33 @@ def get_cached_user_data(user_hash):
     return None, 0
 
 
-def save_user_data(user_hash, data_dict):
+def save_user_data(user_hash, data_dict, prev_data=None):
     """
-    Esegue un INSERT ... ON CONFLICT(user_hash) DO UPDATE
-    salvando il dizionario serializzato in JSON e il timestamp corrente.
+    Salva lo snapshot aggiornato su Cloud Firestore (primario, scrivendo SOLO se
+    il content_hash dei dati è cambiato) e SQLite locale (fallback/mirror).
     """
-    if not user_hash or not data_dict:
+    if not user_hash or not data_dict or not isinstance(data_dict, dict):
         return False
+    now = float(data_dict.get("last_sync") or time.time())
+    data_dict["schema_version"] = CACHE_SCHEMA_VERSION
+    data_dict["last_sync"] = now
+    data_dict["timestamp"] = now
+
+    new_hash = compute_student_content_hash(data_dict)
+    prev_hash = ""
+    if isinstance(prev_data, dict) and int(prev_data.get("schema_version") or 0) >= CACHE_SCHEMA_VERSION:
+        prev_hash = str(prev_data.get("_content_hash") or "") or compute_student_content_hash(prev_data)
+
+    fb_ok = fs_save_student_cache(user_hash, data_dict, prev_data=prev_data)
+    data_dict["_content_hash"] = new_hash
+
+    if prev_hash and new_hash == prev_hash and is_firebase_enabled():
+        return fb_ok
+
+    sq_ok = False
     try:
-        now = time.time()
-        json_data = json.dumps(data_dict, ensure_ascii=False)
+        serializable = {k: v for k, v in data_dict.items() if k != "_content_hash"}
+        json_data = json.dumps(serializable, ensure_ascii=False)
         with get_db() as conn:
             conn.execute("""
                 INSERT INTO user_data (user_hash, data, last_sync)
@@ -285,10 +343,10 @@ def save_user_data(user_hash, data_dict):
                     last_sync = excluded.last_sync
             """, (user_hash, json_data, now))
             conn.commit()
-        return True
+        sq_ok = True
     except Exception as e:
-        app.logger.error(f"Errore salvataggio user_data per {user_hash}: {e}")
-        return False
+        app.logger.error(f"Errore salvataggio SQLite user_data per {user_hash}: {e}")
+    return fb_ok or sq_ok
 
 
 def safe_str(val, default="") -> str:
@@ -299,57 +357,35 @@ def safe_str(val, default="") -> str:
 
 def merge_student_data(old_data, new_data):
     """
-    Esegue il merge additivo e conservativo dei dati studente:
-    non cancella MAI elementi storici precedenti e aggiunge tutti i nuovi
-    voti, eventi in agenda, compiti, assenze, note e notizie senza duplicati.
+    Riconciliazione AUTOREVOLE dei dati studente da Mastercom:
+    - Ogni sezione restituita con successo da Mastercom (lista valida, anche vuota [])
+      SOSTITUISCE integralmente la vecchia lista salvata, così:
+        * un voto cancellato o modificato sparisce/si aggiorna subito;
+        * un'assenza giustificata sostituisce quella non giustificata senza mai sdoppiarsi.
+    - Solo se una singola chiamata a Mastercom fallisce per errore di rete (valore None),
+      viene mantenuta come fallback la precedente lista in cache.
     """
-    if not old_data or not isinstance(old_data, dict):
-        return new_data or {}
     if not new_data or not isinstance(new_data, dict):
-        return old_data or {}
+        return old_data if isinstance(old_data, dict) else {}
+    old_dict = old_data if isinstance(old_data, dict) else {}
 
-    merged = dict(old_data)
+    merged = {}
+    if old_dict.get("_sent_keys"):
+        merged["_sent_keys"] = list(old_dict["_sent_keys"])
 
-    # 1. Utente
-    utente_old = old_data.get("utente", {}) or {}
-    utente_new = new_data.get("utente", {}) or {}
+    # 1. Utente (preserva la foto Data URI in cache solo se il nuovo fetch non l'ha estratta)
+    utente_old = old_dict.get("utente") if isinstance(old_dict.get("utente"), dict) else {}
+    utente_new = new_data.get("utente") if isinstance(new_data.get("utente"), dict) else {}
     utente_merged = dict(utente_old)
     for k, v in utente_new.items():
         if v:
             utente_merged[k] = v
     merged["utente"] = utente_merged
 
-    # 2. Voti: chiave univoca (data, materia, voto, descrizione, tipo)
-    def _voto_key(v):
-        if not isinstance(v, dict): return str(v)
-        return (
-            safe_str(v.get("data")),
-            safe_str(v.get("materia")).lower(),
-            safe_str(v.get("voto")),
-            safe_str(v.get("descrizione")),
-            safe_str(v.get("tipo"))
-        )
-
-    old_voti = old_data.get("voti", []) or []
-    new_voti = new_data.get("voti", []) or []
-    seen_voti = set()
-    combined_voti = []
-    for v in new_voti:
-        if isinstance(v, dict):
-            k = _voto_key(v)
-            if k not in seen_voti:
-                seen_voti.add(k)
-                combined_voti.append(v)
-    for v in old_voti:
-        if isinstance(v, dict):
-            k = _voto_key(v)
-            if k not in seen_voti:
-                seen_voti.add(k)
-                combined_voti.append(v)
-
-    def _voto_date_sort(v):
-        if not isinstance(v, dict): return 0
-        raw_d = safe_str(v.get("data"))
+    def _date_sort_key(item):
+        if not isinstance(item, dict):
+            return 0
+        raw_d = safe_str(item.get("data"))
         parts = re.split(r'[/.-]', raw_d)
         if len(parts) == 3:
             try:
@@ -360,178 +396,160 @@ def merge_student_data(old_data, new_data):
                 pass
         return 0
 
-    combined_voti.sort(key=_voto_date_sort, reverse=True)
-    merged["voti"] = combined_voti
+    def _dedup_section(items, key_fn, sort_by_date=False):
+        seen = set()
+        out = []
+        for itm in items:
+            if isinstance(itm, dict):
+                k = key_fn(itm)
+                if k not in seen:
+                    seen.add(k)
+                    out.append(itm)
+        if sort_by_date:
+            out.sort(key=_date_sort_key, reverse=True)
+        return out
 
-    # 3. Agenda: chiave univoca (data, titolo, orario, tipo, docente)
-    def _agenda_key(a):
-        if not isinstance(a, dict): return str(a)
-        return (
-            safe_str(a.get("data")),
-            safe_str(a.get("titolo") or a.get("nota")).lower(),
-            safe_str(a.get("orario")),
-            safe_str(a.get("tipo")).lower(),
-            safe_str(a.get("docente")).lower()
+    # 2. Voti (autorevole da Mastercom)
+    raw_voti = new_data.get("voti")
+    if isinstance(raw_voti, list):
+        merged["voti"] = _dedup_section(
+            raw_voti,
+            lambda v: (
+                safe_str(v.get("data")),
+                safe_str(v.get("materia")).lower(),
+                safe_str(v.get("voto")),
+                safe_str(v.get("descrizione")),
+                safe_str(v.get("tipo")),
+            ),
+            sort_by_date=True,
         )
+    else:
+        merged["voti"] = list(old_dict.get("voti") or [])
 
-    old_agenda = old_data.get("agenda", []) or []
-    new_agenda = new_data.get("agenda", []) or []
-    seen_agenda = set()
-    combined_agenda = []
-    for a in new_agenda:
-        if isinstance(a, dict):
-            k = _agenda_key(a)
-            if k not in seen_agenda:
-                seen_agenda.add(k)
-                combined_agenda.append(a)
-    for a in old_agenda:
-        if isinstance(a, dict):
-            k = _agenda_key(a)
-            if k not in seen_agenda:
-                seen_agenda.add(k)
-                combined_agenda.append(a)
-    combined_agenda.sort(key=_voto_date_sort, reverse=True)
-    merged["agenda"] = combined_agenda
-
-    # 4. Argomenti & Compiti: chiave univoca (data, materia, compiti, argomento, tipo)
-    def _arg_key(c):
-        if not isinstance(c, dict): return str(c)
-        return (
-            safe_str(c.get("data")),
-            safe_str(c.get("materia")).lower(),
-            safe_str(c.get("compiti") or c.get("contenuto")).lower(),
-            safe_str(c.get("argomento")).lower(),
-            safe_str(c.get("tipo")).lower()
+    # 3. Agenda (autorevole da Mastercom)
+    raw_agenda = new_data.get("agenda")
+    if isinstance(raw_agenda, list):
+        merged["agenda"] = _dedup_section(
+            raw_agenda,
+            lambda a: (
+                safe_str(a.get("data")),
+                safe_str(a.get("titolo") or a.get("nota")).lower(),
+                safe_str(a.get("orario")),
+                safe_str(a.get("tipo")).lower(),
+                safe_str(a.get("docente")).lower(),
+            ),
+            sort_by_date=True,
         )
+    else:
+        merged["agenda"] = list(old_dict.get("agenda") or [])
 
-    old_arg = old_data.get("argomenti", []) or []
-    new_arg = new_data.get("argomenti", []) or []
-    seen_arg = set()
-    combined_arg = []
-    for c in new_arg:
-        if isinstance(c, dict):
-            k = _arg_key(c)
-            if k not in seen_arg:
-                seen_arg.add(k)
-                combined_arg.append(c)
-    for c in old_arg:
-        if isinstance(c, dict):
-            k = _arg_key(c)
-            if k not in seen_arg:
-                seen_arg.add(k)
-                combined_arg.append(c)
-    combined_arg.sort(key=_voto_date_sort, reverse=True)
-    merged["argomenti"] = combined_arg
-
-    # 5. Assenze: chiave univoca (data, tipo, ore, dettaglio)
-    def _ass_key(ass):
-        if not isinstance(ass, dict): return str(ass)
-        return (
-            safe_str(ass.get("data")),
-            safe_str(ass.get("tipo")).lower(),
-            safe_str(ass.get("ore")),
-            safe_str(ass.get("dettaglio") or ass.get("descrizione")).lower()
+    # 4. Argomenti & Compiti (autorevole da Mastercom)
+    raw_arg = new_data.get("argomenti")
+    if isinstance(raw_arg, list):
+        merged["argomenti"] = _dedup_section(
+            raw_arg,
+            lambda c: (
+                safe_str(c.get("data")),
+                safe_str(c.get("materia")).lower(),
+                safe_str(c.get("compiti") or c.get("contenuto")).lower(),
+                safe_str(c.get("argomento")).lower(),
+                safe_str(c.get("tipo")).lower(),
+            ),
+            sort_by_date=True,
         )
+    else:
+        merged["argomenti"] = list(old_dict.get("argomenti") or [])
 
-    old_ass = old_data.get("assenze", []) or []
-    new_ass = new_data.get("assenze", []) or []
-    seen_ass = set()
-    combined_ass = []
-    for a in new_ass:
-        if isinstance(a, dict):
-            k = _ass_key(a)
-            if k not in seen_ass:
-                seen_ass.add(k)
-                combined_ass.append(a)
-    for a in old_ass:
-        if isinstance(a, dict):
-            k = _ass_key(a)
-            if k not in seen_ass:
-                seen_ass.add(k)
-                combined_ass.append(a)
-    combined_ass.sort(key=_voto_date_sort, reverse=True)
-    merged["assenze"] = combined_ass
-
-    # 6. Note: chiave univoca (data, docente, testo)
-    def _note_key(n):
-        if not isinstance(n, dict): return str(n)
-        return (
-            safe_str(n.get("data")),
-            safe_str(n.get("docente")).lower(),
-            safe_str(n.get("testo") or n.get("contenuto"))
+    # 5. Assenze (autorevole da Mastercom — elimina lo sdoppiamento quando viene giustificata)
+    raw_ass = new_data.get("assenze")
+    if isinstance(raw_ass, list):
+        merged["assenze"] = _dedup_section(
+            raw_ass,
+            lambda a: (
+                safe_str(a.get("data")),
+                safe_str(a.get("tipo")).lower(),
+                safe_str(a.get("ore")),
+                safe_str(a.get("dettaglio") or a.get("descrizione")).lower(),
+                bool(a.get("giustificata")),
+            ),
+            sort_by_date=True,
         )
+    else:
+        merged["assenze"] = list(old_dict.get("assenze") or [])
 
-    old_note = old_data.get("note", []) or []
-    new_note = new_data.get("note", []) or []
-    seen_note = set()
-    combined_note = []
-    for n in new_note:
-        if isinstance(n, dict):
-            k = _note_key(n)
-            if k not in seen_note:
-                seen_note.add(k)
-                combined_note.append(n)
-    for n in old_note:
-        if isinstance(n, dict):
-            k = _note_key(n)
-            if k not in seen_note:
-                seen_note.add(k)
-                combined_note.append(n)
-    merged["note"] = combined_note
-
-    # 7. Notizie: chiave univoca id o (data, oggetto, mittente)
-    def _notiz_key(noz):
-        if not isinstance(noz, dict): return str(noz)
-        nid = safe_str(noz.get("id_tread") or noz.get("id"))
-        if nid: return "id:" + nid
-        return (
-            safe_str(noz.get("data")),
-            safe_str(noz.get("oggetto")).lower(),
-            safe_str(noz.get("mittente")).lower()
+    # 6. Note disciplinari (autorevole da Mastercom)
+    raw_note = new_data.get("note")
+    if isinstance(raw_note, list):
+        merged["note"] = _dedup_section(
+            raw_note,
+            lambda n: (
+                safe_str(n.get("data")),
+                safe_str(n.get("docente")).lower(),
+                safe_str(n.get("testo") or n.get("contenuto")),
+            ),
+            sort_by_date=False,
         )
+    else:
+        merged["note"] = list(old_dict.get("note") or [])
 
-    old_noz = old_data.get("notizie", []) or []
-    new_noz = new_data.get("notizie", []) or []
-    seen_noz = set()
-    combined_noz = []
-    for n in new_noz:
-        if isinstance(n, dict):
-            k = _notiz_key(n)
-            if k not in seen_noz:
-                seen_noz.add(k)
-                combined_noz.append(n)
-    for n in old_noz:
-        if isinstance(n, dict):
-            k = _notiz_key(n)
-            if k not in seen_noz:
-                seen_noz.add(k)
-                combined_noz.append(n)
-    merged["notizie"] = combined_noz
+    # 7. Notizie / Bacheca (autorevole da Mastercom)
+    raw_noz = new_data.get("notizie")
+    if isinstance(raw_noz, list):
+        def _notiz_key(noz):
+            nid = safe_str(noz.get("id_tread") or noz.get("id"))
+            if nid:
+                return "id:" + nid
+            return (
+                safe_str(noz.get("data")),
+                safe_str(noz.get("oggetto")).lower(),
+                safe_str(noz.get("mittente")).lower(),
+            )
+        merged["notizie"] = _dedup_section(raw_noz, _notiz_key, sort_by_date=False)
+    else:
+        merged["notizie"] = list(old_dict.get("notizie") or [])
 
     # 8. Orario, corsi, badge
-    for simple_key in ("orario", "corsi", "badge"):
-        if new_data.get(simple_key):
-            merged[simple_key] = new_data[simple_key]
-        elif old_data.get(simple_key):
-            merged[simple_key] = old_data[simple_key]
+    for list_key in ("orario", "corsi"):
+        if isinstance(new_data.get(list_key), list):
+            merged[list_key] = new_data[list_key]
+        else:
+            merged[list_key] = list(old_dict.get(list_key) or [])
 
-    merged["timestamp"] = time.time()
-    merged["last_sync"] = time.time()
+    new_badge = new_data.get("badge")
+    old_badge = old_dict.get("badge") if isinstance(old_dict.get("badge"), dict) else {}
+    if isinstance(new_badge, dict) and new_badge.get("codice"):
+        badge_merged = dict(new_badge)
+        if not badge_merged.get("foto") and old_badge.get("foto"):
+            badge_merged["foto"] = old_badge["foto"]
+        merged["badge"] = badge_merged
+    elif old_badge:
+        merged["badge"] = dict(old_badge)
+    else:
+        merged["badge"] = {}
+
+    now = time.time()
+    merged["schema_version"] = CACHE_SCHEMA_VERSION
+    merged["timestamp"] = now
+    merged["last_sync"] = now
     return merged
+
+
+reconcile_student_data = merge_student_data
 
 
 def get_user_cached_or_db_data(user):
     """
-    Recupera i dati dello studente cercando prima in GLOBAL_CACHE (RAM),
-    poi nella tabella user_data di SQLite (Database).
-    Restituisce (data_dict, last_sync) oppure (None, 0).
+    Recupera i dati dello studente cercando prima in GLOBAL_CACHE (RAM, solo se schema v3+),
+    poi su Cloud Firestore / SQLite tramite get_cached_user_data.
     """
     if not user:
         return None, 0
     if user in GLOBAL_CACHE:
         cached = GLOBAL_CACHE[user]
-        last_sync = cached.get("last_sync", cached.get("timestamp", 0))
-        return cached, last_sync
+        if isinstance(cached, dict) and int(cached.get("schema_version") or 0) >= CACHE_SCHEMA_VERSION:
+            last_sync = cached.get("last_sync", cached.get("timestamp", 0))
+            return cached, last_sync
+        GLOBAL_CACHE.pop(user, None)
 
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
     cached_db, last_sync = get_cached_user_data(user_hash)
@@ -542,7 +560,9 @@ def get_user_cached_or_db_data(user):
 
 
 def fetch_data_sequential(api):
-    # Esegue in modo rigorosamente sequenziale per non invalidare la current_key
+    # Esegue in modo rigorosamente sequenziale per non invalidare la current_key.
+    # Se una singola chiamata fallisce per rete, imposta None così reconcile_student_data
+    # mantiene il fallback solo per quella sezione senza cancellare dati per errore.
     now = time.time()
     data = {"utente": (api.data_session.get("user_info", {}) if getattr(api, "data_session", None) and isinstance(api.data_session, dict) else {})}
     for key, fetch_fn in [
@@ -560,7 +580,7 @@ def fetch_data_sequential(api):
             data[key] = fetch_fn()
         except Exception as ex:
             app.logger.error(f"[FETCH] Errore recupero {key}: {ex}")
-            data[key] = []
+            data[key] = None
 
     if getattr(api, "data_session", None) and isinstance(api.data_session, dict):
         user_info = api.data_session.get("user_info")
@@ -720,8 +740,11 @@ def is_item_too_old(data_str: str, max_days: int = 14) -> bool:
     return d < (today - timedelta(days=max_days))
 
 def is_notification_already_sent(user_hash: str, item_key: str, in_memory_keys: set = None) -> bool:
-    if in_memory_keys and item_key in in_memory_keys:
+    if in_memory_keys is not None and item_key in in_memory_keys:
         return True
+    if is_firebase_enabled():
+        # Su Firebase le chiavi notificate sono tutte incluse in _sent_keys dentro student_cache/{user_hash}
+        return False
     try:
         with get_db() as conn:
             row = conn.execute(
@@ -735,6 +758,9 @@ def is_notification_already_sent(user_hash: str, item_key: str, in_memory_keys: 
     return False
 
 def mark_notification_sent(user_hash: str, notification_id: str, category: str, item_key: str, title: str):
+    if is_firebase_enabled():
+        # Su Firebase viene salvata atomicamente in _sent_keys dentro student_cache/{user_hash} (0 scritture extra)
+        return
     try:
         with get_db() as conn:
             conn.execute("""
@@ -966,33 +992,56 @@ def login():
         return jsonify({"success": False, "message": "Credenziali mancanti"}), 400
 
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
-    cached_data, last_sync = get_cached_user_data(user_hash)
+    client_has_v3_cache = bool(
+        data.get("has_local_cache")
+        and int(data.get("client_schema_version") or 0) >= CACHE_SCHEMA_VERSION
+    )
 
-    # 1. Verifica credenziali salvate nel database locale (istantaneo ~5ms)
+    # 1. Verifica credenziali salvate su Cloud Firestore (primario) o SQLite (fallback)
     is_saved = False
-    try:
-        with get_db() as conn:
-            row = conn.execute("SELECT password FROM push_subscribers WHERE user_hash = ?", (user_hash,)).fetchone()
-            if row and row["password"] == password:
-                is_saved = True
-    except Exception:
-        pass
+    fb_sub = fs_get_subscriber(user_hash)
+    if fb_sub and fb_sub.get("password") == password:
+        is_saved = True
+    elif not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                row = conn.execute("SELECT password FROM push_subscribers WHERE user_hash = ?", (user_hash,)).fetchone()
+                if row and row["password"] == password:
+                    is_saved = True
+        except Exception:
+            pass
 
-    if is_saved and (cached_data or data.get("has_local_cache")):
+    # Se il dispositivo ha già la cache locale v3 valida, evitiamo di leggere student_cache da Firestore!
+    if is_saved and client_has_v3_cache:
         session.permanent = True
         session['user'] = user
         session['password'] = password
-        if cached_data:
-            GLOBAL_CACHE[user] = cached_data
         return jsonify({
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
             "cached": True,
+            "schema_version": CACHE_SCHEMA_VERSION,
+            "data": None
+        })
+
+    cached_data, last_sync = get_cached_user_data(user_hash)
+
+    if is_saved and cached_data:
+        session.permanent = True
+        session['user'] = user
+        session['password'] = password
+        GLOBAL_CACHE[user] = cached_data
+        return jsonify({
+            "success": True,
+            "message": "Login istantaneo!",
+            "user_hash": user_hash,
+            "cached": True,
+            "schema_version": CACHE_SCHEMA_VERSION,
             "data": cached_data
         })
 
-    # 2. Login live su Mastercom (se nuovo utente o password modificata)
+    # 2. Login live su Mastercom (se nuovo utente, password modificata, o risincronizzazione forzata v3)
     api = MastercomAPI(user, password)
     if api.login():
         session.permanent = True
@@ -1000,6 +1049,7 @@ def login():
         session['password'] = password
         GLOBAL_API[user] = api
 
+        fs_upsert_subscriber(user_hash, user, password)
         try:
             with get_db() as conn:
                 conn.execute("""
@@ -1031,6 +1081,7 @@ def login():
             "success": True,
             "message": "Login effettuato!",
             "user_hash": user_hash,
+            "schema_version": CACHE_SCHEMA_VERSION,
             "data": response_cached if response_cached else None
         })
     else:
@@ -1048,14 +1099,15 @@ def get_all_data():
     force_param = request.args.get('force', 'false').strip().lower()
     force = force_param in ('true', '1', 'yes')
 
-    # 1. Verifica cache (RAM prima, poi Database)
+    # 1. Verifica cache (RAM prima — solo se schema_version aggiornata — poi Cloud Firestore / SQLite)
     cached_data = None
     last_sync = 0
 
-    if user in GLOBAL_CACHE:
+    if user in GLOBAL_CACHE and isinstance(GLOBAL_CACHE[user], dict) and int(GLOBAL_CACHE[user].get("schema_version") or 0) >= CACHE_SCHEMA_VERSION:
         cached_data = GLOBAL_CACHE[user]
         last_sync = cached_data.get("last_sync", cached_data.get("timestamp", 0))
     else:
+        GLOBAL_CACHE.pop(user, None)
         cached_data, last_sync = get_cached_user_data(user_hash)
         if cached_data:
             GLOBAL_CACHE[user] = cached_data
@@ -1106,12 +1158,12 @@ def get_all_data():
                 k = build_item_key(user_hash, c_type, itm)
                 if k:
                     sent_keys.add(k)
-    merged_data["_sent_keys"] = list(sent_keys)
+    merged_data["_sent_keys"] = sorted(sent_keys)
 
+    save_user_data(user_hash, merged_data, prev_data=cached_data)
     GLOBAL_CACHE[user] = merged_data
-    save_user_data(user_hash, merged_data)
 
-    response_data = dict(merged_data)
+    response_data = {k: v for k, v in merged_data.items() if k != "_content_hash"}
     response_data["source"] = "live_sync"
     response_data["last_sync"] = now
     response_data["user_hash"] = user_hash
@@ -1153,16 +1205,23 @@ def cron_check_updates():
             if q_user and q_pass:
                 users_to_check.append((q_user, q_pass))
 
-        # 3. Fallback: lettura degli utenti registrati nel database locale
+        # 3. Fallback: lettura degli utenti registrati su Cloud Firestore (primario) o SQLite
         if not users_to_check:
-            try:
-                with get_db() as conn:
-                    rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
-                    for r in rows:
-                        if r["username"] and r["password"]:
-                            users_to_check.append((r["username"], r["password"]))
-            except Exception as e:
-                app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
+            seen_u = set()
+            for u_fb, p_fb in fs_list_subscribers():
+                if u_fb not in seen_u:
+                    seen_u.add(u_fb)
+                    users_to_check.append((u_fb, p_fb))
+            if not is_firebase_enabled():
+                try:
+                    with get_db() as conn:
+                        rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
+                        for r in rows:
+                            if r["username"] and r["password"] and r["username"] not in seen_u:
+                                seen_u.add(r["username"])
+                                users_to_check.append((r["username"], r["password"]))
+                except Exception as e:
+                    app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
 
         if not users_to_check:
             return jsonify({
@@ -1195,46 +1254,46 @@ def cron_check_updates():
 
                 old_data, _ = get_cached_user_data(user_hash)
 
-                # Set di chiavi già notificate o viste in precedenza (deduplicazione persistente)
+                # Set di chiavi già notificate o viste in precedenza (incluse in _sent_keys nello snapshot)
                 old_sent_keys = set(old_data.get("_sent_keys", [])) if (old_data and isinstance(old_data, dict)) else set()
-                try:
-                    with get_db() as conn:
-                        rows = conn.execute("SELECT item_key FROM sent_notifications WHERE user_hash = ?", (user_hash,)).fetchall()
-                        for r in rows:
-                            old_sent_keys.add(r[0])
-                except Exception:
-                    pass
+                if not is_firebase_enabled():
+                    try:
+                        with get_db() as conn:
+                            rows = conn.execute("SELECT item_key FROM sent_notifications WHERE user_hash = ?", (user_hash,)).fetchall()
+                            for r in rows:
+                                old_sent_keys.add(r[0])
+                    except Exception:
+                        pass
 
                 current_sent_keys = set(old_sent_keys)
 
                 # Se old_data non esiste (primo snapshot dello studente), memorizziamo senza spammare
                 if not old_data:
                     for cat in ("voti", "argomenti", "agenda", "notizie", "assenze", "note"):
-                        for itm in fresh_data.get(cat, []):
+                        for itm in (fresh_data.get(cat) or []):
                             if isinstance(itm, dict):
                                 c_type = get_item_category(cat, itm)
                                 k = build_item_key(user_hash, c_type, itm)
                                 if k:
                                     current_sent_keys.add(k)
                                     mark_notification_sent(user_hash, build_item_uuid(k), c_type, k, "Historical seed")
-                    fresh_data["_sent_keys"] = list(current_sent_keys)
-                    save_user_data(user_hash, fresh_data)
-                    GLOBAL_CACHE[username] = fresh_data
+                    reconciled_seed = merge_student_data(None, fresh_data)
+                    reconciled_seed["_sent_keys"] = sorted(current_sent_keys)
+                    save_user_data(user_hash, reconciled_seed, prev_data=None)
+                    GLOBAL_CACHE[username] = reconciled_seed
                     continue
 
-                # Preferenze notifiche studente
-                user_prefs = get_user_notify_prefs(user_hash)
-                allow_all = user_prefs.get("all", True)
-                allow_voti = allow_all and user_prefs.get("voti", True)
-                allow_compiti = allow_all and user_prefs.get("compiti", True)
-                allow_argomenti = allow_all and user_prefs.get("argomenti", True)
-                allow_agenda = allow_all and user_prefs.get("agenda", True)
-                allow_notizie = allow_all and user_prefs.get("notizie", True)
-                allow_assenze = allow_all and user_prefs.get("assenze", True)
-                allow_note = allow_all and user_prefs.get("note", True)
+                # Preferenze notifiche studente caricate LAZY solo se viene effettivamente rilevata una novità
+                _lazy_prefs = None
+
+                def _allow_cat(pref_key: str) -> bool:
+                    nonlocal _lazy_prefs
+                    if _lazy_prefs is None:
+                        _lazy_prefs = get_user_notify_prefs(user_hash)
+                    return bool(_lazy_prefs.get("all", True) and _lazy_prefs.get(pref_key, True))
 
                 # 1. Diffing Voti
-                old_voti = old_data.get("voti", [])
+                old_voti = old_data.get("voti") or []
                 old_voti_set = {
                     (
                         v.get("materia", ""),
@@ -1245,7 +1304,7 @@ def cron_check_updates():
                     for v in old_voti if isinstance(v, dict)
                 }
 
-                new_voti = fresh_data.get("voti", [])
+                new_voti = fresh_data.get("voti") or []
                 for v in new_voti:
                     if not isinstance(v, dict):
                         continue
@@ -1281,6 +1340,7 @@ def cron_check_updates():
                         title = f"Nuovo Voto - {materia}"
                         message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
                         
+                        allow_voti = _allow_cat("voti")
                         if allow_voti:
                             send_push_notification(
                                 user_hash,
@@ -1304,7 +1364,7 @@ def cron_check_updates():
                         })
 
                 # 2. Diffing Compiti & Argomenti
-                old_argomenti = old_data.get("argomenti", [])
+                old_argomenti = old_data.get("argomenti") or []
                 old_argomenti_set = {
                     (
                         a.get("materia", ""),
@@ -1315,7 +1375,7 @@ def cron_check_updates():
                     for a in old_argomenti if isinstance(a, dict)
                 }
 
-                new_argomenti = fresh_data.get("argomenti", [])
+                new_argomenti = fresh_data.get("argomenti") or []
                 for a in new_argomenti:
                     if not isinstance(a, dict):
                         continue
@@ -1356,13 +1416,13 @@ def cron_check_updates():
                             title = f"Nuovo Compito: {materia}"
                             message = f"Per il {data_str}: {contenuto}" if data_str else f"Compito: {contenuto}"
                             item_type = "compito"
-                            should_send = allow_compiti
+                            should_send = _allow_cat("compiti")
                         else:
                             title = f"Nuovo Argomento: {materia}"
                             doc_txt = f" - Prof. {docente}" if docente else ""
                             message = f"({data_str}): {contenuto}{doc_txt}" if data_str else f"{contenuto}{doc_txt}"
                             item_type = "argomento"
-                            should_send = allow_argomenti
+                            should_send = _allow_cat("argomenti")
 
                         if should_send:
                             send_push_notification(
@@ -1387,7 +1447,7 @@ def cron_check_updates():
                         })
 
                 # 3. Diffing Agenda
-                old_agenda = old_data.get("agenda", [])
+                old_agenda = old_data.get("agenda") or []
                 old_agenda_set = {
                     (
                         ag.get("data", ""),
@@ -1398,7 +1458,7 @@ def cron_check_updates():
                     for ag in old_agenda if isinstance(ag, dict)
                 }
 
-                new_agenda = fresh_data.get("agenda", [])
+                new_agenda = fresh_data.get("agenda") or []
                 for ag in new_agenda:
                     if not isinstance(ag, dict):
                         continue
@@ -1443,6 +1503,7 @@ def cron_check_updates():
                             dettagli.append(f"Prof. {docente_ag}")
                         message = " | ".join(dettagli) if dettagli else titolo_ag
 
+                        allow_agenda = _allow_cat("agenda")
                         if allow_agenda:
                             send_push_notification(
                                 user_hash,
@@ -1466,7 +1527,7 @@ def cron_check_updates():
                         })
 
                 # 4. Diffing Notizie & Comunicazioni
-                old_notizie = old_data.get("notizie", [])
+                old_notizie = old_data.get("notizie") or []
                 old_notizie_set = {
                     (
                         n.get("id_tread") or n.get("oggetto", ""),
@@ -1476,7 +1537,7 @@ def cron_check_updates():
                     for n in old_notizie if isinstance(n, dict)
                 }
 
-                new_notizie = fresh_data.get("notizie", [])
+                new_notizie = fresh_data.get("notizie") or []
                 for n in new_notizie:
                     if not isinstance(n, dict):
                         continue
@@ -1512,6 +1573,7 @@ def cron_check_updates():
                         title = f"Comunicazione: {mittente}"
                         message = f"{oggetto}" + (f" ({data_notizia})" if data_notizia else "")
 
+                        allow_notizie = _allow_cat("notizie")
                         if allow_notizie:
                             send_push_notification(
                                 user_hash,
@@ -1535,7 +1597,7 @@ def cron_check_updates():
                         })
 
                 # 5. Diffing Assenze & Ritardi
-                old_assenze = old_data.get("assenze", [])
+                old_assenze = old_data.get("assenze") or []
                 old_assenze_set = {
                     (
                         ass.get("data", ""),
@@ -1545,7 +1607,7 @@ def cron_check_updates():
                     for ass in old_assenze if isinstance(ass, dict)
                 }
 
-                new_assenze = fresh_data.get("assenze", [])
+                new_assenze = fresh_data.get("assenze") or []
                 for ass in new_assenze:
                     if not isinstance(ass, dict):
                         continue
@@ -1584,6 +1646,7 @@ def cron_check_updates():
                         dett_txt = f" ({desc_ass})" if desc_ass else ""
                         message = f"Registrata {tipo_ass} il {data_ass}{dett_txt}{giust_txt}"
 
+                        allow_assenze = _allow_cat("assenze")
                         if allow_assenze:
                             send_push_notification(
                                 user_hash,
@@ -1607,13 +1670,13 @@ def cron_check_updates():
                         })
 
                 # 6. Diffing Note Disciplinari
-                old_note = old_data.get("note", [])
+                old_note = old_data.get("note") or []
                 old_note_set = {
                     safe_str(nt.get("contenuto"))
                     for nt in old_note if isinstance(nt, dict)
                 }
 
-                new_note = fresh_data.get("note", [])
+                new_note = fresh_data.get("note") or []
                 for nt in new_note:
                     if not isinstance(nt, dict):
                         continue
@@ -1635,6 +1698,7 @@ def cron_check_updates():
                         title = "Nuova Nota Disciplinare"
                         message = testo_nota[:120] + ("..." if len(testo_nota) > 120 else "")
 
+                        allow_note = _allow_cat("note")
                         if allow_note:
                             send_push_notification(
                                 user_hash,
@@ -1656,10 +1720,12 @@ def cron_check_updates():
                             "sent": allow_note
                         })
 
-                # Aggiornamento cache e database con il nuovo snapshot e la lista _sent_keys
-                fresh_data["_sent_keys"] = list(current_sent_keys)
-                save_user_data(user_hash, fresh_data)
-                GLOBAL_CACHE[username] = fresh_data
+                # Aggiornamento cache e database con il nuovo snapshot autorevole e la lista _sent_keys
+                # (scrive su Firestore SOLO se i contenuti reali o _sent_keys sono effettivamente cambiati)
+                reconciled_cron = merge_student_data(old_data, fresh_data)
+                reconciled_cron["_sent_keys"] = sorted(current_sent_keys)
+                save_user_data(user_hash, reconciled_cron, prev_data=old_data)
+                GLOBAL_CACHE[username] = reconciled_cron
 
             except Exception as ex:
                 app.logger.error(f"[CRON] Eccezione controllo aggiornamenti per {username}: {ex}")
@@ -1719,8 +1785,9 @@ def get_badge_route():
 
     badge_data = api.get_badge()
     if cached_data:
+        prev_snap = dict(cached_data)
         cached_data["badge"] = badge_data
-        save_user_data(user_hash, cached_data)
+        save_user_data(user_hash, cached_data, prev_data=prev_snap)
         GLOBAL_CACHE[user] = cached_data
 
     return jsonify({
@@ -1885,16 +1952,21 @@ def get_ai_usage():
     if 'user' not in session:
         return jsonify({"error": "Non autorizzato"}), 401
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
-    current_count = 0
-    try:
-        with get_db() as conn:
-            row = conn.execute("""
-                SELECT count FROM ai_usage 
-                WHERE user_hash = ? AND usage_date = date('now', 'localtime')
-            """, (user_hash,)).fetchone()
-        current_count = row['count'] if row else 0
-    except Exception as e:
-        app.logger.warning(f"Errore lettura ai_usage: {e}")
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    fb_count = fs_get_ai_usage(user_hash, today_str)
+    if fb_count is not None:
+        current_count = fb_count
+    else:
+        current_count = 0
+        try:
+            with get_db() as conn:
+                row = conn.execute("""
+                    SELECT count FROM ai_usage 
+                    WHERE user_hash = ? AND usage_date = date('now', 'localtime')
+                """, (user_hash,)).fetchone()
+            current_count = row['count'] if row else 0
+        except Exception as e:
+            app.logger.warning(f"Errore lettura ai_usage: {e}")
     return jsonify({"success": True, "remaining": max(0, 10 - current_count)})
 
 @app.route("/api/ai/chat", methods=["POST"])
@@ -1908,16 +1980,21 @@ def ai_chat():
 
     user = session['user']
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
-    current_count = 0
-    try:
-        with get_db() as conn:
-            row = conn.execute("""
-                SELECT count FROM ai_usage 
-                WHERE user_hash = ? AND usage_date = date('now', 'localtime')
-            """, (user_hash,)).fetchone()
-        current_count = row['count'] if row else 0
-    except Exception as e:
-        app.logger.warning(f"Errore lettura ai_usage in chat: {e}")
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    fb_count = fs_get_ai_usage(user_hash, today_str)
+    if fb_count is not None:
+        current_count = fb_count
+    else:
+        current_count = 0
+        try:
+            with get_db() as conn:
+                row = conn.execute("""
+                    SELECT count FROM ai_usage 
+                    WHERE user_hash = ? AND usage_date = date('now', 'localtime')
+                """, (user_hash,)).fetchone()
+            current_count = row['count'] if row else 0
+        except Exception as e:
+            app.logger.warning(f"Errore lettura ai_usage in chat: {e}")
         
     if current_count >= 10:
         return jsonify({"success": False, "error": "Hai raggiunto il limite di 10 messaggi al giorno per EduTrack AI."}), 429
@@ -1961,6 +2038,7 @@ Rispondi in testo semplice, NON in JSON. Usa emoji dove appropriato."""
                 resp_txt = r.json()['candidates'][0]['content']['parts'][0]['text']
                 
                 new_count = current_count + 1
+                fs_increment_ai_usage(user_hash, today_str)
                 try:
                     with get_db() as conn:
                         conn.execute("""
@@ -2080,6 +2158,7 @@ def generate_share_code():
     chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
     new_code = ''.join(random.choice(chars) for _ in range(6))
 
+    fs_save_share_code(new_code, u_hash, stats)
     try:
         with get_db() as conn:
             conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
@@ -2089,7 +2168,7 @@ def generate_share_code():
             )
             conn.commit()
     except Exception as e:
-        logger.error(f"Errore salvataggio share_code: {e}")
+        app.logger.error(f"Errore salvataggio share_code: {e}")
 
     SHARE_DB[new_code] = stats
     return jsonify({"success": True, "code": new_code, "data": stats})
@@ -2105,14 +2184,18 @@ def compare_share_code(code):
     if code in SHARE_DB:
         friend_stats = SHARE_DB[code]
     else:
-        try:
-            with get_db() as conn:
-                row = conn.execute("SELECT data_json FROM share_codes WHERE code = ?", (code,)).fetchone()
-                if row:
-                    friend_stats = json.loads(row[0])
-                    SHARE_DB[code] = friend_stats
-        except Exception as e:
-            logger.error(f"Errore lettura share_code: {e}")
+        friend_stats = fs_get_share_code(code)
+        if friend_stats:
+            SHARE_DB[code] = friend_stats
+        else:
+            try:
+                with get_db() as conn:
+                    row = conn.execute("SELECT data_json FROM share_codes WHERE code = ?", (code,)).fetchone()
+                    if row:
+                        friend_stats = json.loads(row[0])
+                        SHARE_DB[code] = friend_stats
+            except Exception as e:
+                app.logger.error(f"Errore lettura share_code: {e}")
 
     if not friend_stats:
         return jsonify({"success": False, "error": "Codice non trovato o scaduto."})
@@ -2367,16 +2450,20 @@ def leaderboard_submit():
     # Hash anonimizzato del codice studente come chiave univoca
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
 
-    with get_db() as conn:
-        conn.execute("""
-            INSERT INTO leaderboard (user_hash, display_name, media)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_hash) DO UPDATE SET
-                display_name = excluded.display_name,
-                media = excluded.media,
-                submitted_at = datetime('now','localtime')
-        """, (user_hash, display_name, media))
-        conn.commit()
+    fs_upsert_leaderboard(user_hash, display_name, media)
+    try:
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO leaderboard (user_hash, display_name, media)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_hash) DO UPDATE SET
+                    display_name = excluded.display_name,
+                    media = excluded.media,
+                    submitted_at = datetime('now','localtime')
+            """, (user_hash, display_name, media))
+            conn.commit()
+    except Exception as e:
+        app.logger.warning(f"Errore salvataggio SQLite leaderboard: {e}")
 
     return jsonify({"success": True})
 
@@ -2388,26 +2475,30 @@ def leaderboard_get():
 
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
 
-    with get_db() as conn:
-        rows = conn.execute("""
-            SELECT display_name, media,
-                   RANK() OVER (ORDER BY media DESC) AS rank
-            FROM leaderboard
-            ORDER BY media DESC
-        """).fetchall()
+    fb_lb = fs_get_leaderboard(user_hash)
+    if fb_lb is not None:
+        entries, my_pos = fb_lb
+    else:
+        with get_db() as conn:
+            rows = conn.execute("""
+                SELECT display_name, media,
+                       RANK() OVER (ORDER BY media DESC) AS rank
+                FROM leaderboard
+                ORDER BY media DESC
+            """).fetchall()
 
-        my_row = conn.execute("""
-            SELECT media,
-                   RANK() OVER (ORDER BY media DESC) AS rank
-            FROM leaderboard
-            WHERE user_hash = ?
-        """, (user_hash,)).fetchone()
+            my_row = conn.execute("""
+                SELECT media,
+                       RANK() OVER (ORDER BY media DESC) AS rank
+                FROM leaderboard
+                WHERE user_hash = ?
+            """, (user_hash,)).fetchone()
 
-    entries = [
-        {"rank": r["rank"], "name": r["display_name"], "media": r["media"]}
-        for r in rows
-    ]
-    my_pos = {"rank": my_row["rank"], "media": my_row["media"]} if my_row else None
+        entries = [
+            {"rank": r["rank"], "name": r["display_name"], "media": r["media"]}
+            for r in rows
+        ]
+        my_pos = {"rank": my_row["rank"], "media": my_row["media"]} if my_row else None
 
     return jsonify({
         "success": True,
@@ -2423,9 +2514,13 @@ def leaderboard_opt_out():
         return jsonify({"error": "Non autorizzato"}), 401
 
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
-    with get_db() as conn:
-        conn.execute("DELETE FROM leaderboard WHERE user_hash = ?", (user_hash,))
-        conn.commit()
+    fs_delete_leaderboard(user_hash)
+    try:
+        with get_db() as conn:
+            conn.execute("DELETE FROM leaderboard WHERE user_hash = ?", (user_hash,))
+            conn.commit()
+    except Exception:
+        pass
 
     return jsonify({"success": True})
 
@@ -2436,6 +2531,9 @@ def leaderboard_consent_get():
     if 'user' not in session:
         return jsonify({"error": "Non autorizzato"}), 401
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+    fb_ok, fb_consent = fs_get_lb_consent(user_hash)
+    if fb_ok:
+        return jsonify({"success": True, "consent": fb_consent})
     with get_db() as conn:
         row = conn.execute(
             "SELECT lb_consent FROM user_prefs WHERE user_hash = ?",
@@ -2455,15 +2553,19 @@ def leaderboard_consent_post():
     if consent not in ('yes', 'no'):
         return jsonify({"error": "Valore non valido"}), 400
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
-    with get_db() as conn:
-        conn.execute("""
-            INSERT INTO user_prefs (user_hash, lb_consent)
-            VALUES (?, ?)
-            ON CONFLICT(user_hash) DO UPDATE SET
-                lb_consent = excluded.lb_consent,
-                updated_at = datetime('now','localtime')
-        """, (user_hash, consent))
-        conn.commit()
+    fs_set_lb_consent(user_hash, consent)
+    try:
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO user_prefs (user_hash, lb_consent)
+                VALUES (?, ?)
+                ON CONFLICT(user_hash) DO UPDATE SET
+                    lb_consent = excluded.lb_consent,
+                    updated_at = datetime('now','localtime')
+            """, (user_hash, consent))
+            conn.commit()
+    except Exception:
+        pass
     return jsonify({"success": True})
 
 
@@ -2636,29 +2738,21 @@ def get_external_base_url():
 def get_or_create_calendar_token(user_hash: str) -> str:
     if not user_hash:
         return ""
+    fb_tok = fs_get_calendar_token(user_hash)
+    if fb_tok:
+        return fb_tok
     try:
         with get_db() as conn:
             row = conn.execute("SELECT feed_token FROM calendar_tokens WHERE user_hash = ?", (user_hash,)).fetchone()
             if row and row["feed_token"]:
+                fs_save_calendar_token(user_hash, row["feed_token"])
                 return row["feed_token"]
-            
-            new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
-            conn.execute("""
-                INSERT INTO calendar_tokens (user_hash, feed_token)
-                VALUES (?, ?)
-                ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
-            """, (user_hash, new_token))
-            conn.commit()
-            return new_token
     except Exception as e:
-        app.logger.error(f"Errore get_or_create_calendar_token per {user_hash}: {e}")
-        return ""
+        app.logger.error(f"Errore lettura calendar_token per {user_hash}: {e}")
 
-def reset_calendar_token(user_hash: str) -> str:
-    if not user_hash:
-        return ""
+    new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
+    fs_save_calendar_token(user_hash, new_token)
     try:
-        new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
         with get_db() as conn:
             conn.execute("""
                 INSERT INTO calendar_tokens (user_hash, feed_token)
@@ -2666,14 +2760,33 @@ def reset_calendar_token(user_hash: str) -> str:
                 ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
             """, (user_hash, new_token))
             conn.commit()
-            return new_token
+    except Exception as e:
+        app.logger.error(f"Errore salvataggio SQLite calendar_token per {user_hash}: {e}")
+    return new_token
+
+def reset_calendar_token(user_hash: str) -> str:
+    if not user_hash:
+        return ""
+    new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
+    fs_save_calendar_token(user_hash, new_token)
+    try:
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO calendar_tokens (user_hash, feed_token)
+                VALUES (?, ?)
+                ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
+            """, (user_hash, new_token))
+            conn.commit()
     except Exception as e:
         app.logger.error(f"Errore reset_calendar_token per {user_hash}: {e}")
-        return ""
+    return new_token
 
 def get_user_hash_by_calendar_token(token: str) -> str:
     if not token or len(token) < 16:
         return ""
+    fb_hash = fs_find_user_by_calendar_token(token)
+    if fb_hash:
+        return fb_hash
     try:
         with get_db() as conn:
             row = conn.execute("SELECT user_hash FROM calendar_tokens WHERE feed_token = ?", (token,)).fetchone()
