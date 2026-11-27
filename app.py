@@ -996,17 +996,16 @@ def admin_db_list():
     for s in real_students:
         s["is_fake"] = False
 
-    total_real_bytes = sum(int(s.get("compressed_bytes") or 0) for s in real_students)
     fake_students = get_fake_student_summaries()
     combined = list(real_students) + list(fake_students)
+    combined.sort(key=lambda x: float(x.get("last_sync") or 0), reverse=True)
+    total_bytes = sum(int(s.get("compressed_bytes") or 0) for s in combined)
 
     return jsonify({
         "success": True,
         "firebase_enabled": fb_active,
         "total_students": len(combined),
-        "total_real_students": len(real_students),
-        "total_fake_students": len(fake_students),
-        "total_compressed_bytes": total_real_bytes,
+        "total_compressed_bytes": total_bytes,
         "students": combined,
     })
 

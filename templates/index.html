@@ -2527,19 +2527,19 @@
 
                 <div class="adb-kpi-strip">
                     <div class="adb-kpi">
-                        <div class="adb-kpi-lbl">Account in Lista</div>
+                        <div class="adb-kpi-lbl">Studenti Registrati</div>
                         <div class="adb-kpi-val" id="adb-kpi-total">—</div>
-                        <div class="adb-kpi-sub" id="adb-kpi-breakdown">Reali Firebase + simulati in giallo</div>
+                        <div class="adb-kpi-sub" id="adb-kpi-breakdown">Documenti attivi in <code>student_cache</code></div>
                     </div>
                     <div class="adb-kpi">
-                        <div class="adb-kpi-lbl">Spazio Reale Firebase</div>
+                        <div class="adb-kpi-lbl">Spazio Occupato</div>
                         <div class="adb-kpi-val" id="adb-kpi-bytes">—</div>
-                        <div class="adb-kpi-sub" id="adb-kpi-pct">I profili gialli pesano 0 KB su Firebase</div>
+                        <div class="adb-kpi-sub" id="adb-kpi-pct">Su 1,00 GB Cloud Firestore</div>
                     </div>
                     <div class="adb-kpi">
-                        <div class="adb-kpi-lbl">Sicurezza Accesso</div>
-                        <div class="adb-kpi-val" style="font-size:1.05rem;color:#10b981;"><i class="fa-solid fa-shield-halved"></i> Solo Lorenzo Ruscica</div>
-                        <div class="adb-kpi-sub">Sessione server verificata • 0 scritture</div>
+                        <div class="adb-kpi-lbl">Database</div>
+                        <div class="adb-kpi-val" style="font-size:1.05rem;color:#10b981;"><i class="fa-solid fa-bolt"></i> Firestore europe-west8</div>
+                        <div class="adb-kpi-sub">Sessione verificata • Sola lettura</div>
                     </div>
                 </div>
 
@@ -2548,15 +2548,10 @@
                     <div class="adb-panel" id="adb-master-pane">
                         <div class="adb-toolbar">
                             <div class="adb-search-row">
-                                <input type="search" id="adb-search" class="adb-search-input" placeholder="Cerca nome studente..." aria-label="Cerca studente">
+                                <input type="search" id="adb-search" class="adb-search-input" placeholder="Cerca studente..." aria-label="Cerca studente">
                                 <button type="button" id="adb-refresh-btn" class="adb-icon-btn" aria-label="Aggiorna elenco studenti" title="Aggiorna elenco">
                                     <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
                                 </button>
-                            </div>
-                            <div class="adb-filter-row" role="group" aria-label="Filtra elenco studenti">
-                                <button type="button" class="adb-filter-pill is-active" data-adb-filter="all">Tutti</button>
-                                <button type="button" class="adb-filter-pill" data-adb-filter="real">Reali Firebase</button>
-                                <button type="button" class="adb-filter-pill" data-adb-filter="fake" style="color:#facc15;">Falsi Gialli (40)</button>
                             </div>
                         </div>
                         <div class="adb-list" id="adb-student-list">
@@ -2572,7 +2567,7 @@
                         <div id="adb-detail-empty" style="padding:44px 20px;text-align:center;color:var(--c-muted);">
                             <i class="fa-solid fa-database" style="font-size:2rem;margin-bottom:10px;color:var(--c-primary);"></i>
                             <div style="font-weight:800;color:var(--c-text);">Seleziona uno studente</div>
-                            <p style="margin:6px 0 0;font-size:0.85rem;">I nomi in <strong style="color:#facc15;">giallo</strong> sono i 40 studenti inventati con note esotiche (0 KB su Firebase).</p>
+                            <p style="margin:6px 0 0;font-size:0.85rem;">Tocca un profilo nell'elenco per consultare voti, note, assenze, compiti e agenda salvati.</p>
                         </div>
                         <div id="adb-detail-content" hidden>
                             <div class="adb-hero">

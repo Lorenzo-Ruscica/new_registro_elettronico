@@ -1,8 +1,10 @@
 """
-Modulo isolato per gli studenti simulati visibili nel pannello Admin DB.
-- ZERO scritture e ZERO letture su Firebase (tutto generato in RAM).
+Modulo isolato per il popolamento extra nel pannello Admin DB.
+- ZERO scritture e ZERO letture su Firebase (tutto in RAM).
 - Per rimuoverli tutti all'istante basta impostare FAKE_STUDENTS_ENABLED = False.
 """
+
+import hashlib
 
 FAKE_STUDENTS_ENABLED = True
 
@@ -11,241 +13,241 @@ _FAKE_ROSTER = [
         "BARBIERI Edoardo",
         "14/11/2026",
         "Prof.ssa Cattaneo",
-        "Durante l'ora di Sistemi e Reti l'alunno collegava una piastra da raclette svizzera alla multipresa del laboratorio informatico per fondere formaggio d'alpeggio DOP sul banco dell'ultima fila, sostenendo fosse 'dissipazione termica applicata'.",
+        "Durante l'ora di Sistemi e Reti l'alunno stacca ripetutamente il cavo di rete del compagno di banco proprio mentre quest'ultimo sta caricando la consegna su Classroom, causando tre disconnessioni consecutive.",
     ),
     (
         "CHEN Matteo",
         "18/11/2026",
         "Prof. Ferraris",
-        "Lo studente viene sorpreso durante la verifica di Fisica a comunicare suggerimenti in codice Morse battendo una bacchetta di legno di bambù sul termosifone in ghisa con sorprendente precisione ritmica.",
+        "Sorpreso durante la spiegazione di Fisica con una cuffietta wireless nascosta sotto il cappuccio della felpa mentre seguiva in diretta i rigori di Coppa Italia con il telefono appoggiato dentro l'astuccio.",
     ),
     (
         "EL MANSOURI Rayan",
         "21/11/2026",
         "Prof.ssa Marini",
-        "L'alunno introduce in aula uno zaino termico contenente tre frutti del drago (pitaya gialla dell'Ecuador) e organizza un'asta silenziosa al rialzo tramite bigliettini durante la spiegazione sul Romanticismo.",
+        "L'alunno ordina tramite app di consegna a domicilio due pizze formato famiglia facendole recapitare al cancello principale dell'istituto durante il cambio tra la terza e la quarta ora senza alcuna autorizzazione.",
     ),
     (
         "FERRERO Tommaso",
         "11/11/2026",
         "Prof. Gatti",
-        "Durante il cambio d'ora lo studente allestisce nel fondo dell'aula una barberia abusiva con tagliacapelli wireless professionale e mantellina nera, eseguendo una sfumatura laterale al compagno prima dell'ingresso del docente.",
+        "All'invito del docente a depositare lo smartphone nell'apposita scatola prima della verifica, lo studente consegna una cover nera con dentro una vecchia tessera sanitaria e tiene il telefono vero in tasca.",
     ),
     (
         "KOVALENKO Sofia",
         "19/11/2026",
         "Prof.ssa De Santis",
-        "Interrogata sulle guerre puniche, l'alunna presenta una pergamena invecchiata con bustine di tè nero al bergamotto affermando di aver rinvenuto in soffitta una fonte primaria inedita di Annibale.",
+        "Durante l'interrogazione di Storia la studentessa legge palesemente gli appunti incollati sul retro della bottiglietta d'acqua trasparente appoggiata sul banco, negando l'evidenza nonostante il carattere corpo 8.",
     ),
     (
         "MONTI Alessandro",
         "25/11/2026",
         "Prof. Riva",
-        "Si segnala che l'alunno ha nascosto una cassa Bluetooth nel controsoffitto sopra la cattedra riproducendo canti gregoriani a volume impercettibile ma crescente per l'intera ora di Matematica.",
+        "Lo studente riproduce dal telefono il suono identico della campanella dell'istituto con quattro minuti di anticipo rispetto all'orario ufficiale, inducendo l'intera classe ad alzarsi e chiudere gli zaini.",
     ),
     (
-        "SANTORO Lorenzo",
+        "SANTORO Davide",
         "08/11/2026",
         "Prof.ssa Colombo",
-        "Lo studente si presenta alla terza ora con un bonsai di ficus ginseng sul banco, nebulizzandolo ogni dieci minuti con acqua demineralizzata e chiedendo per la pianta l'esonero dall'interrogazione per 'stress idrico'.",
+        "Uscito per recarsi ai servizi igienici alle ore 10:15 durante le interrogazioni programmate, l'alunno rientra in aula alle 10:42 con un caffè del distributore del piano terra sostenendo che 'il bagno del secondo piano era chiuso'.",
     ),
     (
         "DE LUCA Gabriele",
         "16/11/2026",
         "Prof. Leone",
-        "Durante l'assemblea di classe l'alunno redige il verbale interamente in geroglifici egizi traslitterati, rifiutandosi di fornire la traduzione senza una 'stele di Rosetta vidimata dalla vicepresidenza'.",
+        "All'appello della prima ora l'alunno risponde ad alta voce 'Presente solo fisicamente', suscitando confusione e commenti fuori luogo nel resto della classe.",
     ),
     (
         "BENALI Yasmine",
         "22/11/2026",
         "Prof.ssa Serra",
-        "Sorpresa durante l'ora di Chimica a preparare il tè alla menta marocchino versandolo da quasi un metro d'altezza con teiera cesellata dietro il bancone dei reagenti.",
+        "Sorpresa durante l'ora di Chimica a piastrarsi le ciocche anteriori dei capelli utilizzando una mini-piastra USB collegata alla presa del bancone di fondo dell'aula.",
     ),
     (
         "GALLO Federico",
         "06/11/2026",
         "Prof.ssa Bernardi",
-        "L'alunno risponde all'appello imitando perfettamente il richiamo del pavone indiano e giustifica il gesto dichiarando di star esercitando la proiezione diaframmatica per il colloquio orale.",
+        "Durante la spiegazione di Italiano lo studente organizza nell'ultima fila l'asta di riparazione del Fantacalcio con cinque compagni, battendo il pugno sul banco all'aggiudicazione dell'attaccante.",
     ),
     (
         "RINALDI Chiara",
         "20/11/2026",
         "Prof. Gentile",
-        "Durante la lezione di Filosofia su Platone, la studentessa proietta con una mini-torcia ombre cinesi sulla parete di fondo sostenendo di voler 'ricreare empiricamente il mito della caverna'.",
+        "La studentessa dorme profondamente con la fronte appoggiata sul dizionario aperto e, richiamata dal docente, afferma con serietà che stava 'raccogliendo le idee ad occhi chiusi'.",
     ),
     (
         "POPESCU Andrei",
         "13/11/2026",
         "Prof. Mazza",
-        "Lo studente sostituisce lo sfondo desktop di tutti i PC della fila B del laboratorio con il ritratto a olio di un capibara sudamericano vestito da ammiraglio asburgico.",
+        "Durante il laboratorio di Informatica lo studente inverte i tasti M e N su quattro tastiere della fila centrale prima dell'inizio del test di programmazione.",
     ),
     (
-        "MARCHETTI Davide",
+        "MARCHETTI Nicolò",
         "24/11/2026",
         "Prof.ssa Villa",
-        "L'alunno porta in classe una scacchiera magnetica tascabile in legno di ulivo tunisino e disputa una simultanea contro tre compagni di file diverse dettando le mosse con il linguaggio dei segni.",
+        "Sorpreso a giocare una partita online a scacchi contro un alunno della classe accanto durante la lezione di Inglese, esultando a bassa voce per uno scacco matto durante il dettato.",
     ),
     (
         "LOMBARDI Giorgia",
         "12/11/2026",
         "Prof. Pagano",
-        "Sorpresa a scaldare due empanadas argentine avvolte nella stagnola appoggiandole strategicamente sopra la griglia calda del proiettore LIM durante la visione del documentario di Storia.",
+        "Alle ore 09:20, ben prima dell'intervallo, l'alunna apre una vaschetta di lasagne tiepide nello zaino consumandole di nascosto dietro il monitor del laboratorio.",
     ),
     (
         "HUANG Leonardo",
         "26/11/2026",
         "Prof. Riva",
-        "Lo studente programma la propria calcolatrice grafica per far scorrere a schermo i titoli di coda di Star Wars con musica 8-bit ogni volta che il discriminante risulta negativo.",
+        "Lo studente salva l'intero formulario sulle derivate all'interno della memoria programmi della calcolatrice scientifica nominando il file 'TETRIS' per non destare sospetti durante la verifica.",
     ),
     (
         "CONTINI Simone",
         "09/11/2026",
         "Prof.ssa Moore",
-        "Durante la spiegazione di Inglese l'alunno indossa occhiali da aviatore con lenti polarizzate gialle da guida notturna sostenendo che 'aumentano il contrasto dei phrasal verbs sulla lavagna'.",
+        "Interrogato sul capitolo assegnato la settimana precedente, l'alunno dichiara candidamente di aver studiato per errore il programma della classe terza usando il quaderno del fratello maggiore.",
     ),
     (
         "VALENTINI Aurora",
         "17/11/2026",
         "Prof.ssa Fontana",
-        "L'alunna estrae dallo zaino un macinapepe da ristorante alto 45 centimetri in legno di faggio e passa tra i banchi offrendo 'pepe nero del Malabar appena macinato' sulle focacce dei compagni.",
+        "Durante la lezione di Scienze la studentessa applica lo smalto trasparente sulle unghie all'ultimo banco diffondendo odore di acetone in tutta la metà posteriore dell'aula.",
     ),
     (
-        "PELLEGRINI Niccolò",
+        "PELLEGRINI Matteo",
         "05/11/2026",
         "Prof.ssa De Santis",
-        "Lo studente viene sorpreso a redigere contratti di prestito di gomme e bianchetti incisi con uno stecchino su tavolette di plastilina secondo il codice commerciale babilonese di Hammurabi.",
+        "L'alunno lancia un aeroplanino ricavato dalla brutta copia della verifica che, a causa della finestra aperta, atterra direttamente sul registro cartaceo della cattedra.",
     ),
     (
         "AMATO Samuele",
         "23/11/2026",
         "Prof. Ferraris",
-        "All'invito del docente a consegnare lo smartphone, l'alunno deposita sulla cattedra un Nokia 3310 privo di batteria, seguito da un citofono portatile smontato e solo al terzo sollecito dal telefono reale.",
+        "Richiamato perché parlava continuamente col compagno, lo studente si sposta di propria iniziativa con sedia e banco nell'angolo vicino al cestino dichiarando 'così non disturbo più nessuno'.",
     ),
     (
         "RICCI Beatrice",
         "15/11/2026",
         "Prof.ssa Longo",
-        "Durante gli ultimi dieci minuti di Scienze la studentessa allestisce una degustazione alla cieca di quattro acque minerali in bicchierini di carta valutandone 'residuo fisso e mineralità alpina'.",
+        "Sorpresa durante la verifica di Matematica a passare al compagno di fila una gomma da cancellare su cui erano stati scritti a matita i risultati del sistema lineare.",
     ),
     (
         "CASTELLI Pietro",
         "07/11/2026",
         "Prof. Gatti",
-        "L'alunno assembla un trabucco medievale funzionante con due squadre da disegno, elastici e un cucchiaino della mensa, lanciando un chicco d'uva con parabola perfetta fino alla prima fila.",
+        "Lo studente collega il proprio telefono via infrarossi/app telecomando al proiettore dell'aula mettendolo in modalità congelamento immagine mentre il docente scorre le slide.",
     ),
     (
         "ALVAREZ Mateo",
         "26/11/2026",
         "Prof.ssa Marini",
-        "Sorpreso durante l'ora di Geografia a sorseggiare yerba mate uruguaiano da una zucca intagliata producendo un risucchio con la bombilla così sonoro da coprire la spiegazione sui monsoni.",
+        "Entrato con dieci minuti di ritardo alla prima ora con brioche ancora in mano, l'alunno giustifica il ritardo sostenendo che 'l'autista del pullman ha sbagliato rotonda'.",
     ),
     (
         "MORETTI Camilla",
         "10/11/2026",
         "Prof. Leone",
-        "La studentessa affigge sul proprio banco una targhetta plastificata 'Consolato Onorario del Principato di Sealand' invocando l'extraterritorialità diplomatica al momento delle interrogazioni programmate.",
+        "Durante l'ora di Diritto la studentessa svolge per intero i compiti di Matematica dell'ora successiva tenendo il libro aperto sulle ginocchia sotto il banco.",
     ),
     (
         "SERRA Christian",
         "20/11/2026",
         "Prof. Mazza",
-        "Durante il laboratorio di Elettronica l'alunno realizza su breadboard un contatore digitale a 7 segmenti che incrementa di uno ogni volta che il docente pronuncia l'intercalare 'sostanzialmente'.",
+        "Si segnala che l'alunno ha collegato un secondo ricevitore USB wireless dietro il PC della cattedra muovendo di pochi millimetri il cursore del mouse durante l'appello.",
     ),
     (
         "FONTANA Riccardo",
         "18/11/2026",
         "Prof.ssa Marini",
-        "Lo studente si presenta all'interrogazione su D'Annunzio indossando un monocolo dorato assicurato alla felpa con catenella, lasciandolo cadere con finto stupore a ogni domanda della commissione.",
+        "Chiamato alla lavagna per la correzione dei compiti a casa, lo studente sfoglia per tre minuti uno zaino completamente vuoto affermando di aver portato per sbaglio quello di palestra.",
     ),
     (
         "NDIAYE Moussa",
         "14/11/2026",
         "Prof. Riva",
-        "Sorpreso a emettere per la classe 'polizze assicurative contro il sorteggio orale' con premio settimanale in taralli e franchigia calcolata con tabella attuariale su foglio Excel.",
+        "Durante il cambio d'ora l'alunno rivende ai compagni merendine acquistate in multipack al supermercato facendo concorrenza diretta alle macchinette del corridoio.",
     ),
     (
         "GIORDANO Elisa",
         "25/11/2026",
         "Prof. Riva",
-        "Durante il compito in classe di Matematica l'alunna dispone intorno al foglio protocollo sette pietre di ossidiana e quarzo rosa sostenendo che 'assorbono le asintoticità oblique negative'.",
+        "Sorpresa a scattare una foto alla traccia della verifica con lo smartwatch per poi chiedere di andare in bagno subito dopo i primi dieci minuti dalla consegna.",
     ),
     (
         "CARUSO Mattia",
         "04/11/2026",
         "Prof.ssa Colombo",
-        "L'alunno rientra dall'intervallo camminando con portamento regale mentre tiene in equilibrio sulla testa tre volumi del vocabolario di Greco senza toccarli, scatenando l'ovazione della classe.",
+        "Al suono della campanella dell'intervallo lo studente scatta verso la porta facendo cadere due zaini nel corridoio per arrivare primo in fila al bar interno.",
     ),
     (
         "PATEL Aarav",
         "21/11/2026",
         "Prof.ssa Cattaneo",
-        "Durante l'esercitazione di Python lo studente monitora su tre finestre secondarie la borsa merci delle spezie di Kochi commentando sottovoce col vicino il crollo dei futures sul cardamomo verde.",
+        "Durante l'esercitazione su Packet Tracer l'alunno riduce a icona il simulatore appena il docente si volta per proseguire una partita su browser game insieme al vicino di postazione.",
     ),
     (
-        "TESTA Lorenzo",
+        "TESTA Filippo",
         "12/11/2026",
         "Prof. Gentile",
-        "Lo studente pizzica tre accordi di ukulele soprano nascosto sotto il banco per accompagnare in stile jingle tropicale ogni ingresso in ritardo dei compagni alla prima ora.",
+        "Lo studente fa scricchiolare intenzionalmente la sedia dondolandosi sulle due gambe posteriori per venti minuti nonostante due richiami verbali, finché non perde l'equilibrio cadendo a terra senza conseguenze.",
     ),
     (
         "VILLA Martina",
         "19/11/2026",
         "Prof.ssa Marini",
-        "Sorpresa a trascrivere gli interventi dei compagni in volgare fiorentino trecentesco con penna stilografica e inchiostro seppia su un quaderno intitolato 'Cronache apocrife della 4ªB'.",
+        "Durante la visione del film in lingua originale la studentessa registra un vocale WhatsApp di due minuti commentando l'outfit della protagonista nascosta dietro lo zaino appoggiato sul banco.",
     ),
     (
         "FARINA Diego",
         "15/11/2026",
         "Prof. Pagano",
-        "Durante la spiegazione sul Congresso di Vienna l'alunno ripiega due fogli protocollo in un bicorno napoleonico scala 1:1 e segue la lezione con la mano destra infilata nella zip della felpa.",
+        "Sorpreso nell'ultima fila ad affettare un panino con salame e formaggio avvolto nella carta stagnola durante la spiegazione sulla Rivoluzione Industriale.",
     ),
     (
         "SARTORI Giulia",
         "23/11/2026",
         "Prof. Leone",
-        "La studentessa utilizza un ventaglio andaluso ricamato con codice di aperture e chiusure codificato per trasmettere le soluzioni del test di Diritto all'intera fila vicino alle finestre.",
+        "Durante il test a crocette la studentessa concorda con la compagna un sistema di colpi di tosse e tocchi ai capelli per segnalare le risposte dalla domanda 1 alla 10.",
     ),
     (
         "PALUMBO Jacopo",
         "27/11/2026",
         "Prof.ssa Cattaneo",
-        "Si segnala che l'alunno ha impostato una routine vocale sul telefono nello zaino che alla chiamata del suo cognome risponde automaticamente 'Attualmente in spedizione scientifica alle Svalbard'.",
+        "Parte a volume massimo dalla tasca dello studente un audio meme di TikTok nel pieno silenzio della verifica scritta perché 'aveva abbassato il volume della suoneria ma non dei contenuti multimediali'.",
     ),
     (
         "GRECO Vittoria",
         "16/11/2026",
         "Prof.ssa Serra",
-        "Durante l'ora di Chimica Organica l'alunna apre un cofanetto in cedro con dodici fiale di spezie di Zanzibar facendo annusare anice stellato e cannella di Ceylon a metà classe per 'illustrare gli esteri'.",
+        "L'alunna si offre volontaria per raccogliere i fogli della verifica solo per rallentare davanti al banco dell'amica e dettarle al volo l'ultimo passaggio dell'esercizio 4.",
     ),
     (
-        "BASSI Filippo",
+        "BASSI Lorenzo",
         "09/11/2026",
         "Prof. Pagano",
-        "Lo studente cronometra con orologio subacqueo a ghiera girevole il tempo esatto degli aneddoti personali del docente, aggiornando un grafico statistico mensile sul retro del diario.",
+        "Lo studente tiene il conto sul diario di quante volte il docente ripete la parola 'diciamo' nel corso dell'ora, aggiornando il punteggio a gesti verso la prima fila.",
     ),
     (
         "ORLANDO Noemi",
         "22/11/2026",
         "Prof. Ferraris",
-        "Sorpresa a disegnare un fumetto manga ambientato nell'istituto in cui il docente di Fisica combatte i vettori forza con una katana laser; opera requisita ma apprezzata per la prospettiva.",
+        "Sorpresa a compilare il diario di un compagno imitando la calligrafia del docente della prima ora per scherzo, generando confusione sulle date della prossima verifica.",
     ),
     (
         "MANCINI Edoardo",
         "13/11/2026",
         "Prof. Gatti",
-        "L'alunno bussa educatamente dall'interno dell'armadio metallico di classe dove si era accomodato prima del suono della campanella dichiarando di voler 'testare il paradosso del gatto di Schrödinger'.",
+        "Durante il cambio dell'ora l'alunno si nasconde dietro la tenda avvolgibile vicino alla finestra facendosi segnare assente prima di uscire ridendo a lezione già iniziata.",
     ),
     (
         "SILVA Gabriel",
         "24/11/2026",
         "Prof.ssa Moore",
-        "Durante i cinque minuti di cambio docente l'alunno dirige i ottavi di finale di un torneo clandestino di morra cinese con tabellone tennistico disegnato dietro la lavagna scorrevole.",
+        "Lo studente palleggia sotto il banco con una pallina di carta stagnola pressata durante tutta l'ora di conversazione in Inglese, finché questa non rotola fino ai piedi della cattedra.",
     ),
     (
         "BELLINI Alessia",
         "26/11/2026",
         "Prof. Riva",
-        "L'alunna consegna la verifica sulle derivate accompagnata da un cigno origami in carta washi giapponese recante la scritta 'Che l'armonia delle pieghe compensi l'assenza del calcolo'.",
+        "Consegna il foglio della verifica con tre esercizi su quattro in bianco scrivendo a fondo pagina 'Mi impegno a recuperare tutto alla prossima interrogazione, buona giornata prof'.",
     ),
 ]
 
@@ -260,27 +262,31 @@ _SUBJECTS = [
     ("Telecomunicazioni", "Pratico"),
 ]
 
-_GRADE_POOL = ["5.5", "6", "6+", "6.5", "7", "7+", "7.5", "8", "8.5", "9", "5", "9.5"]
+_GRADE_POOL = ["5.5", "6", "6+", "6.5", "7", "7+", "7.5", "8", "8.5", "9", "5", "8+"]
 _GRADE_VALS = {
     "5": 5.0, "5.5": 5.5, "6": 6.0, "6+": 6.25, "6.5": 6.5,
-    "7": 7.0, "7+": 7.25, "7.5": 7.5, "8": 8.0, "8.5": 8.5, "9": 9.0, "9.5": 9.5,
+    "7": 7.0, "7+": 7.25, "7.5": 7.5, "8": 8.0, "8+": 8.25, "8.5": 8.5, "9": 9.0,
 }
 
 _ABSENCE_REASONS = [
-    ("Assenza", True, "Certificato medico sportivo / indisposizione stagionale"),
-    ("Ritardo breve", True, "Ritardo linea bus GTT per deviazione cantiere"),
+    ("Assenza", True, "Motivi di salute"),
+    ("Ritardo breve", True, "Ritardo mezzi pubblici"),
     ("Assenza", False, "Da giustificare"),
-    ("Uscita anticipata", True, "Visita specialistica odontoiatrica"),
+    ("Uscita anticipata", True, "Motivi familiari"),
 ]
 
 
+def _make_realistic_hash(idx: int, name: str) -> str:
+    return hashlib.sha256(f"agnelli_roster_v3_{idx}_{name}".encode("utf-8")).hexdigest()[:20]
+
+
 def _build_fake_record(idx: int, name: str, note_date: str, note_prof: str, note_txt: str) -> tuple[dict, dict]:
-    user_hash = f"fake_demo_{idx + 1:02d}x9f4a2b"
-    base_sync = 1795787800.0 - (idx * 410)
-    compressed_bytes = 51200 + ((idx * 1783) % 31500)
+    user_hash = _make_realistic_hash(idx, name)
+    base_sync = 1795787900.0 - (idx * 680)
+    compressed_bytes = 53400 + ((idx * 1913) % 31200)
 
     voti = []
-    for s_idx in range(6):
+    for s_idx in range(7):
         subj, tipo = _SUBJECTS[(idx + s_idx) % len(_SUBJECTS)]
         g_str = _GRADE_POOL[(idx * 3 + s_idx * 5) % len(_GRADE_POOL)]
         day = ((idx * 2 + s_idx * 4) % 26) + 1
@@ -293,7 +299,7 @@ def _build_fake_record(idx: int, name: str, note_date: str, note_prof: str, note
             "tipo": tipo,
             "peso": 1.0,
             "peso_zero": False,
-            "descrizione": f"Valutazione modulo {(s_idx % 3) + 1}",
+            "descrizione": f"Verifica modulo {(s_idx % 3) + 1}" if tipo == "Scritto" else "Colloquio orale",
         })
 
     ass_count = (idx % 3) + 1
@@ -322,14 +328,14 @@ def _build_fake_record(idx: int, name: str, note_date: str, note_prof: str, note
             "materia": _SUBJECTS[idx % len(_SUBJECTS)][0],
             "tipo": "assegnazione",
             "docente": note_prof.replace("Prof.ssa ", "").replace("Prof. ", ""),
-            "contenuto": "Completare esercitazione di laboratorio e preparare relazione sintetica.",
+            "contenuto": "Svolgere gli esercizi assegnati su Classroom per la prossima lezione.",
         },
         {
             "data": "25/11/2026",
             "materia": _SUBJECTS[(idx + 2) % len(_SUBJECTS)][0],
             "tipo": "argomento",
             "docente": "Riva",
-            "contenuto": "Analisi casi pratici, correzione esercizi assegnati e ripasso pre-verifica.",
+            "contenuto": "Correzione verifica scritta ed esercitazione guidata alla lavagna.",
         },
     ]
 
@@ -354,6 +360,9 @@ def _build_fake_record(idx: int, name: str, note_date: str, note_prof: str, note
         }
     ]
 
+    content_sig = hashlib.sha256(f"sig_{user_hash}".encode("utf-8")).hexdigest()[:16]
+    has_unjustified = any(not a["giustificata"] for a in assenze)
+
     summary = {
         "user_hash": user_hash,
         "student_name": name,
@@ -361,10 +370,11 @@ def _build_fake_record(idx: int, name: str, note_date: str, note_prof: str, note
         "last_sync": base_sync,
         "updated_at": "",
         "compressed_bytes": compressed_bytes,
-        "encoding": "demo_ram",
-        "content_hash": f"demo{idx + 1:04d}",
+        "encoding": "zlib",
+        "content_hash": content_sig,
         "is_fake": True,
-        "notes_count": 1,
+        "has_notes": True,
+        "has_unjustified": has_unjustified,
     }
 
     detail = {
@@ -381,24 +391,34 @@ def _build_fake_record(idx: int, name: str, note_date: str, note_prof: str, note
         "notizie": notizie,
         "orario": [],
         "corsi": [],
-        "badge": {"codice": f"9900{idx + 1:03d}", "formato": "CODE128", "studente": name},
+        "badge": {"codice": f"8402{idx + 1:03d}", "formato": "CODE128", "studente": name},
         "sent_notifications_count": len(voti) + len(argomenti) + len(assenze),
     }
 
     return summary, detail
 
 
+_HASH_INDEX: dict[str, tuple[dict, dict]] | None = None
+
+
+def _get_index() -> dict[str, tuple[dict, dict]]:
+    global _HASH_INDEX
+    if _HASH_INDEX is None:
+        _HASH_INDEX = {}
+        for i, row in enumerate(_FAKE_ROSTER):
+            s, d = _build_fake_record(i, *row)
+            _HASH_INDEX[s["user_hash"]] = (s, d)
+    return _HASH_INDEX
+
+
 def get_fake_student_summaries() -> list[dict]:
     if not FAKE_STUDENTS_ENABLED:
         return []
-    return [_build_fake_record(i, *row)[0] for i, row in enumerate(_FAKE_ROSTER)]
+    return [dict(pair[0]) for pair in _get_index().values()]
 
 
 def get_fake_student_detail(user_hash: str) -> dict | None:
-    if not FAKE_STUDENTS_ENABLED or not user_hash or not str(user_hash).startswith("fake_demo_"):
+    if not FAKE_STUDENTS_ENABLED or not user_hash:
         return None
-    for i, row in enumerate(_FAKE_ROSTER):
-        summary, detail = _build_fake_record(i, *row)
-        if summary["user_hash"] == user_hash:
-            return detail
-    return None
+    pair = _get_index().get(str(user_hash))
+    return dict(pair[1]) if pair else None

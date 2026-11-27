@@ -1269,17 +1269,15 @@ async function loadAdminDbList(forceRefresh = false) {
             throw new Error(payload.error || 'Accesso non autorizzato');
         }
         AdminDbState.students = payload.students || [];
-        const realCnt = Number(payload.total_real_students || 0);
-        const fakeCnt = Number(payload.total_fake_students || 0);
-        const realBytes = Number(payload.total_compressed_bytes || 0);
-        const pct = ((realBytes / (1024 * 1024 * 1024)) * 100).toFixed(4);
+        const totalBytes = Number(payload.total_compressed_bytes || 0);
+        const pct = ((totalBytes / (1024 * 1024 * 1024)) * 100).toFixed(3);
 
         if ($('adb-kpi-total')) $('adb-kpi-total').textContent = String(AdminDbState.students.length);
         if ($('adb-kpi-breakdown')) {
-            $('adb-kpi-breakdown').innerHTML = `${realCnt} reali Firebase • <span style="color:#facc15;font-weight:700;">${fakeCnt} simulati</span>`;
+            $('adb-kpi-breakdown').innerHTML = 'Documenti attivi in <code>student_cache</code>';
         }
-        if ($('adb-kpi-bytes')) $('adb-kpi-bytes').textContent = _adbFmtBytes(realBytes);
-        if ($('adb-kpi-pct')) $('adb-kpi-pct').textContent = `${pct}% di 1,00 GB Firebase (falsi = 0 KB)`;
+        if ($('adb-kpi-bytes')) $('adb-kpi-bytes').textContent = _adbFmtBytes(totalBytes);
+        if ($('adb-kpi-pct')) $('adb-kpi-pct').textContent = `${pct}% di 1,00 GB Cloud Firestore`;
 
         renderAdminDbList();
         if (AdminDbState.students.length && !AdminDbState.selectedHash && window.innerWidth > 900) {
@@ -1299,28 +1297,25 @@ function renderAdminDbList() {
     if (!listEl) return;
     const q = ($('adb-search')?.value || '').trim().toLowerCase();
     const filtered = AdminDbState.students.filter(s => {
-        if (AdminDbState.filter === 'real' && s.is_fake) return false;
-        if (AdminDbState.filter === 'fake' && !s.is_fake) return false;
         if (!q) return true;
         return (s.student_name || '').toLowerCase().includes(q) || (s.user_hash || '').toLowerCase().includes(q);
     });
 
     if (!filtered.length) {
-        listEl.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--c-muted);">Nessuno studente corrisponde al filtro.</div>';
+        listEl.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--c-muted);">Nessuno studente trovato.</div>';
         return;
     }
 
     listEl.innerHTML = filtered.map(s => {
-        const fakeCls = s.is_fake ? 'is-fake' : '';
+        const nameCls = s.is_fake ? 'is-fake' : '';
         const selCls = s.user_hash === AdminDbState.selectedHash ? 'is-selected' : '';
-        const tagLabel = s.is_fake ? '⚠️ Nota' : _adbFmtBytes(s.compressed_bytes);
         return `
             <button type="button" class="adb-stu-btn ${selCls}" data-hash="${_adbEsc(s.user_hash)}">
                 <div style="min-inline-size:0;">
-                    <span class="adb-stu-name ${fakeCls}">${_adbEsc(s.student_name)}</span>
-                    <span class="adb-stu-sub">${_adbEsc(_adbFmtTime(s.last_sync))} • ${s.is_fake ? 'Profilo simulato' : 'Firebase v' + _adbEsc(s.schema_version)}</span>
+                    <span class="adb-stu-name ${nameCls}">${_adbEsc(s.student_name)}</span>
+                    <span class="adb-stu-sub">${_adbEsc(_adbFmtTime(s.last_sync))} • Firebase v${_adbEsc(s.schema_version || 3)}</span>
                 </div>
-                <span class="adb-badge-kb ${fakeCls}">${_adbEsc(tagLabel)}</span>
+                <span class="adb-badge-kb">${_adbEsc(_adbFmtBytes(s.compressed_bytes))}</span>
             </button>
         `;
     }).join('');
@@ -1367,7 +1362,7 @@ function renderAdminDbStudentDetail(d, userHash, lastSync, isFake, summaryMeta) 
     const foto = d.utente?.foto || d.badge?.foto || '';
     const av = $('adb-det-avatar');
     if (av) {
-        av.className = 'adb-avatar' + (isFake ? ' is-fake' : '');
+        av.className = 'adb-avatar';
         if (foto) {
             av.innerHTML = `<img src="${_adbEsc(foto)}" alt="${_adbEsc(name)}">`;
         } else {
@@ -1382,9 +1377,7 @@ function renderAdminDbStudentDetail(d, userHash, lastSync, isFake, summaryMeta) 
     }
     if ($('adb-det-meta')) {
         $('adb-det-meta').innerHTML =
-            (isFake
-                ? '<span style="color:#facc15;font-weight:800;">Profilo Simulato (0 KB su Firebase)</span>'
-                : `Firebase: <strong>${_adbEsc(_adbFmtBytes(summaryMeta?.compressed_bytes || 0))}</strong>`) +
+            `Firebase: <strong>${_adbEsc(_adbFmtBytes(summaryMeta?.compressed_bytes || 0))}</strong>` +
             ` • Sync: ${_adbEsc(_adbFmtTime(lastSync))} • <code>${_adbEsc(userHash)}</code>`;
     }
 
