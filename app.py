@@ -26,6 +26,10 @@ try:
 except ImportError:
     pass
 
+from fake_admin_students import (
+    get_fake_student_summaries,
+    get_fake_student_detail,
+)
 from firebase_store import (
     CACHE_SCHEMA_VERSION,
     compute_student_content_hash,
@@ -858,6 +862,29 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         return False, f"Errore di rete: {str(e)}"
 
 
+# Accesso esclusivo Admin DB: SOLO l'account Mastercom verificato di Lorenzo Ruscica
+ADMIN_OWNER_HASHES = {"07686489b82f50c063ab"} | {
+    h.strip() for h in os.environ.get("ADMIN_USER_HASHES", "").split(",") if h.strip()
+}
+
+
+def is_admin_owner_hash(user_hash: str) -> bool:
+    return bool(user_hash and user_hash in ADMIN_OWNER_HASHES)
+
+
+def _is_authenticated_admin_owner() -> bool:
+    """
+    Verifica lato server (tramite cookie di sessione Flask firmato crittograficamente
+    dopo login Mastercom verificato) che l'utente sia esclusivamente Lorenzo Ruscica.
+    """
+    user = session.get("user")
+    pwd = session.get("password")
+    if not user or not pwd:
+        return False
+    u_hash = hashlib.sha256(str(user).encode("utf-8")).hexdigest()[:20]
+    return is_admin_owner_hash(u_hash)
+
+
 def _is_valid_admin_secret(secret: str) -> bool:
     if not secret:
         return False
@@ -904,27 +931,44 @@ def admin_push_page():
 @app.route("/admin-db", strict_slashes=False)
 @app.route("/admin-db/", strict_slashes=False)
 def admin_db_page():
+    if not _is_authenticated_admin_owner():
+        return (
+            "<!DOCTYPE html><html lang='it'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Accesso Riservato — EduTrack</title>"
+            "<style>body{background:#0b0f19;color:#f3f4f6;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;text-align:center}"
+            ".box{background:#111827;border:1px solid #1f2937;border-radius:18px;padding:32px 26px;max-width:420px}"
+            "a{display:inline-block;margin-top:18px;padding:10px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;font-weight:700}</style></head>"
+            "<body><div class='box'><h2>🔒 Sezione Riservata</h2>"
+            "<p style='color:#9ca3af;font-size:0.92rem'>Questa sezione è accessibile esclusivamente dall'account autenticato di Lorenzo Ruscica.</p>"
+            "<a href='/'>Torna a EduTrack</a></div>"
+            "<script>(async()=>{try{const c=JSON.parse(localStorage.getItem('edu-creds')||sessionStorage.getItem('edu-session-creds')||'null');"
+            "if(c&&c.u&&c.p&&!sessionStorage.getItem('_adb_tried')){sessionStorage.setItem('_adb_tried','1');"
+            "const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:c.u,password:c.p,has_local_cache:true,client_schema_version:3})});"
+            "const d=await r.json();if(d&&d.is_admin)location.reload();}}catch(e){}})();</script>"
+            "</body></html>",
+            403,
+        )
     return render_template("admin_db.html", app_version=APP_VERSION)
 
 
-@app.route("/api/admin/db/list", methods=["POST"])
+@app.route("/api/admin/db/list", methods=["GET", "POST"])
 def admin_db_list():
     """
-    Restituisce l'elenco leggero degli studenti salvati su Cloud Firestore (o SQLite in fallback).
-    Zero scritture su Firebase e payload_zlib escluso dalla query tramite field projection.
+    Restituisce l'elenco leggero degli studenti salvati su Cloud Firestore (o SQLite in fallback)
+    più gli eventuali studenti simulati in RAM (is_fake=True, 0 scritture Firebase).
+    Accesso consentito SOLO alla sessione autenticata di Lorenzo Ruscica.
     """
-    data = request.json or {}
-    secret = str(data.get("secret") or "").strip()
-    if not _is_valid_admin_secret(secret):
-        return jsonify({"success": False, "error": "Password Admin non valida."}), 401
+    if not _is_authenticated_admin_owner():
+        return jsonify({"success": False, "error": "Accesso negato: riservato esclusivamente a Lorenzo Ruscica."}), 403
 
-    force_refresh = bool(data.get("refresh"))
+    data = request.get_json(silent=True) or {}
+    force_refresh = bool(data.get("refresh") or request.args.get("refresh") in ("1", "true"))
     fb_active = is_firebase_enabled()
 
     if fb_active:
-        students = fs_list_student_summaries(force_refresh=force_refresh)
+        real_students = fs_list_student_summaries(force_refresh=force_refresh)
     else:
-        students = []
+        real_students = []
         try:
             with get_db() as conn:
                 rows = conn.execute("SELECT user_hash, data, last_sync FROM user_data ORDER BY last_sync DESC").fetchall()
@@ -935,7 +979,7 @@ def admin_db_list():
                     except Exception:
                         parsed = {}
                     u_name = (parsed.get("utente") or {}).get("name") if isinstance(parsed.get("utente"), dict) else "Studente"
-                    students.append({
+                    real_students.append({
                         "user_hash": r["user_hash"],
                         "student_name": u_name or "Studente",
                         "schema_version": int(parsed.get("schema_version") or 0),
@@ -944,34 +988,52 @@ def admin_db_list():
                         "compressed_bytes": len(raw.encode("utf-8")),
                         "encoding": "sqlite_json",
                         "content_hash": "",
+                        "is_fake": False,
                     })
         except Exception as exc:
             app.logger.error(f"[AdminDB] Errore lettura fallback SQLite: {exc}")
 
-    total_bytes = sum(int(s.get("compressed_bytes") or 0) for s in students)
+    for s in real_students:
+        s["is_fake"] = False
+
+    total_real_bytes = sum(int(s.get("compressed_bytes") or 0) for s in real_students)
+    fake_students = get_fake_student_summaries()
+    combined = list(real_students) + list(fake_students)
+
     return jsonify({
         "success": True,
         "firebase_enabled": fb_active,
-        "total_students": len(students),
-        "total_compressed_bytes": total_bytes,
-        "students": students,
+        "total_students": len(combined),
+        "total_real_students": len(real_students),
+        "total_fake_students": len(fake_students),
+        "total_compressed_bytes": total_real_bytes,
+        "students": combined,
     })
 
 
-@app.route("/api/admin/db/student", methods=["POST"])
+@app.route("/api/admin/db/student", methods=["GET", "POST"])
 def admin_db_student():
     """
-    Decomprime e restituisce i dati completi di UN singolo studente solo su click esplicito
-    dell'admin (1 sola lettura Firestore, 0 scritture).
+    Decomprime e restituisce i dati completi di UN singolo studente solo per la sessione
+    autenticata di Lorenzo Ruscica (0 letture Firebase per i profili simulati, 1 lettura per i reali).
     """
-    data = request.json or {}
-    secret = str(data.get("secret") or "").strip()
-    user_hash = str(data.get("user_hash") or "").strip()
+    if not _is_authenticated_admin_owner():
+        return jsonify({"success": False, "error": "Accesso negato: riservato esclusivamente a Lorenzo Ruscica."}), 403
 
-    if not _is_valid_admin_secret(secret):
-        return jsonify({"success": False, "error": "Password Admin non valida."}), 401
+    data = request.get_json(silent=True) or {}
+    user_hash = str(data.get("user_hash") or request.args.get("user_hash") or "").strip()
     if not user_hash:
         return jsonify({"success": False, "error": "user_hash mancante."}), 400
+
+    fake_detail = get_fake_student_detail(user_hash)
+    if fake_detail is not None:
+        return jsonify({
+            "success": True,
+            "user_hash": user_hash,
+            "is_fake": True,
+            "last_sync": fake_detail.get("last_sync", 0),
+            "data": fake_detail,
+        })
 
     cached_data, last_sync = get_cached_user_data(user_hash)
     if not cached_data:
@@ -981,10 +1043,12 @@ def admin_db_student():
         k: v for k, v in cached_data.items()
         if k not in ("_content_hash", "_sent_keys")
     }
+    clean_data["is_fake"] = False
     clean_data["sent_notifications_count"] = len(cached_data.get("_sent_keys") or [])
     return jsonify({
         "success": True,
         "user_hash": user_hash,
+        "is_fake": False,
         "last_sync": last_sync,
         "data": clean_data,
     })
@@ -1114,6 +1178,7 @@ def login():
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
+            "is_admin": is_admin_owner_hash(user_hash),
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": None
@@ -1130,6 +1195,7 @@ def login():
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
+            "is_admin": is_admin_owner_hash(user_hash),
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": cached_data
@@ -1175,6 +1241,7 @@ def login():
             "success": True,
             "message": "Login effettuato!",
             "user_hash": user_hash,
+            "is_admin": is_admin_owner_hash(user_hash),
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": response_cached if response_cached else None
         })
@@ -1213,10 +1280,11 @@ def get_all_data():
     is_fresh = (now - float(last_sync or 0)) < CACHE_MAX_AGE_SECONDS
 
     if cached_data and not force:
-        response_data = dict(cached_data)
+        response_data = {k: v for k, v in cached_data.items() if k != "_content_hash"}
         response_data["source"] = "database"
         response_data["last_sync"] = last_sync
         response_data["user_hash"] = user_hash
+        response_data["is_admin"] = is_admin_owner_hash(user_hash)
         response_data["is_stale"] = not is_fresh
         return jsonify(response_data)
 
@@ -1261,6 +1329,7 @@ def get_all_data():
     response_data["source"] = "live_sync"
     response_data["last_sync"] = now
     response_data["user_hash"] = user_hash
+    response_data["is_admin"] = is_admin_owner_hash(user_hash)
     return jsonify(response_data)
 
 

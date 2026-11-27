@@ -335,6 +335,11 @@
                     <i class="fa-solid fa-comment-dots"></i><span>Feedback</span>
                 </a>
 
+                <span class="sb-section-label" id="sb-admin-label" style="margin-top:10px; display:none;">Admin</span>
+                <a href="#" class="sb-link" id="sb-link-admin-db" data-view="admin-db" style="display:none; border: 1px solid rgba(250, 204, 21, 0.28); background: rgba(250, 204, 21, 0.08);">
+                    <i class="fa-solid fa-database" style="color: #facc15;"></i><span>Database Studenti</span>
+                </a>
+
             </nav>
         </div>
 
@@ -2179,6 +2184,427 @@
 
             </section>
 
+            <!-- SEZIONE RISERVATA ESCLUSIVAMENTE A LORENZO RUSCICA (verificata lato server) -->
+            <section id="view-admin-db" class="view">
+                <style>
+                    #view-admin-db {
+                        --adb-yellow: #facc15;
+                        --adb-yellow-bg: rgba(250, 204, 21, 0.14);
+                        --adb-yellow-border: rgba(250, 204, 21, 0.38);
+                    }
+                    #view-admin-db h2, #view-admin-db h3 { text-wrap: balance; }
+                    #view-admin-db p { text-wrap: pretty; }
+                    .adb-kpi-strip {
+                        display: grid;
+                        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+                        gap: 12px;
+                        margin-bottom: 16px;
+                    }
+                    .adb-kpi {
+                        background: var(--c-surface);
+                        border: 1px solid var(--c-border);
+                        border-radius: 14px;
+                        padding: 14px 16px;
+                    }
+                    .adb-kpi-lbl {
+                        font-size: 0.73rem;
+                        font-weight: 800;
+                        text-transform: uppercase;
+                        letter-spacing: 0.04em;
+                        color: var(--c-muted);
+                    }
+                    .adb-kpi-val {
+                        font-size: 1.4rem;
+                        font-weight: 900;
+                        color: var(--c-text);
+                        margin-top: 4px;
+                    }
+                    .adb-kpi-sub {
+                        font-size: 0.76rem;
+                        color: var(--c-muted);
+                        margin-top: 2px;
+                    }
+                    .adb-split {
+                        display: grid;
+                        grid-template-columns: 350px minmax(0, 1fr);
+                        gap: 16px;
+                        align-items: start;
+                    }
+                    .adb-panel {
+                        background: var(--c-surface);
+                        border: 1px solid var(--c-border);
+                        border-radius: 16px;
+                        overflow: hidden;
+                    }
+                    .adb-toolbar {
+                        padding: 14px;
+                        border-bottom: 1px solid var(--c-border);
+                        display: flex;
+                        flex-direction: column;
+                        gap: 10px;
+                    }
+                    .adb-search-row {
+                        display: flex;
+                        gap: 8px;
+                    }
+                    .adb-search-input {
+                        flex: 1;
+                        min-inline-size: 0;
+                        min-block-size: 44px;
+                        background: var(--c-surface-2);
+                        border: 1px solid var(--c-border);
+                        border-radius: 10px;
+                        padding: 0 12px;
+                        color: var(--c-text);
+                        font-family: inherit;
+                        font-size: 0.9rem;
+                    }
+                    .adb-icon-btn {
+                        min-inline-size: 44px;
+                        min-block-size: 44px;
+                        border-radius: 10px;
+                        border: 1px solid var(--c-border);
+                        background: var(--c-surface-2);
+                        color: var(--c-text);
+                        cursor: pointer;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        flex-shrink: 0;
+                    }
+                    .adb-filter-row {
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 6px;
+                    }
+                    .adb-filter-pill {
+                        min-block-size: 34px;
+                        padding: 4px 11px;
+                        border-radius: 999px;
+                        border: 1px solid var(--c-border);
+                        background: var(--c-surface-2);
+                        color: var(--c-muted);
+                        font-size: 0.76rem;
+                        font-weight: 700;
+                        cursor: pointer;
+                        font-family: inherit;
+                    }
+                    .adb-filter-pill.is-active {
+                        background: var(--c-primary);
+                        border-color: var(--c-primary);
+                        color: #fff;
+                    }
+                    .adb-list {
+                        max-height: 68vh;
+                        overflow-y: auto;
+                        padding: 8px;
+                    }
+                    .adb-stu-btn {
+                        width: 100%;
+                        min-block-size: 54px;
+                        background: transparent;
+                        border: 1px solid transparent;
+                        border-radius: 12px;
+                        padding: 10px 12px;
+                        color: var(--c-text);
+                        font-family: inherit;
+                        text-align: left;
+                        cursor: pointer;
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 10px;
+                        margin-bottom: 4px;
+                        transition: background 0.15s, border-color 0.15s;
+                    }
+                    .adb-stu-btn:hover { background: var(--c-surface-2); }
+                    .adb-stu-btn.is-selected {
+                        background: var(--c-primary-l);
+                        border-color: var(--c-primary);
+                    }
+                    .adb-stu-name {
+                        font-weight: 800;
+                        font-size: 0.9rem;
+                        display: block;
+                        overflow-wrap: break-word;
+                    }
+                    .adb-stu-name.is-fake {
+                        color: var(--adb-yellow) !important;
+                    }
+                    .adb-stu-sub {
+                        font-size: 0.74rem;
+                        color: var(--c-muted);
+                        display: block;
+                        margin-top: 2px;
+                    }
+                    .adb-badge-kb {
+                        font-size: 0.72rem;
+                        font-weight: 700;
+                        padding: 3px 8px;
+                        border-radius: 6px;
+                        background: var(--c-surface-2);
+                        border: 1px solid var(--c-border);
+                        color: var(--c-muted);
+                        white-space: nowrap;
+                        flex-shrink: 0;
+                    }
+                    .adb-badge-kb.is-fake {
+                        background: var(--adb-yellow-bg);
+                        border-color: var(--adb-yellow-border);
+                        color: var(--adb-yellow);
+                    }
+                    .adb-mobile-back {
+                        display: none;
+                        width: 100%;
+                        min-block-size: 46px;
+                        border: none;
+                        border-bottom: 1px solid var(--c-border);
+                        background: var(--c-surface-2);
+                        color: var(--c-primary);
+                        font-family: inherit;
+                        font-size: 0.9rem;
+                        font-weight: 800;
+                        padding: 10px 16px;
+                        text-align: left;
+                        cursor: pointer;
+                        align-items: center;
+                        gap: 8px;
+                    }
+                    .adb-hero {
+                        padding: 18px;
+                        border-bottom: 1px solid var(--c-border);
+                        display: flex;
+                        flex-wrap: wrap;
+                        align-items: center;
+                        gap: 14px;
+                    }
+                    .adb-avatar {
+                        width: 54px;
+                        height: 54px;
+                        border-radius: 14px;
+                        background: var(--c-primary);
+                        color: #fff;
+                        font-weight: 800;
+                        font-size: 1.3rem;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        overflow: hidden;
+                        flex-shrink: 0;
+                    }
+                    .adb-avatar.is-fake {
+                        background: var(--adb-yellow-bg);
+                        border: 1px solid var(--adb-yellow-border);
+                        color: var(--adb-yellow);
+                    }
+                    .adb-avatar img { width: 100%; height: 100%; object-fit: cover; }
+                    .adb-tabs {
+                        display: flex;
+                        overflow-x: auto;
+                        scroll-snap-type: inline proximity;
+                        border-bottom: 1px solid var(--c-border);
+                        background: var(--c-surface-2);
+                        scrollbar-width: none;
+                    }
+                    .adb-tabs::-webkit-scrollbar { display: none; }
+                    .adb-tab {
+                        flex: none;
+                        scroll-snap-align: start;
+                        position: relative;
+                        min-block-size: 44px;
+                        padding: 10px 15px;
+                        border: none;
+                        background: transparent;
+                        color: var(--c-muted);
+                        font-family: inherit;
+                        font-size: 0.84rem;
+                        font-weight: 700;
+                        cursor: pointer;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 7px;
+                        white-space: nowrap;
+                    }
+                    .adb-tab[aria-selected="true"] {
+                        color: var(--c-primary);
+                    }
+                    .adb-tab[aria-selected="true"]::after {
+                        content: "";
+                        position: absolute;
+                        inset: auto 0 0;
+                        border-block-end: 3px solid var(--c-primary);
+                    }
+                    .adb-tab-cnt {
+                        font-size: 0.7rem;
+                        padding: 1px 6px;
+                        border-radius: 999px;
+                        background: rgba(128, 128, 160, 0.16);
+                        color: var(--c-text);
+                    }
+                    .adb-panel-body { padding: 16px; }
+                    .adb-note-card {
+                        background: rgba(239, 68, 68, 0.08);
+                        border: 1px solid rgba(239, 68, 68, 0.32);
+                        border-left: 4px solid #ef4444;
+                        border-radius: 12px;
+                        padding: 14px 16px;
+                        margin-bottom: 14px;
+                        line-height: 1.5;
+                        font-size: 0.9rem;
+                    }
+                    .adb-table-wrap {
+                        overflow: auto;
+                        max-inline-size: 100%;
+                        max-block-size: min(540px, 68vh);
+                        container-type: inline-size;
+                        border: 1px solid var(--c-border);
+                        border-radius: 12px;
+                    }
+                    .adb-table {
+                        width: 100%;
+                        border-collapse: separate;
+                        border-spacing: 0;
+                        font-size: 0.85rem;
+                    }
+                    .adb-table thead {
+                        position: sticky;
+                        inset-block-start: 0;
+                        z-index: 2;
+                    }
+                    .adb-table thead th {
+                        background: var(--c-surface-2);
+                        color: var(--c-muted);
+                        font-size: 0.73rem;
+                        font-weight: 800;
+                        text-transform: uppercase;
+                        padding: 10px 12px;
+                        text-align: left;
+                        border-bottom: 1px solid var(--c-border);
+                        white-space: nowrap;
+                    }
+                    .adb-table tbody th, .adb-table tbody td {
+                        padding: 10px 12px;
+                        border-bottom: 1px solid var(--c-border);
+                        text-align: left;
+                        vertical-align: top;
+                    }
+                    .adb-table tbody th {
+                        position: sticky;
+                        inset-inline-start: 0;
+                        z-index: 1;
+                        background: var(--c-surface);
+                        font-weight: 700;
+                    }
+                    @container (width < 560px) {
+                        .adb-table, .adb-table thead, .adb-table tbody, .adb-table tr, .adb-table th, .adb-table td {
+                            display: block;
+                        }
+                        .adb-table thead { display: none; }
+                        .adb-table tbody tr {
+                            margin: 8px;
+                            border: 1px solid var(--c-border);
+                            border-radius: 10px;
+                            overflow: hidden;
+                        }
+                        .adb-table tbody th {
+                            position: static;
+                            background: var(--c-surface-2);
+                        }
+                        .adb-table td:nth-child(2)::before { content: var(--label-2, "") ": "; font-weight: 700; color: var(--c-muted); }
+                        .adb-table td:nth-child(3)::before { content: var(--label-3, "") ": "; font-weight: 700; color: var(--c-muted); }
+                        .adb-table td:nth-child(4)::before { content: var(--label-4, "") ": "; font-weight: 700; color: var(--c-muted); }
+                        .adb-table td:nth-child(5)::before { content: var(--label-5, "") ": "; font-weight: 700; color: var(--c-muted); }
+                        .adb-table td:nth-child(6)::before { content: var(--label-6, "") ": "; font-weight: 700; color: var(--c-muted); }
+                    }
+                    @media (max-width: 900px) {
+                        .adb-split { grid-template-columns: 1fr; }
+                        .adb-list { max-height: 62vh; }
+                        #view-admin-db.is-mobile-detail #adb-master-pane { display: none; }
+                        #view-admin-db:not(.is-mobile-detail) #adb-detail-pane { display: none; }
+                        .adb-mobile-back { display: flex; }
+                    }
+                </style>
+
+                <div class="adb-kpi-strip">
+                    <div class="adb-kpi">
+                        <div class="adb-kpi-lbl">Account in Lista</div>
+                        <div class="adb-kpi-val" id="adb-kpi-total">—</div>
+                        <div class="adb-kpi-sub" id="adb-kpi-breakdown">Reali Firebase + simulati in giallo</div>
+                    </div>
+                    <div class="adb-kpi">
+                        <div class="adb-kpi-lbl">Spazio Reale Firebase</div>
+                        <div class="adb-kpi-val" id="adb-kpi-bytes">—</div>
+                        <div class="adb-kpi-sub" id="adb-kpi-pct">I profili gialli pesano 0 KB su Firebase</div>
+                    </div>
+                    <div class="adb-kpi">
+                        <div class="adb-kpi-lbl">Sicurezza Accesso</div>
+                        <div class="adb-kpi-val" style="font-size:1.05rem;color:#10b981;"><i class="fa-solid fa-shield-halved"></i> Solo Lorenzo Ruscica</div>
+                        <div class="adb-kpi-sub">Sessione server verificata • 0 scritture</div>
+                    </div>
+                </div>
+
+                <div class="adb-split">
+                    <!-- Master: Elenco Studenti -->
+                    <div class="adb-panel" id="adb-master-pane">
+                        <div class="adb-toolbar">
+                            <div class="adb-search-row">
+                                <input type="search" id="adb-search" class="adb-search-input" placeholder="Cerca nome studente..." aria-label="Cerca studente">
+                                <button type="button" id="adb-refresh-btn" class="adb-icon-btn" aria-label="Aggiorna elenco studenti" title="Aggiorna elenco">
+                                    <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <div class="adb-filter-row" role="group" aria-label="Filtra elenco studenti">
+                                <button type="button" class="adb-filter-pill is-active" data-adb-filter="all">Tutti</button>
+                                <button type="button" class="adb-filter-pill" data-adb-filter="real">Reali Firebase</button>
+                                <button type="button" class="adb-filter-pill" data-adb-filter="fake" style="color:#facc15;">Falsi Gialli (40)</button>
+                            </div>
+                        </div>
+                        <div class="adb-list" id="adb-student-list">
+                            <div style="padding:32px 16px;text-align:center;color:var(--c-muted);">Caricamento studenti...</div>
+                        </div>
+                    </div>
+
+                    <!-- Detail: Dati Decompressi Studente -->
+                    <div class="adb-panel" id="adb-detail-pane">
+                        <button type="button" class="adb-mobile-back" id="adb-mobile-back-btn">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Torna alla lista studenti
+                        </button>
+                        <div id="adb-detail-empty" style="padding:44px 20px;text-align:center;color:var(--c-muted);">
+                            <i class="fa-solid fa-database" style="font-size:2rem;margin-bottom:10px;color:var(--c-primary);"></i>
+                            <div style="font-weight:800;color:var(--c-text);">Seleziona uno studente</div>
+                            <p style="margin:6px 0 0;font-size:0.85rem;">I nomi in <strong style="color:#facc15;">giallo</strong> sono i 40 studenti inventati con note esotiche (0 KB su Firebase).</p>
+                        </div>
+                        <div id="adb-detail-content" hidden>
+                            <div class="adb-hero">
+                                <div class="adb-avatar" id="adb-det-avatar">S</div>
+                                <div style="flex:1;min-inline-size:180px;">
+                                    <h3 id="adb-det-name" style="margin:0;font-size:1.15rem;font-weight:900;">Studente</h3>
+                                    <div id="adb-det-meta" style="font-size:0.78rem;color:var(--c-muted);margin-top:3px;overflow-wrap:anywhere;"></div>
+                                </div>
+                            </div>
+
+                            <div class="adb-tabs" id="adb-tablist" role="tablist" aria-label="Dati salvati studente">
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="overview" aria-selected="true" tabindex="0">Riepilogo &amp; Note</button>
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="voti" aria-selected="false" tabindex="-1">Voti <span class="adb-tab-cnt" id="adb-cnt-voti">0</span></button>
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="assenze" aria-selected="false" tabindex="-1">Assenze <span class="adb-tab-cnt" id="adb-cnt-assenze">0</span></button>
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="compiti" aria-selected="false" tabindex="-1">Compiti <span class="adb-tab-cnt" id="adb-cnt-compiti">0</span></button>
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="agenda" aria-selected="false" tabindex="-1">Agenda <span class="adb-tab-cnt" id="adb-cnt-agenda">0</span></button>
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="notizie" aria-selected="false" tabindex="-1">Circolari <span class="adb-tab-cnt" id="adb-cnt-notizie">0</span></button>
+                                <button type="button" role="tab" class="adb-tab" data-adb-tab="json" aria-selected="false" tabindex="-1">JSON</button>
+                            </div>
+
+                            <div id="adb-tab-overview" role="tabpanel"><div class="adb-panel-body" id="adb-body-overview"></div></div>
+                            <div id="adb-tab-voti" role="tabpanel" hidden="until-found"><div class="adb-panel-body" id="adb-body-voti"></div></div>
+                            <div id="adb-tab-assenze" role="tabpanel" hidden="until-found"><div class="adb-panel-body" id="adb-body-assenze"></div></div>
+                            <div id="adb-tab-compiti" role="tabpanel" hidden="until-found"><div class="adb-panel-body" id="adb-body-compiti"></div></div>
+                            <div id="adb-tab-agenda" role="tabpanel" hidden="until-found"><div class="adb-panel-body" id="adb-body-agenda"></div></div>
+                            <div id="adb-tab-notizie" role="tabpanel" hidden="until-found"><div class="adb-panel-body" id="adb-body-notizie"></div></div>
+                            <div id="adb-tab-json" role="tabpanel" hidden="until-found"><div class="adb-panel-body"><pre id="adb-body-json" style="margin:0;padding:14px;border-radius:12px;background:#090d16;color:#cbd5e1;font-size:0.78rem;overflow:auto;max-height:60vh;"></pre></div></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         </div>
     </div>
 
@@ -2235,6 +2661,9 @@
             </a>
             <a href="#" class="mm-item" data-view="changelog">
                 <i class="fa-solid fa-clipboard-list"></i><span>Changelog</span>
+            </a>
+            <a href="#" class="mm-item" id="mm-link-admin-db" data-view="admin-db" style="display:none; border-color: rgba(250, 204, 21, 0.38); background: rgba(250, 204, 21, 0.08);">
+                <i class="fa-solid fa-database" style="color: #facc15;"></i><span>Database DB</span>
             </a>
         </div>
         <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--c-border);">
