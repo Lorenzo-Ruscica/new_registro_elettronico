@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Esplora Database Firebase — EduTrack Admin</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/favicon-32x32.png') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: #111827;
+            --surface-2: #0f172a;
+            --surface-3: #1e293b;
+            --card-border: #1f2937;
+            --border-strong: #334155;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --accent-light: #60a5fa;
+            --ok: #10b981;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+        }
+
+        @property --fade-start {
+            syntax: "<length>";
+            inherits: false;
+            initial-value: 0px;
+        }
+
+        @property --fade-end {
+            syntax: "<length>";
+            inherits: false;
+            initial-value: 0px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            background-image: radial-gradient(circle at top center, rgba(37, 99, 235, 0.12) 0%, transparent 60%);
+        }
+
+        /* Lock Card */
+        .lock-wrap {
+            min-height: calc(100vh - 40px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .lock-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 460px;
+            padding: 36px 32px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            text-align: center;
+        }
+
+        .header-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
+            flex-shrink: 0;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 6px;
+            text-align: left;
+        }
+
+        .form-input {
+            width: 100%;
+            background: var(--surface-3);
+            border: 1px solid var(--border-strong);
+            color: #fff;
+            border-radius: 10px;
+            padding: 11px 14px;
+            font-size: 0.92rem;
+            font-family: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+        }
+
+        .btn-primary, .btn-ghost {
+            border-radius: 10px;
+            padding: 11px 18px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-family: inherit;
+            text-decoration: none;
+            transition: transform 0.15s, opacity 0.15s, border-color 0.2s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            border: none;
+        }
+
+        .btn-ghost {
+            background: var(--surface-2);
+            color: var(--text-main);
+            border: 1px solid var(--border-strong);
+        }
+
+        .btn-ghost:hover {
+            border-color: var(--accent-light);
+            color: #fff;
+        }
+
+        .btn-primary:disabled, .btn-ghost:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .error-banner {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #f87171;
+            padding: 11px 14px;
+            border-radius: 10px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            margin-top: 14px;
+            display: none;
+        }
+
+        /* Dashboard Shell */
+        .db-shell {
+            max-width: 1380px;
+            margin: 0 auto;
+            display: none;
+        }
+
+        .topbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 20px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            padding: 18px 22px;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .topbar-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .status-pill.is-fallback {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.35);
+        }
+
+        /* KPI Strip */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .kpi-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 16px 20px;
+        }
+
+        .kpi-label {
+            font-size: 0.76rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .kpi-val {
+            font-size: 1.55rem;
+            font-weight: 900;
+            color: #fff;
+        }
+
+        .kpi-sub {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* Split Master / Detail */
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 360px minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+
+        @media (max-width: 960px) {
+            .workspace-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            overflow: hidden;
+        }
+
+        .panel-head {
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .student-list {
+            max-height: 70vh;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .student-item {
+            width: 100%;
+            background: transparent;
+            border: 1px solid transparent;
+            color: inherit;
+            font-family: inherit;
+            text-align: left;
+            padding: 12px 14px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 4px;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .student-item:hover {
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .student-item.is-selected {
+            background: rgba(37, 99, 235, 0.16);
+            border-color: rgba(96, 165, 250, 0.4);
+        }
+
+        .student-name {
+            font-weight: 700;
+            font-size: 0.92rem;
+            color: #fff;
+            display: block;
+        }
+
+        .student-meta {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            margin-top: 3px;
+            display: block;
+        }
+
+        .size-tag {
+            font-size: 0.73rem;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: var(--surface-2);
+            border: 1px solid var(--border-strong);
+            color: var(--accent-light);
+            white-space: nowrap;
+        }
+
+        /* Student Header */
+        .detail-hero {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 16px;
+            padding: 20px 22px;
+            border-bottom: 1px solid var(--card-border);
+            background: linear-gradient(180deg, rgba(37, 99, 235, 0.08), transparent);
+        }
+
+        .detail-avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            font-weight: 800;
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            flex-shrink: 0;
+            border: 2px solid rgba(96, 165, 250, 0.35);
+        }
+
+        .detail-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Accessible Horizontal Scrolling Tabs (modern-web-guidance: tabs) */
+        .tablist-scroller {
+            display: flex;
+            overflow-x: auto;
+            scroll-snap-type: inline proximity;
+            scroll-padding-inline: 2.5rem;
+            border-bottom: 1px solid var(--card-border);
+            background: var(--surface-2);
+            scrollbar-width: none;
+            --fade-size: 2.5rem;
+            --fade-dir: right;
+            --fade-start-pos: 0;
+            --fade-end-pos: 100%;
+        }
+
+        .tablist-scroller::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tablist-scroller {
+            mask:
+                linear-gradient(black, black) no-clip subtract,
+                linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+                linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+            transition: --fade-start .2s, --fade-end .2s;
+        }
+
+        .tablist-scroller.more-start { --fade-start: var(--fade-size); }
+        .tablist-scroller.more-end   { --fade-end: var(--fade-size); }
+
+        @supports (animation-timeline: scroll()) {
+            .tablist-scroller {
+                animation: reveal-fade-start linear both, hide-fade-end linear both;
+                animation-timeline: scroll(self inline);
+                animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+            }
+        }
+
+        @keyframes reveal-fade-start {
+            to { --fade-start: var(--fade-size); }
+        }
+
+        @keyframes hide-fade-end {
+            from { --fade-end: var(--fade-size); }
+        }
+
+        .tab-btn {
+            flex: none;
+            scroll-snap-align: start;
+            position: relative;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 0.86rem;
+            font-weight: 700;
+            padding: 14px 18px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            transition: color 0.15s;
+        }
+
+        .tab-btn:hover {
+            color: #fff;
+        }
+
+        .tab-btn:focus-visible {
+            outline: 2px solid var(--accent-light);
+            outline-offset: -2px;
+        }
+
+        .tab-btn[aria-selected="true"] {
+            color: var(--accent-light);
+        }
+
+        .tab-btn[aria-selected="true"]::after {
+            content: "";
+            position: absolute;
+            inset: auto 0 0;
+            border-block-end: 3px solid var(--accent-light);
+        }
+
+        .tab-count {
+            font-size: 0.72rem;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-main);
+        }
+
+        /* Tab Panels: styles on inner wrapper so hidden="until-found" renders no empty strip */
+        .tabpanel-inner {
+            padding: 20px 22px;
+        }
+
+        /* Responsive Data Tables (modern-web-guidance: responsive-table) */
+        .table-wrapper {
+            overflow: auto;
+            max-inline-size: 100%;
+            max-block-size: min(560px, 72vh);
+            container-type: inline-size;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            background: var(--surface-2);
+        }
+
+        .table-wrapper:focus-visible {
+            outline: 2px solid var(--accent-light);
+            outline-offset: 2px;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.86rem;
+        }
+
+        .data-table caption {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+        .data-table thead {
+            position: sticky;
+            inset-block-start: 0;
+            z-index: 2;
+        }
+
+        .data-table thead th {
+            background: var(--surface-3);
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            text-align: left;
+            padding: 11px 14px;
+            border-bottom: 1px solid var(--border-strong);
+            white-space: nowrap;
+        }
+
+        .data-table tbody th,
+        .data-table tbody td {
+            padding: 11px 14px;
+            border-bottom: 1px solid var(--card-border);
+            vertical-align: top;
+            text-align: left;
+        }
+
+        .data-table tbody th {
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 1;
+            background: var(--surface-2);
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .data-table tbody tr:last-child th,
+        .data-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        @container (width < 600px) {
+            .data-table,
+            .data-table thead,
+            .data-table tbody,
+            .data-table tr,
+            .data-table th,
+            .data-table td {
+                display: block;
+            }
+
+            .data-table thead {
+                display: none;
+            }
+
+            .data-table tbody tr {
+                margin-block-end: 12px;
+                border: 1px solid var(--border-strong);
+                border-radius: 10px;
+                overflow: hidden;
+            }
+
+            .data-table tbody th {
+                position: sticky;
+                inset-block-start: 0;
+                z-index: 2;
+                background: var(--surface-3);
+            }
+
+            .data-table td:nth-child(2)::before { content: var(--label-2, "") ": "; font-weight: 700; color: var(--text-muted); }
+            .data-table td:nth-child(3)::before { content: var(--label-3, "") ": "; font-weight: 700; color: var(--text-muted); }
+            .data-table td:nth-child(4)::before { content: var(--label-4, "") ": "; font-weight: 700; color: var(--text-muted); }
+            .data-table td:nth-child(5)::before { content: var(--label-5, "") ": "; font-weight: 700; color: var(--text-muted); }
+            .data-table td:nth-child(6)::before { content: var(--label-6, "") ": "; font-weight: 700; color: var(--text-muted); }
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 6px;
+        }
+
+        .chip-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+        .chip-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+        .chip-danger { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+        .chip-info { background: rgba(37, 99, 235, 0.18); color: #60a5fa; }
+
+        .mini-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+        }
+
+        .mini-stat {
+            background: var(--surface-2);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+
+        .json-pre {
+            margin: 0;
+            padding: 16px;
+            background: #090d16;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            color: #cbd5e1;
+            font-size: 0.8rem;
+            line-height: 1.45;
+            max-height: 68vh;
+            overflow: auto;
+        }
+
+        .empty-placeholder {
+            padding: 48px 24px;
+            text-align: center;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+
+<!-- 1. Schermata Password Admin -->
+<div id="lock-wrap" class="lock-wrap">
+    <div class="lock-card">
+        <div class="header-icon" style="margin-bottom: 16px;">
+            <i class="fa-solid fa-database"></i>
+        </div>
+        <h1 style="font-size: 1.45rem; font-weight: 900; margin: 0 0 6px 0;">Database Cloud Firestore</h1>
+        <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0 0 22px 0;">
+            Inserisci la password Admin per consultare in chiaro i dati salvati su Firebase (0 scritture).
+        </p>
+        <form id="unlock-form" autocomplete="off">
+            <label class="form-label" for="admin-pass">Password Admin</label>
+            <input type="password" id="admin-pass" class="form-input" placeholder="••••••••" required autofocus>
+            <div id="unlock-error" class="error-banner"></div>
+            <button type="submit" id="unlock-btn" class="btn-primary" style="width: 100%; margin-top: 16px;">
+                <i class="fa-solid fa-unlock-keyhole"></i> Accedi al Database
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Console Esplorazione Database -->
+<div id="db-shell" class="db-shell">
+    <header class="topbar">
+        <div class="topbar-left">
+            <div class="header-icon">
+                <i class="fa-solid fa-database"></i>
+            </div>
+            <div>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+                    <h1 style="font-size: 1.25rem; font-weight: 900; margin: 0;">Esplora Database Studenti</h1>
+                    <span id="fb-status-pill" class="status-pill">
+                        <i class="fa-solid fa-bolt"></i> Cloud Firestore
+                    </span>
+                </div>
+                <p style="margin: 4px 0 0 0; font-size: 0.8rem; color: var(--text-muted);">
+                    Lettura selettiva on-demand: scarica e decomprime solo lo studente su cui clicchi (0 scritture).
+                </p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <button type="button" id="refresh-list-btn" class="btn-ghost">
+                <i class="fa-solid fa-rotate"></i> Aggiorna Lista
+            </button>
+            <a href="/admin-push" class="btn-ghost">
+                <i class="fa-solid fa-bullhorn"></i> Notifiche Push
+            </a>
+            <a href="/" class="btn-ghost">
+                <i class="fa-solid fa-arrow-left"></i> Registro
+            </a>
+        </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Statistiche Database">
+        <div class="kpi-card">
+            <div class="kpi-label">Studenti Salvati</div>
+            <div id="kpi-students" class="kpi-val">—</div>
+            <div class="kpi-sub">Documenti in <code>student_cache</code></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Spazio Totale Occupato</div>
+            <div id="kpi-storage" class="kpi-val">—</div>
+            <div id="kpi-storage-pct" class="kpi-sub">Su 1,00 GB gratuiti Firebase</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Media Peso per Studente</div>
+            <div id="kpi-avg-size" class="kpi-val">—</div>
+            <div class="kpi-sub">Compresso con <code>zlib</code> (limite 1 MB/doc)</div>
+        </div>
+    </section>
+
+    <div class="workspace-grid">
+        <!-- Colonna sinistra: Lista Studenti -->
+        <aside class="panel-card" aria-label="Elenco Studenti">
+            <div class="panel-head">
+                <label class="form-label" for="student-search" style="margin-bottom: 8px;">Cerca Studente</label>
+                <input type="search" id="student-search" class="form-input" placeholder="Nome o user_hash...">
+            </div>
+            <div id="student-list" class="student-list">
+                <div class="empty-placeholder">Caricamento elenco...</div>
+            </div>
+        </aside>
+
+        <!-- Colonna destra: Dettaglio Decompresso -->
+        <main class="panel-card" id="detail-panel">
+            <div id="detail-empty" class="empty-placeholder">
+                <i class="fa-solid fa-hand-pointer" style="font-size: 2rem; color: var(--accent-light); margin-bottom: 12px;"></i>
+                <div style="font-weight: 700; color: #fff; font-size: 1rem;">Seleziona uno studente a sinistra</div>
+                <p style="margin: 6px 0 0 0; font-size: 0.86rem;">
+                    Cliccando su un account leggerai in chiaro voti, assenze, compiti, agenda, circolari e foto salvati su Firebase.
+                </p>
+            </div>
+
+            <div id="detail-content" hidden>
+                <div class="detail-hero">
+                    <div id="det-avatar" class="detail-avatar">S</div>
+                    <div style="flex: 1; min-width: 200px;">
+                        <h2 id="det-name" style="margin: 0; font-size: 1.2rem; font-weight: 900;">Studente</h2>
+                        <div id="det-meta" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;"></div>
+                    </div>
+                </div>
+
+                <div class="tabs">
+                    <div id="detail-tablist" class="tablist-scroller" role="tablist" focusgroup="tablist nomemory" aria-label="Sezioni dati studente">
+                        <button type="button" role="tab" class="tab-btn" id="tab-overview" data-panel="panel-overview" aria-selected="true" tabindex="0" focusgroupstart>
+                            <i class="fa-solid fa-chart-pie"></i> Riepilogo
+                        </button>
+                        <button type="button" role="tab" class="tab-btn" id="tab-voti" data-panel="panel-voti" aria-selected="false" tabindex="-1">
+                            <i class="fa-solid fa-graduation-cap"></i> Voti <span id="cnt-voti" class="tab-count">0</span>
+                        </button>
+                        <button type="button" role="tab" class="tab-btn" id="tab-assenze" data-panel="panel-assenze" aria-selected="false" tabindex="-1">
+                            <i class="fa-solid fa-calendar-xmark"></i> Assenze <span id="cnt-assenze" class="tab-count">0</span>
+                        </button>
+                        <button type="button" role="tab" class="tab-btn" id="tab-compiti" data-panel="panel-compiti" aria-selected="false" tabindex="-1">
+                            <i class="fa-solid fa-book"></i> Compiti &amp; Argomenti <span id="cnt-compiti" class="tab-count">0</span>
+                        </button>
+                        <button type="button" role="tab" class="tab-btn" id="tab-agenda" data-panel="panel-agenda" aria-selected="false" tabindex="-1">
+                            <i class="fa-solid fa-calendar-days"></i> Agenda <span id="cnt-agenda" class="tab-count">0</span>
+                        </button>
+                        <button type="button" role="tab" class="tab-btn" id="tab-notizie" data-panel="panel-notizie" aria-selected="false" tabindex="-1">
+                            <i class="fa-solid fa-newspaper"></i> Circolari &amp; Note <span id="cnt-notizie" class="tab-count">0</span>
+                        </button>
+                        <button type="button" role="tab" class="tab-btn" id="tab-json" data-panel="panel-json" aria-selected="false" tabindex="-1">
+                            <i class="fa-solid fa-code"></i> JSON Completo
+                        </button>
+                    </div>
+
+                    <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+                        <div class="tabpanel-inner" id="overview-body"></div>
+                    </div>
+                    <div id="panel-voti" role="tabpanel" aria-labelledby="tab-voti" hidden="until-found">
+                        <div class="tabpanel-inner" id="voti-body"></div>
+                    </div>
+                    <div id="panel-assenze" role="tabpanel" aria-labelledby="tab-assenze" hidden="until-found">
+                        <div class="tabpanel-inner" id="assenze-body"></div>
+                    </div>
+                    <div id="panel-compiti" role="tabpanel" aria-labelledby="tab-compiti" hidden="until-found">
+                        <div class="tabpanel-inner" id="compiti-body"></div>
+                    </div>
+                    <div id="panel-agenda" role="tabpanel" aria-labelledby="tab-agenda" hidden="until-found">
+                        <div class="tabpanel-inner" id="agenda-body"></div>
+                    </div>
+                    <div id="panel-notizie" role="tabpanel" aria-labelledby="tab-notizie" hidden="until-found">
+                        <div class="tabpanel-inner" id="notizie-body"></div>
+                    </div>
+                    <div id="panel-json" role="tabpanel" aria-labelledby="tab-json" hidden="until-found">
+                        <div class="tabpanel-inner">
+                            <pre id="json-body" class="json-pre"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script>
+(() => {
+    let adminSecret = sessionStorage.getItem('edutrack_admin_key') || '';
+    let allStudents = [];
+    let selectedHash = '';
+
+    const lockWrap = document.getElementById('lock-wrap');
+    const dbShell = document.getElementById('db-shell');
+    const unlockForm = document.getElementById('unlock-form');
+    const unlockErr = document.getElementById('unlock-error');
+    const adminPass = document.getElementById('admin-pass');
+    const unlockBtn = document.getElementById('unlock-btn');
+    const studentListEl = document.getElementById('student-list');
+    const searchInput = document.getElementById('student-search');
+    const refreshBtn = document.getElementById('refresh-list-btn');
+
+    function esc(val) {
+        const div = document.createElement('div');
+        div.textContent = val == null ? '' : String(val);
+        return div.innerHTML;
+    }
+
+    function fmtBytes(bytes) {
+        const b = Number(bytes || 0);
+        if (b < 1024) return b + ' B';
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+        return (b / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function fmtTime(epochSec, isoFallback) {
+        const n = Number(epochSec || 0);
+        if (n > 0) {
+            const ms = n > 1e11 ? n : n * 1000;
+            return new Date(ms).toLocaleString('it-IT', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+        }
+        return isoFallback || '—';
+    }
+
+    function parseVotoNum(str) {
+        if (!str) return null;
+        let n = parseFloat(String(str).replace(',', '.'));
+        if (isNaN(n)) return null;
+        if (String(str).includes('+')) n += 0.25;
+        if (String(str).endsWith('-')) n -= 0.25;
+        if (String(str).includes('½') || String(str).includes('1/2')) n += 0.5;
+        return n;
+    }
+
+    async function loadStudentList(forceRefresh = false) {
+        refreshBtn.disabled = true;
+        try {
+            const res = await fetch('/api/admin/db/list', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ secret: adminSecret, refresh: forceRefresh })
+            });
+            const payload = await res.json();
+            if (!res.ok || !payload.success) {
+                throw new Error(payload.error || 'Autenticazione fallita');
+            }
+
+            sessionStorage.setItem('edutrack_admin_key', adminSecret);
+            lockWrap.style.display = 'none';
+            dbShell.style.display = 'block';
+
+            const pill = document.getElementById('fb-status-pill');
+            if (payload.firebase_enabled) {
+                pill.className = 'status-pill';
+                pill.innerHTML = '<i class="fa-solid fa-bolt"></i> Cloud Firestore Attivo';
+            } else {
+                pill.className = 'status-pill is-fallback';
+                pill.innerHTML = '<i class="fa-solid fa-database"></i> Fallback SQLite Locale';
+            }
+
+            allStudents = payload.students || [];
+            const totalB = Number(payload.total_compressed_bytes || 0);
+            const pct = ((totalB / (1024 * 1024 * 1024)) * 100).toFixed(4);
+            document.getElementById('kpi-students').textContent = String(allStudents.length);
+            document.getElementById('kpi-storage').textContent = fmtBytes(totalB);
+            document.getElementById('kpi-storage-pct').textContent = `${pct}% di 1,00 GB gratuito Firebase`;
+            document.getElementById('kpi-avg-size').textContent = allStudents.length
+                ? fmtBytes(Math.round(totalB / allStudents.length))
+                : '0 KB';
+
+            renderStudentList();
+            if (allStudents.length > 0 && !selectedHash) {
+                selectStudent(allStudents[0].user_hash, allStudents[0]);
+            }
+            return true;
+        } catch (err) {
+            sessionStorage.removeItem('edutrack_admin_key');
+            lockWrap.style.display = 'flex';
+            dbShell.style.display = 'none';
+            unlockErr.textContent = err.message || 'Password non valida.';
+            unlockErr.style.display = 'block';
+            return false;
+        } finally {
+            refreshBtn.disabled = false;
+        }
+    }
+
+    function renderStudentList() {
+        const q = searchInput.value.trim().toLowerCase();
+        const filtered = allStudents.filter(s =>
+            (s.student_name || '').toLowerCase().includes(q) ||
+            (s.user_hash || '').toLowerCase().includes(q)
+        );
+
+        if (!filtered.length) {
+            studentListEl.innerHTML = '<div class="empty-placeholder">Nessuno studente trovato.</div>';
+            return;
+        }
+
+        studentListEl.innerHTML = filtered.map(s => `
+            <button type="button" class="student-item ${s.user_hash === selectedHash ? 'is-selected' : ''}" data-hash="${esc(s.user_hash)}">
+                <div style="min-width: 0;">
+                    <span class="student-name">${esc(s.student_name)}</span>
+                    <span class="student-meta">${esc(fmtTime(s.last_sync, s.updated_at))} • <code>${esc(s.user_hash.slice(0, 10))}…</code></span>
+                </div>
+                <span class="size-tag">${esc(fmtBytes(s.compressed_bytes))}</span>
+            </button>
+        `).join('');
+    }
+
+    studentListEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.student-item');
+        if (!btn) return;
+        const h = btn.dataset.hash;
+        const meta = allStudents.find(s => s.user_hash === h) || null;
+        selectStudent(h, meta);
+    });
+
+    searchInput.addEventListener('input', renderStudentList);
+    refreshBtn.addEventListener('click', () => loadStudentList(true));
+
+    async function selectStudent(userHash, summaryMeta) {
+        selectedHash = userHash;
+        renderStudentList();
+
+        document.getElementById('detail-empty').hidden = false;
+        document.getElementById('detail-empty').innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:1.6rem;color:var(--accent-light);"></i><p style="margin-top:10px;">Decompressione dati studente...</p>';
+        document.getElementById('detail-content').hidden = true;
+
+        try {
+            const res = await fetch('/api/admin/db/student', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ secret: adminSecret, user_hash: userHash })
+            });
+            const payload = await res.json();
+            if (!res.ok || !payload.success) {
+                throw new Error(payload.error || 'Impossibile leggere lo studente.');
+            }
+            renderStudentDetail(payload.data || {}, payload.user_hash, payload.last_sync, summaryMeta);
+        } catch (err) {
+            document.getElementById('detail-empty').innerHTML = `<p style="color:#f87171;">❌ ${esc(err.message)}</p>`;
+        }
+    }
+
+    function renderStudentDetail(d, userHash, lastSync, summaryMeta) {
+        document.getElementById('detail-empty').hidden = true;
+        document.getElementById('detail-content').hidden = false;
+
+        const name = d.utente?.name || summaryMeta?.student_name || 'Studente';
+        const foto = d.utente?.foto || d.badge?.foto || '';
+        const avatarEl = document.getElementById('det-avatar');
+        if (foto) {
+            avatarEl.innerHTML = `<img src="${esc(foto)}" alt="${esc(name)}">`;
+        } else {
+            avatarEl.textContent = (name[0] || 'S').toUpperCase();
+        }
+
+        document.getElementById('det-name').textContent = name;
+        document.getElementById('det-meta').innerHTML =
+            `Hash: <code>${esc(userHash)}</code> • Ultima sync: <strong>${esc(fmtTime(lastSync))}</strong>` +
+            (summaryMeta?.compressed_bytes ? ` • Peso compresso: <strong>${esc(fmtBytes(summaryMeta.compressed_bytes))}</strong>` : '') +
+            ` • Schema v${esc(d.schema_version || 3)}`;
+
+        const voti = Array.isArray(d.voti) ? d.voti : [];
+        const assenze = Array.isArray(d.assenze) ? d.assenze : [];
+        const argomenti = Array.isArray(d.argomenti) ? d.argomenti : [];
+        const agenda = Array.isArray(d.agenda) ? d.agenda : [];
+        const notizie = Array.isArray(d.notizie) ? d.notizie : [];
+        const note = Array.isArray(d.note) ? d.note : [];
+        const orario = Array.isArray(d.orario) ? d.orario : [];
+        const corsi = Array.isArray(d.corsi) ? d.corsi : [];
+
+        document.getElementById('cnt-voti').textContent = voti.length;
+        document.getElementById('cnt-assenze').textContent = assenze.length;
+        document.getElementById('cnt-compiti').textContent = argomenti.length;
+        document.getElementById('cnt-agenda').textContent = agenda.length;
+        document.getElementById('cnt-notizie').textContent = notizie.length + note.length;
+
+        // Media ponderata
+        let sumW = 0, wTot = 0;
+        voti.forEach(v => {
+            const val = v.valore != null ? Number(v.valore) : parseVotoNum(v.voto);
+            if (val != null && !isNaN(val) && !v.peso_zero) {
+                const p = v.peso != null ? Number(v.peso) : 1;
+                sumW += val * p;
+                wTot += p;
+            }
+        });
+        const mediaStr = wTot > 0 ? (sumW / wTot).toFixed(2) : '—';
+        const daGiust = assenze.filter(a => !a.giustificata).length;
+
+        document.getElementById('overview-body').innerHTML = `
+            <div class="mini-stats">
+                <div class="mini-stat"><div class="kpi-label">Media Generale</div><div class="kpi-val">${esc(mediaStr)}</div><div class="kpi-sub">${voti.length} voti registrati</div></div>
+                <div class="mini-stat"><div class="kpi-label">Assenze / Ritardi</div><div class="kpi-val">${assenze.length}</div><div class="kpi-sub">${daGiust} da giustificare</div></div>
+                <div class="mini-stat"><div class="kpi-label">Compiti &amp; Argomenti</div><div class="kpi-val">${argomenti.length}</div><div class="kpi-sub">${argomenti.filter(a => a.tipo === 'assegnazione').length} compiti assegnati</div></div>
+                <div class="mini-stat"><div class="kpi-label">Eventi Agenda</div><div class="kpi-val">${agenda.length}</div><div class="kpi-sub">${orario.length} slot orario • ${corsi.length} corsi</div></div>
+                <div class="mini-stat"><div class="kpi-label">Circolari &amp; Note</div><div class="kpi-val">${notizie.length}</div><div class="kpi-sub">${note.length} note disciplinari</div></div>
+                <div class="mini-stat"><div class="kpi-label">Tessera Mensa</div><div class="kpi-val" style="font-size:1.1rem;">${esc(d.badge?.codice || '—')}</div><div class="kpi-sub">${foto ? 'Foto profilo salvata' : 'Nessuna foto'}</div></div>
+            </div>
+        `;
+
+        // Tabella Voti
+        document.getElementById('voti-body').innerHTML = voti.length ? `
+            <div tabindex="0" role="region" aria-labelledby="cap-voti" class="table-wrapper">
+                <table class="data-table" style="--label-2:'Voto'; --label-3:'Data'; --label-4:'Tipo'; --label-5:'Peso'; --label-6:'Descrizione';">
+                    <caption id="cap-voti">Elenco voti salvati dello studente</caption>
+                    <thead>
+                        <tr><th>Materia</th><th>Voto</th><th>Data</th><th>Tipo</th><th>Peso</th><th>Descrizione</th></tr>
+                    </thead>
+                    <tbody>
+                        ${voti.map(v => {
+                            const val = v.valore != null ? Number(v.valore) : parseVotoNum(v.voto);
+                            const cls = val == null ? 'chip-info' : (val >= 6 ? 'chip-ok' : 'chip-danger');
+                            const pesoTxt = v.peso_zero ? 'Non fa media' : Math.round((v.peso ?? 1) * 100) + '%';
+                            return `<tr>
+                                <th>${esc(v.materia)}</th>
+                                <td><span class="chip ${cls}">${esc(v.voto)}</span></td>
+                                <td>${esc(v.data)}</td>
+                                <td>${esc(v.tipo || '—')}</td>
+                                <td>${esc(pesoTxt)}</td>
+                                <td>${esc(v.descrizione || '—')}</td>
+                            </tr>`;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="empty-placeholder">Nessun voto registrato.</div>';
+
+        // Tabella Assenze
+        document.getElementById('assenze-body').innerHTML = assenze.length ? `
+            <div tabindex="0" role="region" aria-labelledby="cap-assenze" class="table-wrapper">
+                <table class="data-table" style="--label-2:'Tipo'; --label-3:'Stato'; --label-4:'Motivazione';">
+                    <caption id="cap-assenze">Elenco assenze e giustifiche salvate</caption>
+                    <thead>
+                        <tr><th>Data</th><th>Tipo</th><th>Stato</th><th>Motivazione / Dettaglio</th></tr>
+                    </thead>
+                    <tbody>
+                        ${assenze.map(a => `<tr>
+                            <th>${esc(a.data)}</th>
+                            <td>${esc(a.tipo)}</td>
+                            <td><span class="chip ${a.giustificata ? 'chip-ok' : 'chip-danger'}">${a.giustificata ? 'Giustificata' : 'Da giustificare'}</span></td>
+                            <td>${esc(a.descrizione || a.dettaglio || '—')}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="empty-placeholder">Nessuna assenza registrata.</div>';
+
+        // Tabella Compiti & Argomenti
+        document.getElementById('compiti-body').innerHTML = argomenti.length ? `
+            <div tabindex="0" role="region" aria-labelledby="cap-compiti" class="table-wrapper">
+                <table class="data-table" style="--label-2:'Materia'; --label-3:'Tipo'; --label-4:'Docente'; --label-5:'Contenuto';">
+                    <caption id="cap-compiti">Elenco compiti e argomenti salvati</caption>
+                    <thead>
+                        <tr><th>Data</th><th>Materia</th><th>Tipo</th><th>Docente</th><th>Contenuto</th></tr>
+                    </thead>
+                    <tbody>
+                        ${argomenti.map(c => `<tr>
+                            <th>${esc(c.data)}</th>
+                            <td>${esc(c.materia)}</td>
+                            <td><span class="chip ${c.tipo === 'assegnazione' ? 'chip-warn' : 'chip-info'}">${c.tipo === 'assegnazione' ? 'Compito' : 'Argomento'}</span></td>
+                            <td>${esc(c.docente || '—')}</td>
+                            <td>${esc(c.contenuto || c.compiti || c.argomento || '—')}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="empty-placeholder">Nessun compito o argomento salvato.</div>';
+
+        // Tabella Agenda
+        document.getElementById('agenda-body').innerHTML = agenda.length ? `
+            <div tabindex="0" role="region" aria-labelledby="cap-agenda" class="table-wrapper">
+                <table class="data-table" style="--label-2:'Orario'; --label-3:'Tipo'; --label-4:'Titolo'; --label-5:'Docente';">
+                    <caption id="cap-agenda">Eventi in agenda salvati</caption>
+                    <thead>
+                        <tr><th>Data</th><th>Orario</th><th>Tipo</th><th>Titolo</th><th>Docente</th></tr>
+                    </thead>
+                    <tbody>
+                        ${agenda.map(ag => `<tr>
+                            <th>${esc(ag.data)}</th>
+                            <td>${esc(ag.orario || '—')}</td>
+                            <td>${esc(ag.tipo || '—')}</td>
+                            <td>${esc(ag.titolo || ag.nota || '—')}</td>
+                            <td>${esc(ag.docente || '—')}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="empty-placeholder">Nessun evento in agenda.</div>';
+
+        // Circolari & Note
+        const noteBlock = note.length
+            ? `<h3 style="margin:0 0 10px 0;font-size:0.95rem;">Note Disciplinari (${note.length})</h3>` +
+              note.map(n => `<div class="mini-stat" style="margin-bottom:10px;border-color:rgba(239,68,68,0.35);">${esc(n.contenuto || n.testo)}</div>`).join('')
+            : '';
+
+        const notizieBlock = notizie.length ? `
+            <h3 style="margin:${note.length ? '18px' : '0'} 0 10px 0;font-size:0.95rem;">Circolari Bacheca (${notizie.length})</h3>
+            <div tabindex="0" role="region" aria-labelledby="cap-notizie" class="table-wrapper">
+                <table class="data-table" style="--label-2:'Mittente'; --label-3:'Oggetto'; --label-4:'Allegati';">
+                    <caption id="cap-notizie">Elenco circolari salvate</caption>
+                    <thead>
+                        <tr><th>Data</th><th>Mittente</th><th>Oggetto</th><th>Allegati</th></tr>
+                    </thead>
+                    <tbody>
+                        ${notizie.map(nz => `<tr>
+                            <th>${esc(nz.data || '—')}</th>
+                            <td>${esc(nz.mittente || '—')}</td>
+                            <td>${esc(nz.oggetto || '—')}</td>
+                            <td>${nz.allegati ? '📎 Sì' : 'No'}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="empty-placeholder">Nessuna circolare salvata.</div>';
+
+        document.getElementById('notizie-body').innerHTML = noteBlock + notizieBlock;
+
+        // JSON Grezzo (tronca solo la stringa base64 della foto per leggibilità)
+        const jsonPreview = JSON.parse(JSON.stringify(d));
+        if (jsonPreview.utente?.foto && jsonPreview.utente.foto.length > 120) {
+            jsonPreview.utente.foto = jsonPreview.utente.foto.slice(0, 80) + `... [${jsonPreview.utente.foto.length} chars base64]`;
+        }
+        if (jsonPreview.badge?.foto && jsonPreview.badge.foto.length > 120) {
+            jsonPreview.badge.foto = jsonPreview.badge.foto.slice(0, 80) + `... [${jsonPreview.badge.foto.length} chars base64]`;
+        }
+        document.getElementById('json-body').textContent = JSON.stringify(jsonPreview, null, 2);
+    }
+
+    // Tabs Selection & Keyboard Handling (selection follows focus + hidden="until-found")
+    const tablist = document.getElementById('detail-tablist');
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const panels = tabs.map(t => document.getElementById(t.dataset.panel));
+
+    function activateTab(selectedTab) {
+        tabs.forEach((tab, idx) => {
+            const isSel = tab === selectedTab;
+            tab.setAttribute('aria-selected', String(isSel));
+            tab.tabIndex = isSel ? 0 : -1;
+            tab.toggleAttribute('focusgroupstart', isSel);
+            const panel = panels[idx];
+            if (isSel) {
+                panel.hidden = false;
+                panel.tabIndex = 0;
+            } else {
+                panel.setAttribute('hidden', 'until-found');
+                panel.removeAttribute('tabindex');
+            }
+        });
+        try {
+            selectedTab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+        } catch {
+            selectedTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    }
+
+    tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => activateTab(tab));
+        tab.addEventListener('keydown', (e) => {
+            let nextIdx = -1;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = tabs.length - 1;
+            if (nextIdx >= 0) {
+                e.preventDefault();
+                tabs[nextIdx].focus();
+                activateTab(tabs[nextIdx]);
+            }
+        });
+        panels[idx].addEventListener('beforematch', () => activateTab(tab));
+    });
+
+    if (!CSS.supports('animation-timeline', 'scroll()') && tabs.length >= 2) {
+        const firstTab = tabs[0];
+        const lastTab = tabs[tabs.length - 1];
+        const obs = new IntersectionObserver((entries) => {
+            for (const { target, intersectionRatio } of entries) {
+                tablist.classList.toggle(target === firstTab ? 'more-start' : 'more-end', intersectionRatio < 1);
+            }
+        }, { root: tablist, threshold: 1, rootMargin: '1px' });
+        obs.observe(firstTab);
+        obs.observe(lastTab);
+    }
+
+    unlockForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        unlockErr.style.display = 'none';
+        adminSecret = adminPass.value.trim();
+        unlockBtn.disabled = true;
+        await loadStudentList(false);
+        unlockBtn.disabled = false;
+    });
+
+    if (adminSecret) {
+        loadStudentList(false);
+    }
+})();
+</script>
+</body>
+</html>

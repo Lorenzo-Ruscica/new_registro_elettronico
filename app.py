@@ -32,6 +32,7 @@ from firebase_store import (
     is_firebase_enabled,
     fs_get_student_cache,
     fs_save_student_cache,
+    fs_list_student_summaries,
     fs_get_subscriber,
     fs_upsert_subscriber,
     fs_list_subscribers,
@@ -857,6 +858,16 @@ def send_broadcast_push_notification(title: str, message: str, url: str = None, 
         return False, f"Errore di rete: {str(e)}"
 
 
+def _is_valid_admin_secret(secret: str) -> bool:
+    if not secret:
+        return False
+    admin_pass = os.environ.get("ADMIN_PASSWORD", "Lorenzo22")
+    cron_key = os.environ.get("CRON_SECRET_KEY", "")
+    admin_key = os.environ.get("ADMIN_KEY", "")
+    valid_keys = {k for k in (admin_pass, cron_key, admin_key, "Lorenzo22") if k}
+    return secret in valid_keys
+
+
 @app.route("/api/admin/broadcast", methods=["POST"])
 def admin_broadcast():
     """
@@ -869,13 +880,7 @@ def admin_broadcast():
     url = data.get("url", "").strip()
     view = data.get("view", "").strip()
 
-    admin_pass = os.environ.get("ADMIN_PASSWORD", "Lorenzo22")
-    cron_key = os.environ.get("CRON_SECRET_KEY", "")
-    admin_key = os.environ.get("ADMIN_KEY", "")
-
-    valid_keys = {k for k in (admin_pass, cron_key, admin_key, "Lorenzo22") if k}
-
-    if not secret or secret not in valid_keys:
+    if not _is_valid_admin_secret(secret):
         return jsonify({"success": False, "error": "Password Admin non valida."}), 401
 
     if not title or not message:
@@ -894,6 +899,95 @@ def admin_broadcast():
 @app.route("/admin-push/", strict_slashes=False)
 def admin_push_page():
     return render_template("admin_push.html", app_version=APP_VERSION)
+
+
+@app.route("/admin-db", strict_slashes=False)
+@app.route("/admin-db/", strict_slashes=False)
+def admin_db_page():
+    return render_template("admin_db.html", app_version=APP_VERSION)
+
+
+@app.route("/api/admin/db/list", methods=["POST"])
+def admin_db_list():
+    """
+    Restituisce l'elenco leggero degli studenti salvati su Cloud Firestore (o SQLite in fallback).
+    Zero scritture su Firebase e payload_zlib escluso dalla query tramite field projection.
+    """
+    data = request.json or {}
+    secret = str(data.get("secret") or "").strip()
+    if not _is_valid_admin_secret(secret):
+        return jsonify({"success": False, "error": "Password Admin non valida."}), 401
+
+    force_refresh = bool(data.get("refresh"))
+    fb_active = is_firebase_enabled()
+
+    if fb_active:
+        students = fs_list_student_summaries(force_refresh=force_refresh)
+    else:
+        students = []
+        try:
+            with get_db() as conn:
+                rows = conn.execute("SELECT user_hash, data, last_sync FROM user_data ORDER BY last_sync DESC").fetchall()
+                for r in rows:
+                    raw = r["data"] or "{}"
+                    try:
+                        parsed = json.loads(raw)
+                    except Exception:
+                        parsed = {}
+                    u_name = (parsed.get("utente") or {}).get("name") if isinstance(parsed.get("utente"), dict) else "Studente"
+                    students.append({
+                        "user_hash": r["user_hash"],
+                        "student_name": u_name or "Studente",
+                        "schema_version": int(parsed.get("schema_version") or 0),
+                        "last_sync": float(r["last_sync"] or 0),
+                        "updated_at": "",
+                        "compressed_bytes": len(raw.encode("utf-8")),
+                        "encoding": "sqlite_json",
+                        "content_hash": "",
+                    })
+        except Exception as exc:
+            app.logger.error(f"[AdminDB] Errore lettura fallback SQLite: {exc}")
+
+    total_bytes = sum(int(s.get("compressed_bytes") or 0) for s in students)
+    return jsonify({
+        "success": True,
+        "firebase_enabled": fb_active,
+        "total_students": len(students),
+        "total_compressed_bytes": total_bytes,
+        "students": students,
+    })
+
+
+@app.route("/api/admin/db/student", methods=["POST"])
+def admin_db_student():
+    """
+    Decomprime e restituisce i dati completi di UN singolo studente solo su click esplicito
+    dell'admin (1 sola lettura Firestore, 0 scritture).
+    """
+    data = request.json or {}
+    secret = str(data.get("secret") or "").strip()
+    user_hash = str(data.get("user_hash") or "").strip()
+
+    if not _is_valid_admin_secret(secret):
+        return jsonify({"success": False, "error": "Password Admin non valida."}), 401
+    if not user_hash:
+        return jsonify({"success": False, "error": "user_hash mancante."}), 400
+
+    cached_data, last_sync = get_cached_user_data(user_hash)
+    if not cached_data:
+        return jsonify({"success": False, "error": "Dati studente non trovati o cache obsoleta."}), 404
+
+    clean_data = {
+        k: v for k, v in cached_data.items()
+        if k not in ("_content_hash", "_sent_keys")
+    }
+    clean_data["sent_notifications_count"] = len(cached_data.get("_sent_keys") or [])
+    return jsonify({
+        "success": True,
+        "user_hash": user_hash,
+        "last_sync": last_sync,
+        "data": clean_data,
+    })
 
 
 @app.route("/")

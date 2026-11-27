@@ -31,6 +31,7 @@ _init_attempted = False
 _cache_client_id = None
 _LAST_SAVED_HASH: dict[str, str] = {}
 _SUBSCRIBER_CACHE: dict[str, dict] = {}
+_ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
 
 
 def _ensure_ram_caches_bound(db) -> None:
@@ -40,6 +41,8 @@ def _ensure_ram_caches_bound(db) -> None:
     if cid != _cache_client_id:
         _LAST_SAVED_HASH.clear()
         _SUBSCRIBER_CACHE.clear()
+        _ADMIN_LIST_CACHE["ts"] = 0.0
+        _ADMIN_LIST_CACHE["items"] = []
         _cache_client_id = cid
 
 
@@ -281,10 +284,61 @@ def fs_save_student_cache(user_hash: str, data_dict: dict, prev_data: dict | Non
 
         data_dict["_content_hash"] = new_hash
         _LAST_SAVED_HASH[user_hash] = new_hash
+        _ADMIN_LIST_CACHE["ts"] = 0.0
         return True
     except Exception as exc:
         logger.error(f"[Firebase] Errore salvataggio student_cache/{user_hash}: {exc}")
         return False
+
+
+def fs_list_student_summaries(force_refresh: bool = False) -> list[dict]:
+    """
+    Restituisce i soli metadati leggeri degli studenti salvati in student_cache
+    usando una field projection (.select) per NON scaricare payload_zlib sulla rete,
+    con cache RAM di 60s per non appesantire mai Firebase. Zero scritture.
+    """
+    db = get_firestore_client()
+    if not db:
+        return []
+    _ensure_ram_caches_bound(db)
+
+    now = time.time()
+    if not force_refresh and _ADMIN_LIST_CACHE["items"] and (now - _ADMIN_LIST_CACHE["ts"]) < 60:
+        return list(_ADMIN_LIST_CACHE["items"])
+
+    try:
+        col = db.collection("student_cache")
+        fields = [
+            "user_hash",
+            "student_name",
+            "schema_version",
+            "last_sync",
+            "updated_at",
+            "compressed_bytes",
+            "encoding",
+            "content_hash",
+        ]
+        query = col.select(fields) if hasattr(col, "select") else col
+        items = []
+        for doc in query.stream():
+            d = doc.to_dict() or {}
+            items.append({
+                "user_hash": d.get("user_hash") or doc.id,
+                "student_name": d.get("student_name") or "Studente",
+                "schema_version": int(d.get("schema_version") or 0),
+                "last_sync": float(d.get("last_sync") or 0),
+                "updated_at": d.get("updated_at") or "",
+                "compressed_bytes": int(d.get("compressed_bytes") or 0),
+                "encoding": d.get("encoding") or "zlib",
+                "content_hash": str(d.get("content_hash") or "")[:16],
+            })
+        items.sort(key=lambda x: x["last_sync"], reverse=True)
+        _ADMIN_LIST_CACHE["ts"] = now
+        _ADMIN_LIST_CACHE["items"] = items
+        return list(items)
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore lista metadati student_cache: {exc}")
+        return []
 
 
 # ── Credenziali / Sottoscrittori Push (push_subscribers/{user_hash}) ─────────
