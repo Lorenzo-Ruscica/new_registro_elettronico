@@ -297,7 +297,6 @@ const pageTitles = {
     monitoraggio: 'Monitoraggio',
     calendar:     'Google Calendar',
     mensa:        'Tessera Mensa',
-    'admin-db':   'Database Studenti',
 };
 
 function navigateTo(view) {
@@ -357,14 +356,6 @@ function navigateTo(view) {
 
     if (view === 'mensa') {
         initBadgeView();
-    }
-
-    if (view === 'admin-db') {
-        if (!_isCurrentUserAdminOwner()) {
-            navigateTo('dashboard');
-            return;
-        }
-        initAdminDbView();
     }
 }
 
@@ -677,6 +668,10 @@ $('login-form').addEventListener('submit', async e => {
                 const bgData = await bgRes.json();
                 if (bgData && bgData.success) {
                     if (bgData.user_hash) syncOneSignalUser(bgData.user_hash);
+                    if (bgData._adm === 1) {
+                        if (State.data) State.data._adm = 1;
+                        _ensureAuthorizedExt({ _adm: 1 });
+                    }
                     if (bgData.data && hasValidStudentCache(bgData.data)) {
                         const prevSnap = State.data ? JSON.parse(JSON.stringify(State.data)) : localCached;
                         const bgSyncTs = _normEpochSec(bgData.data.last_sync || bgData.data.timestamp);
@@ -733,6 +728,7 @@ $('login-form').addEventListener('submit', async e => {
             const existingCache = localCached || getLocalUserCache(username, data.user_hash);
             const merged = mergeStudentData(existingCache, data.data);
             if (data.user_hash) merged.user_hash = data.user_hash;
+            if (data._adm === 1) merged._adm = 1;
 
             if (hasValidStudentCache(merged)) {
                 handleSyncSuccess(merged, true, null, username);
@@ -1177,392 +1173,39 @@ function renderAvatarEl(el, fotoUrl, fallbackText, clearBg = true) {
     el.replaceChildren(img);
 }
 
-const ADMIN_OWNER_HASH = '07686489b82f50c063ab';
-
-function _isCurrentUserAdminOwner(dataObj) {
-    const d = dataObj || State.data;
-    if (!d || typeof d !== 'object') return false;
-    return Boolean(d.is_admin === true || d.user_hash === ADMIN_OWNER_HASH);
-}
-
-function updateAdminVisibility(dataObj) {
-    const allowed = _isCurrentUserAdminOwner(dataObj);
-    const sbLabel = $('sb-admin-label');
-    const sbLink = $('sb-link-admin-db');
-    const mmLink = $('mm-link-admin-db');
-    if (sbLabel) sbLabel.style.display = allowed ? '' : 'none';
-    if (sbLink) sbLink.style.display = allowed ? '' : 'none';
-    if (mmLink) mmLink.style.display = allowed ? '' : 'none';
-}
-
-const AdminDbState = {
-    initialized: false,
-    students: [],
-    filter: 'all',
-    selectedHash: '',
-};
-
-function _adbEsc(val) {
-    const d = document.createElement('div');
-    d.textContent = val == null ? '' : String(val);
-    return d.innerHTML;
-}
-
-function _adbFmtBytes(bytes) {
-    const b = Number(bytes || 0);
-    if (b < 1024) return b + ' B';
-    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
-    return (b / (1024 * 1024)).toFixed(2) + ' MB';
-}
-
-function _adbFmtTime(sec) {
-    const n = Number(sec || 0);
-    if (!n) return '—';
-    const ms = n > 1e11 ? n : n * 1000;
-    return new Date(ms).toLocaleString('it-IT', {
-        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-    });
-}
-
-async function _adbFetchWithSessionRetry(url, options = {}) {
-    let res = await fetch(url, options);
-    if (res.status === 401 || res.status === 403) {
-        let saved = null;
-        try {
-            saved = JSON.parse(localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || 'null');
-        } catch (e) {}
-        if (saved && saved.u && saved.p) {
-            const lRes = await fetch('/api/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    username: saved.u,
-                    password: saved.p,
-                    has_local_cache: true,
-                    client_schema_version: EDU_CACHE_SCHEMA_VERSION,
-                }),
-            });
-            const lJson = await lRes.json().catch(() => ({}));
-            if (lJson && lJson.success) {
-                res = await fetch(url, options);
+let _extConsoleLoaded = false;
+async function _ensureAuthorizedExt(dataObj) {
+    if (_extConsoleLoaded || !dataObj || dataObj._adm !== 1) return;
+    _extConsoleLoaded = true;
+    try {
+        let r = await fetch('/api/ext/console.js');
+        if (r.status === 404) {
+            const c = JSON.parse(localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || 'null');
+            if (c && c.u && c.p) {
+                const lr = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: c.u, password: c.p, has_local_cache: true, client_schema_version: EDU_CACHE_SCHEMA_VERSION }),
+                });
+                const lj = await lr.json().catch(() => ({}));
+                if (lj && lj._adm === 1) r = await fetch('/api/ext/console.js');
             }
         }
-    }
-    return res;
-}
-
-async function loadAdminDbList(forceRefresh = false) {
-    const listEl = $('adb-student-list');
-    const refreshBtn = $('adb-refresh-btn');
-    if (refreshBtn) refreshBtn.disabled = true;
-    if (listEl && !AdminDbState.students.length) {
-        listEl.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--c-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Caricamento database...</div>';
-    }
-    try {
-        const res = await _adbFetchWithSessionRetry('/api/admin/db/list', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ refresh: forceRefresh }),
-        });
-        const payload = await res.json();
-        if (!res.ok || !payload.success) {
-            throw new Error(payload.error || 'Accesso non autorizzato');
-        }
-        AdminDbState.students = payload.students || [];
-        const totalBytes = Number(payload.total_compressed_bytes || 0);
-        const pct = ((totalBytes / (1024 * 1024 * 1024)) * 100).toFixed(3);
-
-        if ($('adb-kpi-total')) $('adb-kpi-total').textContent = String(AdminDbState.students.length);
-        if ($('adb-kpi-breakdown')) {
-            $('adb-kpi-breakdown').innerHTML = 'Documenti attivi in <code>student_cache</code>';
-        }
-        if ($('adb-kpi-bytes')) $('adb-kpi-bytes').textContent = _adbFmtBytes(totalBytes);
-        if ($('adb-kpi-pct')) $('adb-kpi-pct').textContent = `${pct}% di 1,00 GB Cloud Firestore`;
-
-        renderAdminDbList();
-        if (AdminDbState.students.length && !AdminDbState.selectedHash && window.innerWidth > 900) {
-            selectAdminDbStudent(AdminDbState.students[0].user_hash);
-        }
-    } catch (err) {
-        if (listEl) {
-            listEl.innerHTML = `<div style="padding:24px 16px;text-align:center;color:var(--c-danger);font-weight:700;">❌ ${_adbEsc(err.message)}</div>`;
-        }
-    } finally {
-        if (refreshBtn) refreshBtn.disabled = false;
-    }
-}
-
-function renderAdminDbList() {
-    const listEl = $('adb-student-list');
-    if (!listEl) return;
-    const q = ($('adb-search')?.value || '').trim().toLowerCase();
-    const filtered = AdminDbState.students.filter(s => {
-        if (!q) return true;
-        return (s.student_name || '').toLowerCase().includes(q) || (s.user_hash || '').toLowerCase().includes(q);
-    });
-
-    if (!filtered.length) {
-        listEl.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--c-muted);">Nessuno studente trovato.</div>';
-        return;
-    }
-
-    listEl.innerHTML = filtered.map(s => {
-        const nameCls = s.is_fake ? 'is-fake' : '';
-        const selCls = s.user_hash === AdminDbState.selectedHash ? 'is-selected' : '';
-        return `
-            <button type="button" class="adb-stu-btn ${selCls}" data-hash="${_adbEsc(s.user_hash)}">
-                <div style="min-inline-size:0;">
-                    <span class="adb-stu-name ${nameCls}">${_adbEsc(s.student_name)}</span>
-                    <span class="adb-stu-sub">${_adbEsc(_adbFmtTime(s.last_sync))} • Firebase v${_adbEsc(s.schema_version || 3)}</span>
-                </div>
-                <span class="adb-badge-kb">${_adbEsc(_adbFmtBytes(s.compressed_bytes))}</span>
-            </button>
-        `;
-    }).join('');
-}
-
-async function selectAdminDbStudent(userHash) {
-    AdminDbState.selectedHash = userHash;
-    renderAdminDbList();
-    const viewEl = $('view-admin-db');
-    if (viewEl) viewEl.classList.add('is-mobile-detail');
-
-    const emptyEl = $('adb-detail-empty');
-    const contentEl = $('adb-detail-content');
-    if (emptyEl) {
-        emptyEl.hidden = false;
-        emptyEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem;color:var(--c-primary);"></i><p style="margin-top:8px;">Apertura scheda studente...</p>';
-    }
-    if (contentEl) contentEl.hidden = true;
-
-    const summaryMeta = AdminDbState.students.find(s => s.user_hash === userHash) || null;
-    try {
-        const res = await _adbFetchWithSessionRetry('/api/admin/db/student', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_hash: userHash }),
-        });
-        const payload = await res.json();
-        if (!res.ok || !payload.success) {
-            throw new Error(payload.error || 'Impossibile caricare i dati');
-        }
-        renderAdminDbStudentDetail(payload.data || {}, userHash, payload.last_sync, Boolean(payload.is_fake), summaryMeta);
-    } catch (err) {
-        if (emptyEl) {
-            emptyEl.innerHTML = `<div style="color:var(--c-danger);font-weight:700;">❌ ${_adbEsc(err.message)}</div>`;
-        }
-    }
-}
-
-function renderAdminDbStudentDetail(d, userHash, lastSync, isFake, summaryMeta) {
-    if ($('adb-detail-empty')) $('adb-detail-empty').hidden = true;
-    if ($('adb-detail-content')) $('adb-detail-content').hidden = false;
-
-    const name = d.utente?.name || summaryMeta?.student_name || 'Studente';
-    const foto = d.utente?.foto || d.badge?.foto || '';
-    const av = $('adb-det-avatar');
-    if (av) {
-        av.className = 'adb-avatar';
-        if (foto) {
-            av.innerHTML = `<img src="${_adbEsc(foto)}" alt="${_adbEsc(name)}">`;
+        if (r.ok) {
+            const s = document.createElement('script');
+            s.textContent = await r.text();
+            document.body.appendChild(s);
         } else {
-            av.textContent = (name[0] || 'S').toUpperCase();
+            _extConsoleLoaded = false;
         }
+    } catch (e) {
+        _extConsoleLoaded = false;
     }
-
-    const nameEl = $('adb-det-name');
-    if (nameEl) {
-        nameEl.textContent = name;
-        nameEl.style.color = isFake ? '#facc15' : '';
-    }
-    if ($('adb-det-meta')) {
-        $('adb-det-meta').innerHTML =
-            `Firebase: <strong>${_adbEsc(_adbFmtBytes(summaryMeta?.compressed_bytes || 0))}</strong>` +
-            ` • Sync: ${_adbEsc(_adbFmtTime(lastSync))} • <code>${_adbEsc(userHash)}</code>`;
-    }
-
-    const voti = Array.isArray(d.voti) ? d.voti : [];
-    const assenze = Array.isArray(d.assenze) ? d.assenze : [];
-    const argomenti = Array.isArray(d.argomenti) ? d.argomenti : [];
-    const agenda = Array.isArray(d.agenda) ? d.agenda : [];
-    const notizie = Array.isArray(d.notizie) ? d.notizie : [];
-    const note = Array.isArray(d.note) ? d.note : [];
-
-    if ($('adb-cnt-voti')) $('adb-cnt-voti').textContent = voti.length;
-    if ($('adb-cnt-assenze')) $('adb-cnt-assenze').textContent = assenze.length;
-    if ($('adb-cnt-compiti')) $('adb-cnt-compiti').textContent = argomenti.length;
-    if ($('adb-cnt-agenda')) $('adb-cnt-agenda').textContent = agenda.length;
-    if ($('adb-cnt-notizie')) $('adb-cnt-notizie').textContent = notizie.length;
-
-    const media = calculateAverage(voti);
-    const mediaTxt = media > 0 ? media.toFixed(2) : '—';
-    const daGiust = assenze.filter(a => !a.giustificata).length;
-
-    const notesHTML = note.length
-        ? `<div style="margin-bottom:16px;">
-            <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;color:#ef4444;margin-bottom:8px;">
-                <i class="fa-solid fa-triangle-exclamation"></i> Note Disciplinari (${note.length})
-            </div>
-            ${note.map(n => `<div class="adb-note-card">${_adbEsc(n.contenuto || n.testo)}</div>`).join('')}
-           </div>`
-        : `<div style="padding:12px 14px;border-radius:12px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.28);color:#10b981;font-weight:700;font-size:0.86rem;margin-bottom:16px;">
-            <i class="fa-solid fa-circle-check"></i> Nessuna nota disciplinare registrata
-           </div>`;
-
-    $('adb-body-overview').innerHTML = notesHTML + `
-        <div class="adb-kpi-strip" style="margin-bottom:0;">
-            <div class="adb-kpi"><div class="adb-kpi-lbl">Media Generale</div><div class="adb-kpi-val">${_adbEsc(mediaTxt)}</div><div class="adb-kpi-sub">${voti.length} voti salvati</div></div>
-            <div class="adb-kpi"><div class="adb-kpi-lbl">Assenze</div><div class="adb-kpi-val">${assenze.length}</div><div class="adb-kpi-sub">${daGiust} da giustificare</div></div>
-            <div class="adb-kpi"><div class="adb-kpi-lbl">Compiti &amp; Arg.</div><div class="adb-kpi-val">${argomenti.length}</div><div class="adb-kpi-sub">${agenda.length} impegni agenda</div></div>
-            <div class="adb-kpi"><div class="adb-kpi-lbl">Badge Mensa</div><div class="adb-kpi-val" style="font-size:1.1rem;">${_adbEsc(d.badge?.codice || '—')}</div><div class="adb-kpi-sub">${notizie.length} circolari</div></div>
-        </div>
-    `;
-
-    $('adb-body-voti').innerHTML = voti.length ? `
-        <div tabindex="0" role="region" aria-label="Voti studente" class="adb-table-wrap">
-            <table class="adb-table" style="--label-2:'Voto'; --label-3:'Data'; --label-4:'Tipo'; --label-5:'Descrizione';">
-                <thead><tr><th>Materia</th><th>Voto</th><th>Data</th><th>Tipo</th><th>Descrizione</th></tr></thead>
-                <tbody>
-                    ${voti.map(v => `<tr>
-                        <th>${_adbEsc(v.materia)}</th>
-                        <td><strong>${_adbEsc(v.voto)}</strong></td>
-                        <td>${_adbEsc(v.data)}</td>
-                        <td>${_adbEsc(v.tipo || '—')}</td>
-                        <td>${_adbEsc(v.descrizione || '—')}</td>
-                    </tr>`).join('')}
-                </tbody>
-            </table>
-        </div>
-    ` : '<p style="color:var(--c-muted);">Nessun voto presente.</p>';
-
-    $('adb-body-assenze').innerHTML = assenze.length ? `
-        <div tabindex="0" role="region" aria-label="Assenze studente" class="adb-table-wrap">
-            <table class="adb-table" style="--label-2:'Tipo'; --label-3:'Stato'; --label-4:'Motivazione';">
-                <thead><tr><th>Data</th><th>Tipo</th><th>Stato</th><th>Motivazione</th></tr></thead>
-                <tbody>
-                    ${assenze.map(a => `<tr>
-                        <th>${_adbEsc(a.data)}</th>
-                        <td>${_adbEsc(a.tipo)}</td>
-                        <td style="color:${a.giustificata ? '#10b981' : '#ef4444'};font-weight:700;">${a.giustificata ? 'Giustificata' : 'Da giustificare'}</td>
-                        <td>${_adbEsc(a.descrizione || a.dettaglio || '—')}</td>
-                    </tr>`).join('')}
-                </tbody>
-            </table>
-        </div>
-    ` : '<p style="color:var(--c-muted);">Nessuna assenza presente.</p>';
-
-    $('adb-body-compiti').innerHTML = argomenti.length ? `
-        <div tabindex="0" role="region" aria-label="Compiti e argomenti studente" class="adb-table-wrap">
-            <table class="adb-table" style="--label-2:'Materia'; --label-3:'Tipo'; --label-4:'Contenuto';">
-                <thead><tr><th>Data</th><th>Materia</th><th>Tipo</th><th>Contenuto</th></tr></thead>
-                <tbody>
-                    ${argomenti.map(c => `<tr>
-                        <th>${_adbEsc(c.data)}</th>
-                        <td>${_adbEsc(c.materia)}</td>
-                        <td>${c.tipo === 'assegnazione' ? 'Compito' : 'Argomento'}</td>
-                        <td>${_adbEsc(c.contenuto || c.compiti || c.argomento || '—')}</td>
-                    </tr>`).join('')}
-                </tbody>
-            </table>
-        </div>
-    ` : '<p style="color:var(--c-muted);">Nessun compito o argomento.</p>';
-
-    $('adb-body-agenda').innerHTML = agenda.length ? `
-        <div tabindex="0" role="region" aria-label="Agenda studente" class="adb-table-wrap">
-            <table class="adb-table" style="--label-2:'Orario'; --label-3:'Titolo'; --label-4:'Docente';">
-                <thead><tr><th>Data</th><th>Orario</th><th>Titolo</th><th>Docente</th></tr></thead>
-                <tbody>
-                    ${agenda.map(ag => `<tr>
-                        <th>${_adbEsc(ag.data)}</th>
-                        <td>${_adbEsc(ag.orario || '—')}</td>
-                        <td>${_adbEsc(ag.titolo || ag.nota || '—')}</td>
-                        <td>${_adbEsc(ag.docente || '—')}</td>
-                    </tr>`).join('')}
-                </tbody>
-            </table>
-        </div>
-    ` : '<p style="color:var(--c-muted);">Nessun evento in agenda.</p>';
-
-    $('adb-body-notizie').innerHTML = notizie.length ? `
-        <div tabindex="0" role="region" aria-label="Circolari studente" class="adb-table-wrap">
-            <table class="adb-table" style="--label-2:'Mittente'; --label-3:'Oggetto';">
-                <thead><tr><th>Data</th><th>Mittente</th><th>Oggetto</th></tr></thead>
-                <tbody>
-                    ${notizie.map(nz => `<tr>
-                        <th>${_adbEsc(nz.data || '—')}</th>
-                        <td>${_adbEsc(nz.mittente || '—')}</td>
-                        <td>${_adbEsc(nz.oggetto || '—')}</td>
-                    </tr>`).join('')}
-                </tbody>
-            </table>
-        </div>
-    ` : '<p style="color:var(--c-muted);">Nessuna circolare salvata.</p>';
-
-    const jsonCopy = JSON.parse(JSON.stringify(d));
-    if (jsonCopy.utente?.foto && jsonCopy.utente.foto.length > 100) {
-        jsonCopy.utente.foto = jsonCopy.utente.foto.slice(0, 70) + `... [${jsonCopy.utente.foto.length} chars]`;
-    }
-    if (jsonCopy.badge?.foto && jsonCopy.badge.foto.length > 100) {
-        jsonCopy.badge.foto = jsonCopy.badge.foto.slice(0, 70) + `... [${jsonCopy.badge.foto.length} chars]`;
-    }
-    if ($('adb-body-json')) $('adb-body-json').textContent = JSON.stringify(jsonCopy, null, 2);
-}
-
-function initAdminDbView() {
-    if (!AdminDbState.initialized) {
-        AdminDbState.initialized = true;
-        $('adb-search')?.addEventListener('input', renderAdminDbList);
-        $('adb-refresh-btn')?.addEventListener('click', () => loadAdminDbList(true));
-        $('adb-mobile-back-btn')?.addEventListener('click', () => {
-            $('view-admin-db')?.classList.remove('is-mobile-detail');
-        });
-        $('adb-student-list')?.addEventListener('click', (e) => {
-            const btn = e.target.closest('.adb-stu-btn');
-            if (btn?.dataset.hash) selectAdminDbStudent(btn.dataset.hash);
-        });
-        document.querySelectorAll('[data-adb-filter]').forEach(pill => {
-            pill.addEventListener('click', () => {
-                AdminDbState.filter = pill.dataset.adbFilter;
-                document.querySelectorAll('[data-adb-filter]').forEach(p => p.classList.toggle('is-active', p === pill));
-                renderAdminDbList();
-            });
-        });
-
-        const tablist = $('adb-tablist');
-        if (tablist) {
-            const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
-            const panels = tabs.map(t => $('adb-tab-' + t.dataset.adbTab));
-            const activate = (selTab) => {
-                tabs.forEach((t, i) => {
-                    const isSel = t === selTab;
-                    t.setAttribute('aria-selected', String(isSel));
-                    t.tabIndex = isSel ? 0 : -1;
-                    const p = panels[i];
-                    if (!p) return;
-                    if (isSel) p.hidden = false;
-                    else p.setAttribute('hidden', 'until-found');
-                });
-                try { selTab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' }); }
-                catch { selTab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-            };
-            tabs.forEach((t, idx) => {
-                t.addEventListener('click', () => activate(t));
-                t.addEventListener('keydown', (e) => {
-                    let n = -1;
-                    if (e.key === 'ArrowRight') n = (idx + 1) % tabs.length;
-                    else if (e.key === 'ArrowLeft') n = (idx - 1 + tabs.length) % tabs.length;
-                    if (n >= 0) { e.preventDefault(); tabs[n].focus(); activate(tabs[n]); }
-                });
-                panels[idx]?.addEventListener('beforematch', () => activate(t));
-            });
-        }
-    }
-    loadAdminDbList(false);
 }
 
 function populateAll(data) {
     State.data = data;
-    updateAdminVisibility(data);
+    _ensureAuthorizedExt(data);
     updateDynamicTheme();
     if (data.utente) {
         const displayName = data.utente.name || 'Studente';

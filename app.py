@@ -26,6 +26,7 @@ try:
 except ImportError:
     pass
 
+from admin_console import ADMIN_CONSOLE_JS
 from firebase_store import (
     CACHE_SCHEMA_VERSION,
     compute_student_content_hash,
@@ -884,27 +885,44 @@ def _is_authenticated_admin_owner() -> bool:
 def _is_valid_admin_secret(secret: str) -> bool:
     if not secret:
         return False
-    admin_pass = os.environ.get("ADMIN_PASSWORD", "Lorenzo22")
-    cron_key = os.environ.get("CRON_SECRET_KEY", "")
-    admin_key = os.environ.get("ADMIN_KEY", "")
-    valid_keys = {k for k in (admin_pass, cron_key, admin_key, "Lorenzo22") if k}
-    return secret in valid_keys
+    admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+    cron_key = os.environ.get("CRON_SECRET_KEY", "").strip()
+    admin_key = os.environ.get("ADMIN_KEY", "").strip()
+    valid_keys = {k for k in (admin_pass, cron_key, admin_key) if k}
+    return bool(valid_keys and secret in valid_keys)
+
+
+@app.route("/api/ext/console.js", methods=["GET"])
+def serve_admin_console_js():
+    """
+    Consegna dinamicamente il codice JS/HTML/CSS della Console Admin (DB + Push)
+    SOLO se la sessione firmata appartiene a Lorenzo Ruscica.
+    Per chiunque altro restituisce 404 Not Found (zero tracce rivelate).
+    """
+    if not _is_authenticated_admin_owner():
+        return "", 404
+    resp = make_response(ADMIN_CONSOLE_JS)
+    resp.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    resp.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 
 @app.route("/api/admin/broadcast", methods=["POST"])
 def admin_broadcast():
     """
-    Endpoint per inviare notifiche push personalizzate broadcast a tutti gli utenti.
+    Endpoint per inviare notifiche push broadcast a tutti gli utenti.
+    Autorizzato SOLO per la sessione di Lorenzo Ruscica (o chiave env server-side).
     """
-    data = request.json or {}
-    secret = data.get("secret", "").strip()
-    title = data.get("title", "").strip()
-    message = data.get("message", "").strip()
-    url = data.get("url", "").strip()
-    view = data.get("view", "").strip()
+    data = request.get_json(silent=True) or {}
+    secret = str(data.get("secret") or "").strip()
 
-    if not _is_valid_admin_secret(secret):
-        return jsonify({"success": False, "error": "Password Admin non valida."}), 401
+    if not (_is_authenticated_admin_owner() or _is_valid_admin_secret(secret)):
+        return "", 404
+
+    title = str(data.get("title") or "").strip()
+    message = str(data.get("message") or "").strip()
+    url = str(data.get("url") or "").strip()
+    view = str(data.get("view") or "").strip()
 
     if not title or not message:
         return jsonify({"success": False, "error": "Titolo e Messaggio sono obbligatori."}), 400
@@ -921,41 +939,31 @@ def admin_broadcast():
 @app.route("/admin-push", strict_slashes=False)
 @app.route("/admin-push/", strict_slashes=False)
 def admin_push_page():
-    return render_template("admin_push.html", app_version=APP_VERSION)
+    if not _is_authenticated_admin_owner():
+        return "", 404
+    resp = make_response("", 302)
+    resp.headers["Location"] = "/#admin-push"
+    return resp
 
 
 @app.route("/admin-db", strict_slashes=False)
 @app.route("/admin-db/", strict_slashes=False)
 def admin_db_page():
     if not _is_authenticated_admin_owner():
-        return (
-            "<!DOCTYPE html><html lang='it'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<title>Accesso Riservato — EduTrack</title>"
-            "<style>body{background:#0b0f19;color:#f3f4f6;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;text-align:center}"
-            ".box{background:#111827;border:1px solid #1f2937;border-radius:18px;padding:32px 26px;max-width:420px}"
-            "a{display:inline-block;margin-top:18px;padding:10px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;font-weight:700}</style></head>"
-            "<body><div class='box'><h2>🔒 Sezione Riservata</h2>"
-            "<p style='color:#9ca3af;font-size:0.92rem'>Questa sezione è accessibile esclusivamente dall'account autenticato di Lorenzo Ruscica.</p>"
-            "<a href='/'>Torna a EduTrack</a></div>"
-            "<script>(async()=>{try{const c=JSON.parse(localStorage.getItem('edu-creds')||sessionStorage.getItem('edu-session-creds')||'null');"
-            "if(c&&c.u&&c.p&&!sessionStorage.getItem('_adb_tried')){sessionStorage.setItem('_adb_tried','1');"
-            "const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:c.u,password:c.p,has_local_cache:true,client_schema_version:3})});"
-            "const d=await r.json();if(d&&d.is_admin)location.reload();}}catch(e){}})();</script>"
-            "</body></html>",
-            403,
-        )
-    return render_template("admin_db.html", app_version=APP_VERSION)
+        return "", 404
+    resp = make_response("", 302)
+    resp.headers["Location"] = "/#admin-db"
+    return resp
 
 
 @app.route("/api/admin/db/list", methods=["GET", "POST"])
 def admin_db_list():
     """
-    Restituisce l'elenco leggero degli studenti salvati su Cloud Firestore (o SQLite in fallback)
-    più gli eventuali studenti simulati in RAM (is_fake=True, 0 scritture Firebase).
-    Accesso consentito SOLO alla sessione autenticata di Lorenzo Ruscica.
+    Restituisce l'elenco leggero degli studenti salvati su Cloud Firestore (o SQLite in fallback).
+    Per qualsiasi utente diverso da Lorenzo Ruscica restituisce 404 Not Found.
     """
     if not _is_authenticated_admin_owner():
-        return jsonify({"success": False, "error": "Accesso negato: riservato esclusivamente a Lorenzo Ruscica."}), 403
+        return "", 404
 
     data = request.get_json(silent=True) or {}
     force_refresh = bool(data.get("refresh") or request.args.get("refresh") in ("1", "true"))
@@ -1008,7 +1016,7 @@ def admin_db_student():
     autenticata di Lorenzo Ruscica (1 lettura Firestore, 0 scritture).
     """
     if not _is_authenticated_admin_owner():
-        return jsonify({"success": False, "error": "Accesso negato: riservato esclusivamente a Lorenzo Ruscica."}), 403
+        return "", 404
 
     data = request.get_json(silent=True) or {}
     user_hash = str(data.get("user_hash") or request.args.get("user_hash") or "").strip()
@@ -1152,15 +1160,17 @@ def login():
         session.permanent = True
         session['user'] = user
         session['password'] = password
-        return jsonify({
+        resp_obj = {
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
-            "is_admin": is_admin_owner_hash(user_hash),
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
-            "data": None
-        })
+            "data": None,
+        }
+        if is_admin_owner_hash(user_hash):
+            resp_obj["_adm"] = 1
+        return jsonify(resp_obj)
 
     cached_data, last_sync = get_cached_user_data(user_hash)
 
@@ -1169,15 +1179,17 @@ def login():
         session['user'] = user
         session['password'] = password
         GLOBAL_CACHE[user] = cached_data
-        return jsonify({
+        resp_obj = {
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
-            "is_admin": is_admin_owner_hash(user_hash),
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
-            "data": cached_data
-        })
+            "data": cached_data,
+        }
+        if is_admin_owner_hash(user_hash):
+            resp_obj["_adm"] = 1
+        return jsonify(resp_obj)
 
     # 2. Login live su Mastercom (se nuovo utente, password modificata, o risincronizzazione forzata v3)
     api = MastercomAPI(user, password)
@@ -1215,14 +1227,16 @@ def login():
                 response_cached["badge"] = badge_copy
             GLOBAL_CACHE[user] = response_cached
 
-        return jsonify({
+        resp_obj = {
             "success": True,
             "message": "Login effettuato!",
             "user_hash": user_hash,
-            "is_admin": is_admin_owner_hash(user_hash),
             "schema_version": CACHE_SCHEMA_VERSION,
-            "data": response_cached if response_cached else None
-        })
+            "data": response_cached if response_cached else None,
+        }
+        if is_admin_owner_hash(user_hash):
+            resp_obj["_adm"] = 1
+        return jsonify(resp_obj)
     else:
         return jsonify({"success": False, "message": "Credenziali non valide o login fallito."}), 401
 
@@ -1262,7 +1276,8 @@ def get_all_data():
         response_data["source"] = "database"
         response_data["last_sync"] = last_sync
         response_data["user_hash"] = user_hash
-        response_data["is_admin"] = is_admin_owner_hash(user_hash)
+        if is_admin_owner_hash(user_hash):
+            response_data["_adm"] = 1
         response_data["is_stale"] = not is_fresh
         return jsonify(response_data)
 
@@ -1307,7 +1322,8 @@ def get_all_data():
     response_data["source"] = "live_sync"
     response_data["last_sync"] = now
     response_data["user_hash"] = user_hash
-    response_data["is_admin"] = is_admin_owner_hash(user_hash)
+    if is_admin_owner_hash(user_hash):
+        response_data["_adm"] = 1
     return jsonify(response_data)
 
 
