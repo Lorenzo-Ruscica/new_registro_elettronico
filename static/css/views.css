@@ -289,9 +289,25 @@
 
 .dash-grid { display: grid; grid-template-columns: 1.8fr 1fr; gap: 24px; }
 .chart-wrap { padding: 24px; height: 300px; position: relative; overflow-x: auto; overflow-y: hidden; }
-.chart-scroll-inner { position: relative; height: 100%; min-width: 100%; transition: min-width .3s; }
-.chart-wrap canvas, .chart-wrap-tall canvas { width: 100% !important; height: 100% !important; display: block; }
+.chart-scroll-inner { position: relative; width: 100%; height: 100%; min-width: 100%; }
+.chart-wrap canvas, .chart-wrap-tall canvas { display: block; }
 .chart-wrap-tall { padding: 24px; height: 340px; position: relative; overflow-x: auto; overflow-y: hidden; }
+.chart-empty-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  color: var(--c-muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.chart-empty-msg i { font-size: 1.5rem; opacity: 0.45; color: var(--c-primary); }
 .event-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
 .ev-item { display: flex; align-items: flex-start; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--c-surface-3); transition: background var(--t); }
 .ev-item:last-child { border-bottom: none; }

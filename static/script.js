@@ -1359,30 +1359,37 @@ function populateDashboard(data) {
         });
     }
 
-    renderSubjectBars(data.voti);
+    renderSubjectBars(_getFilteredBarsVoti());
 
-    
-    $$('.chip[data-bars-range]').forEach(chip => {
-        chip.addEventListener('click', () => {
-            $$('.chip[data-bars-range]').forEach(c => c.classList.remove('active'));
-            chip.classList.add('active');
-            
-            const r = chip.dataset.barsRange; 
-            let filtered = data.voti;
-            if (r === 'q1') {
-                filtered = data.voti.filter(v => {
-                    const m = parseDateIT(v.data).getMonth() + 1;
-                    return m >= 9 || m === 1;
-                });
-            } else if (r === 'q2') {
-                filtered = data.voti.filter(v => {
-                    const m = parseDateIT(v.data).getMonth() + 1;
-                    return m >= 2 && m <= 8;
-                });
-            }
-            renderSubjectBars(filtered);
+    if (!window._barsRangeBound) {
+        window._barsRangeBound = true;
+        $$('.chip[data-bars-range]').forEach(chip => {
+            chip.addEventListener('click', () => {
+                $$('.chip[data-bars-range]').forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                State.barsRange = chip.dataset.barsRange || 'all';
+                renderSubjectBars(_getFilteredBarsVoti());
+            });
         });
-    });
+    }
+}
+
+function _getFilteredBarsVoti() {
+    const allVoti = State.data?.voti || [];
+    const r = State.barsRange || 'all';
+    if (r === 'q1') {
+        return allVoti.filter(v => {
+            const m = parseDateIT(v.data).getMonth() + 1;
+            return m >= 9 || m === 1;
+        });
+    }
+    if (r === 'q2') {
+        return allVoti.filter(v => {
+            const m = parseDateIT(v.data).getMonth() + 1;
+            return m >= 2 && m <= 8;
+        });
+    }
+    return allVoti;
 }
 
 function renderSubjectBars(voti) {
@@ -1426,14 +1433,24 @@ function renderSubjectBars(voti) {
 }
 
 function populateVoti(voti) {
+    const sel = $('filter-materia');
+    const prevVal = sel ? sel.value : 'all';
+
     renderVotiTable(voti);
 
-    
-    const sel = $('filter-materia');
-    sel.innerHTML = '<option value="all">Tutte le materie</option>';
-    [...new Set(voti.map(v => v.materia))].sort().forEach(m => {
-        sel.innerHTML += `<option value="${m}">${m}</option>`;
-    });
+    if (sel) {
+        const mats = [...new Set((voti || []).map(v => v.materia))].sort();
+        sel.innerHTML = '<option value="all">Tutte le materie</option>';
+        mats.forEach(m => {
+            sel.innerHTML += `<option value="${m}">${m}</option>`;
+        });
+        if (prevVal !== 'all' && mats.includes(prevVal)) {
+            sel.value = prevVal;
+            $$('#voti-body tr').forEach(r => {
+                r.style.display = (r.dataset.materia === prevVal) ? '' : 'none';
+            });
+        }
+    }
 }
 
 function renderVotiTable(voti) {
@@ -1475,8 +1492,13 @@ function renderVotiTable(voti) {
 }
 
 function populateAgenda(agenda) {
-    renderAgenda(agenda, 'all');
-    $('filter-tipo-agenda').addEventListener('change', e => renderAgenda(agenda, e.target.value));
+    const sel = $('filter-tipo-agenda');
+    const curFilter = sel ? sel.value : 'all';
+    renderAgenda(agenda, curFilter);
+    if (sel && !sel._agendaBound) {
+        sel._agendaBound = true;
+        sel.addEventListener('change', e => renderAgenda(State.data?.agenda || [], e.target.value));
+    }
 }
 
 function renderAgenda(agenda, filter) {
@@ -2230,39 +2252,103 @@ function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,
 function destroyChart(canvasIdOrEl) {
     const el = typeof canvasIdOrEl === 'string' ? $(canvasIdOrEl) : canvasIdOrEl;
     if (!el) return;
-    
+
     const existing = Chart.getChart(el);
-    if (existing) { existing.destroy(); }
-    
-    const ctx = el.getContext('2d');
-    if (ctx) ctx.clearRect(0, 0, el.width, el.height);
+    if (existing) {
+        existing.destroy();
+    }
+
+    el.removeAttribute('width');
+    el.removeAttribute('height');
+    el.style.removeProperty('width');
+    el.style.removeProperty('height');
 }
 
-function renderChartIfNeeded(view) {
-    if (!State.data) return;
-    
-    requestAnimationFrame(() => {
-        if (view === 'dashboard') {
-            const viewEl = $('view-dashboard');
-            if (!viewEl || !viewEl.classList.contains('is-active')) return;
-            renderDashChart();
-            renderSparkChart();
-        } else if (view === 'voti') {
-            const viewEl = $('view-voti');
-            if (!viewEl || !viewEl.classList.contains('is-active')) return;
-            const chartsLayout = $('voti-charts-layout');
-            if (chartsLayout && (chartsLayout.style.display === 'none' || getComputedStyle(chartsLayout).display === 'none')) {
-                return;
-            }
-            renderMedieChart();
-            renderRadarChart();
-        } else if (view === 'monitoraggio') {
-            const viewEl = $('view-monitoraggio');
-            if (!viewEl || !viewEl.classList.contains('is-active')) return;
-            _monitAndamento();
-            _monitDist();
+function _setChartEmptyOverlay(canvas, message) {
+    if (!canvas) return;
+    const host = canvas.closest('.chart-wrap, .chart-wrap-tall') || canvas.parentElement;
+    if (!host) return;
+
+    let overlay = host.querySelector('.chart-empty-msg');
+    if (message) {
+        destroyChart(canvas);
+        canvas.style.visibility = 'hidden';
+        if (canvas.parentElement?.classList.contains('chart-scroll-inner')) {
+            canvas.parentElement.style.minWidth = '100%';
         }
-    });
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.className = 'chart-empty-msg';
+            host.appendChild(overlay);
+        }
+        overlay.innerHTML = `<i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>${message}</span>`;
+    } else {
+        if (overlay) overlay.remove();
+        canvas.style.visibility = 'visible';
+    }
+}
+
+function _isCanvasReady(canvas) {
+    if (!canvas) return false;
+    const p = canvas.parentElement;
+    if (!p) return false;
+    return p.clientWidth > 16 && p.clientHeight > 16;
+}
+
+const _chartRenderTimers = {};
+
+function renderChartIfNeeded(view, retryCount = 0) {
+    if (!State.data || !view) return;
+
+    if (_chartRenderTimers[view]) {
+        clearTimeout(_chartRenderTimers[view]);
+        _chartRenderTimers[view] = null;
+    }
+
+    _chartRenderTimers[view] = setTimeout(() => {
+        _chartRenderTimers[view] = null;
+        requestAnimationFrame(() => {
+            if (view === 'dashboard') {
+                const viewEl = $('view-dashboard');
+                if (!viewEl || !viewEl.classList.contains('is-active')) return;
+                const dashCanvas = $('dashChart');
+                if (dashCanvas && !_isCanvasReady(dashCanvas) && retryCount < 6) {
+                    renderChartIfNeeded('dashboard', retryCount + 1);
+                    return;
+                }
+                renderDashChart();
+                renderSparkChart();
+            } else if (view === 'voti') {
+                const viewEl = $('view-voti');
+                if (!viewEl || !viewEl.classList.contains('is-active')) return;
+                const chartsLayout = $('voti-charts-layout');
+                if (chartsLayout && (chartsLayout.style.display === 'none' || getComputedStyle(chartsLayout).display === 'none')) {
+                    return;
+                }
+                const matCanvas = $('materieChart');
+                if (matCanvas && !_isCanvasReady(matCanvas) && retryCount < 6) {
+                    renderChartIfNeeded('voti', retryCount + 1);
+                    return;
+                }
+                renderMedieChart();
+                renderRadarChart();
+            } else if (view === 'monitoraggio') {
+                const viewEl = $('view-monitoraggio');
+                if (!viewEl || !viewEl.classList.contains('is-active')) return;
+                const monCanvas = $('monitAndamentoChart');
+                if (monCanvas && !_isCanvasReady(monCanvas) && retryCount < 6) {
+                    renderChartIfNeeded('monitoraggio', retryCount + 1);
+                    return;
+                }
+                _monitAndamento();
+                _monitDist();
+            } else if (view === 'confronta') {
+                if (typeof vsRadarChartInstance !== 'undefined' && vsRadarChartInstance) {
+                    vsRadarChartInstance.resize();
+                }
+            }
+        });
+    }, retryCount === 0 ? 25 : 70);
 }
 
 function _hexToRgba(hex, alpha) {
@@ -2364,7 +2450,13 @@ function renderDashChart() {
     const innerWrap = canvas.parentElement;
     if (!innerWrap) return;
 
-    destroyChart(canvas);
+    if (!_isCanvasReady(canvas)) {
+        const viewEl = $('view-dashboard');
+        if (viewEl && viewEl.classList.contains('is-active')) {
+            renderChartIfNeeded('dashboard', 1);
+        }
+        return;
+    }
 
     const r = State.dashRange || 'all';
     $$('.chip[data-range]').forEach(c => c.classList.toggle('active', c.dataset.range === r));
@@ -2393,9 +2485,19 @@ function renderDashChart() {
         }
     }
 
+    if (series.length === 0) {
+        State.charts.dash = null;
+        const rangeName = r === 'q1' ? 'nel 1° Quadrimestre' : r === 'q2' ? 'nel 2° Quadrimestre' : 'registrato';
+        _setChartEmptyOverlay(canvas, `Nessun voto ${rangeName}`);
+        return;
+    }
+
+    _setChartEmptyOverlay(canvas, null);
+    destroyChart(canvas);
+
     if (innerWrap.classList.contains('chart-scroll-inner')) {
         let parentW = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
-        if (parentW === 0) parentW = window.innerWidth - 64;
+        if (parentW <= 0) parentW = window.innerWidth - 64;
         const minWidth = Math.max(parentW, Math.max(series.length, 3) * 60);
         innerWrap.style.minWidth = minWidth + 'px';
         if (innerWrap.parentElement) innerWrap.parentElement.scrollLeft = 0;
@@ -2407,24 +2509,16 @@ function renderDashChart() {
     grad.addColorStop(0, _hexToRgba(accent, 0.30));
     grad.addColorStop(1, _hexToRgba(accent, 0.0));
 
-    let labels = series.map(p => p.label);
-    let dataNums = series.map(p => p.mediaFixed);
-    let yMin = 2;
-    let yMax = 10;
-
-    if (series.length === 0) {
-        labels = ['Nessun voto nel periodo'];
-        dataNums = [null];
-    } else {
-        const minVal = Math.min(...dataNums);
-        const maxVal = Math.max(...dataNums);
-        yMin = Math.max(1, Math.floor((minVal - 0.6) * 2) / 2);
-        yMax = Math.min(10, Math.ceil((maxVal + 0.6) * 2) / 2);
-        if (yMax - yMin < 2) {
-            yMin = Math.max(1, Math.floor(minVal - 1));
-            yMax = Math.min(10, yMin + 2);
-            if (yMax === 10) yMin = Math.max(1, 8);
-        }
+    const labels = series.map(p => p.label);
+    const dataNums = series.map(p => p.mediaFixed);
+    const minVal = Math.min(...dataNums);
+    const maxVal = Math.max(...dataNums);
+    let yMin = Math.max(1, Math.floor((minVal - 0.6) * 2) / 2);
+    let yMax = Math.min(10, Math.ceil((maxVal + 0.6) * 2) / 2);
+    if (yMax - yMin < 2) {
+        yMin = Math.max(1, Math.floor(minVal - 1));
+        yMax = Math.min(10, yMin + 2);
+        if (yMax === 10) yMin = Math.max(1, 8);
     }
 
     const sufficienzaLinePlugin = {
@@ -2580,18 +2674,34 @@ function renderMedieChart() {
     if (!canvas) return;
     const innerWrap = canvas.parentElement;
     if (!innerWrap) return;
+    if (!_isCanvasReady(canvas)) return;
 
+    const selectedMat = $('filter-materia')?.value || 'all';
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
-    const labels  = entries.map(([k]) => truncate(k, 12));
-    const medie   = entries.map(([,v]) => v.media.toFixed(2));
-    const colors  = entries.map(([,v]) => v.media >= 6 ? '#2563eb' : '#ef4444');
 
+    if (!entries.length) {
+        State.charts.medie = null;
+        _setChartEmptyOverlay(canvas, 'Nessun voto disponibile per calcolare le medie');
+        return;
+    }
+
+    _setChartEmptyOverlay(canvas, null);
     destroyChart(canvas);
+
+    const labels = entries.map(([k]) => truncate(k, 12));
+    const medie  = entries.map(([,v]) => Number(v.media.toFixed(2)));
+    const colors = entries.map(([k, v]) => {
+        const base = v.media >= 6 ? '#2563eb' : '#ef4444';
+        if (selectedMat !== 'all' && k !== selectedMat) {
+            return v.media >= 6 ? 'rgba(37, 99, 235, 0.25)' : 'rgba(239, 68, 68, 0.25)';
+        }
+        return base;
+    });
 
     if (innerWrap.classList.contains('chart-scroll-inner')) {
         let pWidth = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
-        if (pWidth === 0) pWidth = window.innerWidth - 64;
+        if (pWidth <= 0) pWidth = window.innerWidth - 64;
         const minWidth = Math.max(pWidth, Math.max(labels.length, 3) * 60);
         innerWrap.style.minWidth = minWidth + 'px';
     }
@@ -2616,14 +2726,21 @@ function renderRadarChart() {
     if (!canvas) return;
     const parent = canvas.parentElement;
     if (!parent) return;
+    if (!_isCanvasReady(canvas)) return;
 
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).slice(0, 8);
-    if (entries.length < 2) return;
+    if (entries.length < 3) {
+        State.charts.radar = null;
+        _setChartEmptyOverlay(canvas, entries.length === 0 ? 'Nessun voto disponibile' : 'Servono almeno 3 materie con voti per il grafico radar');
+        return;
+    }
+
+    _setChartEmptyOverlay(canvas, null);
+    destroyChart(canvas);
+
     const labels = entries.map(([k]) => truncate(k, 12));
     const medie  = entries.map(([,v]) => v.media);
-
-    destroyChart(canvas);
 
     const ctx = canvas.getContext('2d');
     State.charts.radar = new Chart(ctx, {
@@ -2658,13 +2775,10 @@ $('filter-materia').addEventListener('change', e => {
     $$('#voti-body tr').forEach(r => {
         r.style.display = (val === 'all' || r.dataset.materia === val) ? '' : 'none';
     });
-    
+
     const chartsLayout = $('voti-charts-layout');
     if (chartsLayout && chartsLayout.style.display !== 'none' && getComputedStyle(chartsLayout).display !== 'none') {
-        setTimeout(() => {
-            renderMedieChart();
-            renderRadarChart();
-        }, 100);
+        renderChartIfNeeded('voti');
     }
 });
 
@@ -2699,8 +2813,7 @@ $('sort-voti').addEventListener('click', function() {
         
         const chartsLayout = $('voti-charts-layout');
         if (chartsLayout && chartsLayout.style.display !== 'none' && getComputedStyle(chartsLayout).display !== 'none') {
-            renderMedieChart();
-            renderRadarChart();
+            renderChartIfNeeded('voti');
         }
     }, 250);
 });
@@ -3450,9 +3563,7 @@ function setupChartListeners() {
                 votiChartsLayout.style.display = 'grid';
                 toggleVotiBtn.classList.add('active');
                 toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie"></i> Nascondi Grafici';
-                // Render immediato e di sicurezza a reflow completato
-                setTimeout(() => renderChartIfNeeded('voti'), 50);
-                setTimeout(() => renderChartIfNeeded('voti'), 200);
+                renderChartIfNeeded('voti');
             } else {
                 votiChartsLayout.style.display = 'none';
                 toggleVotiBtn.classList.remove('active');
@@ -3464,24 +3575,55 @@ function setupChartListeners() {
 
 setupChartListeners();
 
+function _resizeExistingChartsInView(viewId) {
+    if (viewId === 'dashboard') {
+        if (State.charts.dash) State.charts.dash.resize();
+        else renderChartIfNeeded('dashboard');
+        if (State.charts.spark) State.charts.spark.resize();
+    } else if (viewId === 'voti') {
+        const chartsLayout = $('voti-charts-layout');
+        if (!chartsLayout || chartsLayout.style.display === 'none' || getComputedStyle(chartsLayout).display === 'none') return;
+        if (State.charts.medie) State.charts.medie.resize();
+        else renderChartIfNeeded('voti');
+        if (State.charts.radar) State.charts.radar.resize();
+    } else if (viewId === 'monitoraggio') {
+        if (monitAndChart) monitAndChart.resize();
+        else renderChartIfNeeded('monitoraggio');
+        if (monitDistChart) monitDistChart.resize();
+    } else if (viewId === 'confronta') {
+        if (typeof vsRadarChartInstance !== 'undefined' && vsRadarChartInstance) {
+            vsRadarChartInstance.resize();
+        }
+    }
+}
+
 function initChartObservers() {
     const viewsWithCharts = ['dashboard', 'voti', 'monitoraggio'];
-    
+    const lastWidths = {};
+
     const observer = new ResizeObserver(entries => {
         for (const entry of entries) {
-            const width = entry.contentRect.width;
-            const height = entry.contentRect.height;
-            if (width > 0 && height > 0) {
-                const viewId = entry.target.id.replace('view-', '');
-                if (window['_chartTimeout_' + viewId]) {
-                    clearTimeout(window['_chartTimeout_' + viewId]);
-                }
-                window['_chartTimeout_' + viewId] = setTimeout(() => {
-                    if (State.data) {
-                        renderChartIfNeeded(viewId);
-                    }
-                }, 100);
+            const width = Math.round(entry.contentRect.width);
+            const height = Math.round(entry.contentRect.height);
+            const viewId = entry.target.id.replace('view-', '');
+            const prevW = lastWidths[viewId] || 0;
+            lastWidths[viewId] = width;
+
+            // Ignora variazioni della sola altezza (es. filtraggio tabella o barra indirizzi mobile)
+            if (width <= 0 || height <= 0) continue;
+            if (prevW > 0 && Math.abs(width - prevW) <= 2) continue;
+
+            if (window['_chartTimeout_' + viewId]) {
+                clearTimeout(window['_chartTimeout_' + viewId]);
             }
+            window['_chartTimeout_' + viewId] = setTimeout(() => {
+                if (!State.data) return;
+                if (prevW === 0) {
+                    renderChartIfNeeded(viewId);
+                } else {
+                    _resizeExistingChartsInView(viewId);
+                }
+            }, 80);
         }
     });
 
@@ -3492,14 +3634,17 @@ function initChartObservers() {
 }
 initChartObservers();
 
+let _lastWindowWidth = window.innerWidth;
 window.addEventListener('resize', () => {
     if (!State.data) return;
+    if (Math.abs(window.innerWidth - _lastWindowWidth) < 2) return;
+    _lastWindowWidth = window.innerWidth;
     clearTimeout(window._chartResizeTimeout);
     window._chartResizeTimeout = setTimeout(() => {
         const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
         const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
-        renderChartIfNeeded(currentView);
-    }, 200);
+        _resizeExistingChartsInView(currentView);
+    }, 150);
 });
 
 let recapInterval;
@@ -4164,8 +4309,9 @@ function populateMonitoraggio(voti) {
     _monitKPIs();
     _monitInsufficienze();
     _monitRanking();
-    _monitAndamento();
-    _monitDist();
+    if ($('view-monitoraggio')?.classList.contains('is-active')) {
+        renderChartIfNeeded('monitoraggio');
+    }
     _monitStorico();
 
     
@@ -4198,15 +4344,23 @@ function _monitFillSelects() {
         if (!el) return;
         const prev = el.value;
         const prefix = id === 'monit-dist-materia' ? '<option value="all">Tutte le materie</option>' : '';
-        el.innerHTML = prefix + opts;
-        if (materie.includes(prev)) el.value = prev;
-        else if (materie.length) el.value = materie[0];
+        el.innerHTML = prefix + (opts || (id !== 'monit-dist-materia' ? '<option value="">Nessuna materia nel periodo</option>' : ''));
+        if (id === 'monit-dist-materia' && (prev === 'all' || materie.includes(prev))) {
+            el.value = prev || 'all';
+        } else if (materie.includes(prev)) {
+            el.value = prev;
+        } else if (materie.length) {
+            el.value = materie[0];
+        }
     });
-    $('monit-chart-materia')?.addEventListener('change', _monitAndamento);
-    $('monit-storico-materia')?.addEventListener('change', _monitStorico);
-    $('monit-calc-materia')?.addEventListener('change', _monitCalcObiettivo);
-    $('monit-calc-target')?.addEventListener('input', _monitCalcObiettivo);
-    $('monit-dist-materia')?.addEventListener('change', _monitDist);
+    if (!window._monitListenersBound) {
+        window._monitListenersBound = true;
+        $('monit-chart-materia')?.addEventListener('change', _monitAndamento);
+        $('monit-storico-materia')?.addEventListener('change', _monitStorico);
+        $('monit-calc-materia')?.addEventListener('change', _monitCalcObiettivo);
+        $('monit-calc-target')?.addEventListener('input', _monitCalcObiettivo);
+        $('monit-dist-materia')?.addEventListener('change', _monitDist);
+    }
 }
 
 function _monitKPIs() {
@@ -4311,70 +4465,98 @@ function _monitRanking() {
 }
 
 function _monitAndamento() {
-    const materia = $('monit-chart-materia')?.value;
-    if (!materia) return;
-    const vs = monitVotiData.filter(v=>v.materia===materia).sort((a,b)=>parseDateIT(a.data)-parseDateIT(b.data));
-    const labels = vs.map(v=>formatDate(v.data));
-    const data = vs.map(v=>parseVoto(v.voto));
-    const avg = data.length ? data.reduce((a,b)=>a+b,0)/data.length : 0;
+    const canvas = $('monitAndamentoChart');
+    if (!canvas) return;
+    if (!_isCanvasReady(canvas)) return;
 
-    
+    const materia = $('monit-chart-materia')?.value;
+    const vs = materia
+        ? monitVotiData.filter(v => v.materia === materia).sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data))
+        : [];
+    const labels = vs.map(v => formatDate(v.data));
+    const data = vs.map(v => parseVoto(v.voto));
+    const avg = data.length ? data.reduce((a, b) => a + b, 0) / data.length : 0;
+
     const stats = $('monit-chart-stats');
     if (stats) {
         const mn = data.length ? Math.min(...data) : '--';
         const mx = data.length ? Math.max(...data) : '--';
         stats.innerHTML = [
-            ['Media',avg.toFixed(2)],['Minimo',mn],['Massimo',mx],['N° Voti',data.length]
-        ].map(([l,v])=>`<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
+            ['Media', data.length ? avg.toFixed(2) : '--'], ['Minimo', mn], ['Massimo', mx], ['N° Voti', data.length]
+        ].map(([l, v]) => `<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:var(--c-muted);text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
     }
 
-    const canvas = $('monitAndamentoChart');
-    if (!canvas) return;
+    if (!data.length) {
+        monitAndChart = null;
+        _setChartEmptyOverlay(canvas, 'Nessun voto registrato nel periodo selezionato');
+        return;
+    }
+
+    _setChartEmptyOverlay(canvas, null);
     destroyChart(canvas);
     const ctx = canvas.getContext('2d');
-    const grad = ctx.createLinearGradient(0,0,0,240);
-    grad.addColorStop(0,'rgba(37,99,235,.3)'); grad.addColorStop(1,'rgba(37,99,235,0)');
+    const grad = ctx.createLinearGradient(0, 0, 0, 240);
+    grad.addColorStop(0, 'rgba(37,99,235,.3)'); grad.addColorStop(1, 'rgba(37,99,235,0)');
     monitAndChart = new Chart(ctx, {
-        type:'line',
-        data:{ labels, datasets:[{ data, fill:true, backgroundColor:grad, borderColor:'#2563eb', borderWidth:2.5, tension:.4, pointRadius:5, pointBackgroundColor:'#fff', pointBorderColor:'#2563eb', pointHoverRadius:8 },
-            { data:Array(data.length).fill(avg), borderColor:'rgba(239,68,68,.5)', borderDash:[6,4], borderWidth:1.5, pointRadius:0, fill:false, label:'Media' }]},
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ padding:12, cornerRadius:10, callbacks:{ title:ctx=>labels[ctx[0].dataIndex]+' — '+materia } }},
-            scales:{ y:{min:2,max:10,grid:{color:gridColor()},border:{dash:[4,4]},ticks:{color:'#8b8b9e',font:{size:10}}}, x:{grid:{display:false},ticks:{color:'#8b8b9e',font:{size:10},maxRotation:0}} }}
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                { data, fill: true, backgroundColor: grad, borderColor: '#2563eb', borderWidth: 2.5, tension: .4, pointRadius: 5, pointBackgroundColor: '#fff', pointBorderColor: '#2563eb', pointHoverRadius: 8 },
+                { data: Array(data.length).fill(avg), borderColor: 'rgba(239,68,68,.5)', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, fill: false, label: 'Media' }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { padding: 12, cornerRadius: 10, callbacks: { title: c => (labels[c[0].dataIndex] || '') + ' — ' + materia } } },
+            scales: { y: { min: 2, max: 10, grid: { color: gridColor() }, border: { dash: [4, 4] }, ticks: { color: '#8b8b9e', font: { size: 10 } } }, x: { grid: { display: false }, ticks: { color: '#8b8b9e', font: { size: 10 }, maxRotation: 0 } } }
+        }
     });
 }
 
 function _monitDist() {
-    const sel = $('monit-dist-materia')?.value;
-    const vs = sel==='all' ? monitVotiData : monitVotiData.filter(v=>v.materia===sel);
-    const buckets = {'2-3':0,'4-5':0,'6-7':0,'8-9':0,'10':0};
+    const canvas = $('monitDistChart');
+    if (!canvas) return;
+    if (!_isCanvasReady(canvas)) return;
+
+    const sel = $('monit-dist-materia')?.value || 'all';
+    const vs = sel === 'all' ? monitVotiData : monitVotiData.filter(v => v.materia === sel);
+    const buckets = { '2-3': 0, '4-5': 0, '6-7': 0, '8-9': 0, '10': 0 };
     vs.forEach(v => {
         const n = parseVoto(v.voto);
-        if (n<=3) buckets['2-3']++;
-        else if (n<=5) buckets['4-5']++;
-        else if (n<=7) buckets['6-7']++;
-        else if (n<=9) buckets['8-9']++;
+        if (n <= 3) buckets['2-3']++;
+        else if (n <= 5) buckets['4-5']++;
+        else if (n <= 7) buckets['6-7']++;
+        else if (n <= 9) buckets['8-9']++;
         else buckets['10']++;
     });
     const labels = Object.keys(buckets);
     const data = Object.values(buckets);
-    const colors = ['#ef4444','#f97316','#2563eb','#10b981','#8b5cf6'];
+    const colors = ['#ef4444', '#f97316', '#2563eb', '#10b981', '#8b5cf6'];
 
     const stats = $('monit-dist-stats');
     if (stats) {
-        const pos = vs.filter(v=>parseVoto(v.voto)>=6).length;
-        const neg = vs.length-pos;
-        stats.innerHTML = [['Sufficienti',pos,'var(--c-ok)'],['Insufficienti',neg,'var(--c-danger)'],['Totale',vs.length,'var(--c-primary)']].map(([l,v,c])=>
+        const pos = vs.filter(v => parseVoto(v.voto) >= 6).length;
+        const neg = vs.length - pos;
+        stats.innerHTML = [['Sufficienti', pos, 'var(--c-ok)'], ['Insufficienti', neg, 'var(--c-danger)'], ['Totale', vs.length, 'var(--c-primary)']].map(([l, v, c]) =>
             `<div style="flex:1;padding:10px;text-align:center;border-right:1px solid var(--c-border);"><div style="font-size:0.72rem;font-weight:800;color:${c};text-transform:uppercase;">${l}</div><div style="font-size:1rem;font-weight:900;">${v}</div></div>`).join('');
     }
 
-    const canvas = $('monitDistChart');
-    if (!canvas) return;
+    if (!vs.length) {
+        monitDistChart = null;
+        _setChartEmptyOverlay(canvas, 'Nessun voto registrato nel periodo selezionato');
+        return;
+    }
+
+    _setChartEmptyOverlay(canvas, null);
     destroyChart(canvas);
     monitDistChart = new Chart(canvas.getContext('2d'), {
-        type:'bar',
-        data:{ labels, datasets:[{data, backgroundColor:colors, borderRadius:8, barPercentage:.65}]},
-        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
-            scales:{ y:{min:0,beginAtZero:true,grid:{color:gridColor()},ticks:{color:'#8b8b9e',stepSize:1}}, x:{grid:{display:false},ticks:{color:'#8b8b9e'}} }}
+        type: 'bar',
+        data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 8, barPercentage: .65 }] },
+        options: {
+            responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+            scales: { y: { min: 0, beginAtZero: true, grid: { color: gridColor() }, ticks: { color: '#8b8b9e', stepSize: 1 } }, x: { grid: { display: false }, ticks: { color: '#8b8b9e' } } }
+        }
     });
 }
 
