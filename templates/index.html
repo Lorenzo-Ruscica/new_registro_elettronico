@@ -64,7 +64,7 @@
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
         </div>
-        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.8.0 Stable</span></h2>
+        <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.11.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
 
         <form id="login-form" autocomplete="off">
@@ -354,7 +354,7 @@
                 </button>
             </div>
             <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--c-muted); opacity: 0.85; letter-spacing: 0.5px;">
-                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.8.0 Stable</span>
+                EduTrack <span class="badge" style="font-size: 0.65rem; padding: 2px 6px; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white; border-radius: 4px; vertical-align: middle; margin-left: 4px; border: none;">v1.11.0 Stable</span>
             </div>
         </div>
     </aside>
@@ -375,7 +375,6 @@
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" style="display: none; background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 12px rgba(168,85,247,0.4);"><i class="fa-solid fa-film"></i></button>
-                <button class="tb-ai-btn" id="ai-btn-mobile" title="EduTrack AI"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <button class="tb-feedback-btn" id="tb-feedback-btn" onclick="openFeedbackModal()" title="Invia Feedback"><i class="fa-solid fa-comment-dots"></i></button>
                 <button class="tb-notify-btn" id="open-notify-modal-btn" title="Impostazioni Notifiche Push"><i class="fa-solid fa-bell"></i><span class="tb-notify-dot" id="notify-indicator-dot"></span></button>
                 <button class="tb-sync-btn" id="manual-sync-btn" title="Sincronizza registro"><i class="fa-solid fa-arrows-rotate"></i></button>
@@ -1247,22 +1246,63 @@
                         </button>
                     </div>
                     
-                    <!-- v1.8.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
+                    <!-- v1.11.0 — VERSIONE ATTUALE (EVIDENZIATA IN BLU) -->
                     <div class="card" style="margin-bottom: 24px; border: 1.5px solid #2563eb; background: linear-gradient(135deg, rgba(37,99,235,0.08) 0%, var(--c-surface) 100%); padding: 24px; border-radius: var(--radius-m); box-shadow: 0 6px 24px rgba(37, 99, 235, 0.12);">
                         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
                             <div style="display: flex; align-items: center; gap: 10px;">
-                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.8.0 (Tessera Mensa Digitale &amp; Topbar Polish)</h3>
+                                <h3 style="font-size: 1.4rem; font-weight: 900; color: var(--c-primary); letter-spacing: -0.3px;">v1.11.0 (Motore Grafico Vettoriale SVG &amp; App Snellita)</h3>
                             </div>
                             <span class="badge" style="background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: none; font-weight: 800; padding: 5px 12px; font-size: 0.75rem; border-radius: 6px; letter-spacing: 0.4px;"><i class="fa-solid fa-circle-check" style="margin-right: 4px; font-size: 0.7rem;"></i>ATTUALE</span>
                         </div>
-                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Badge mensa con codice a barre CODE128, scansione ingrandita a 90° su mobile e accesso rapido al Feedback</p>
+                        <p style="color: var(--c-text); font-size: 0.95rem; margin-bottom: 14px; font-weight: 700;">Addio definitivo ai grafici vuoti grazie al nuovo motore vettoriale nativo SVG, asset cache-busted e rimozione chat AI</p>
                         <ul style="color: var(--c-text); font-size: 0.92rem; line-height: 1.65; list-style-type: disc; padding-left: 18px;">
-                            <li style="margin-bottom: 6px;"><strong>Nuova Sezione Tessera Mensa:</strong> Integrazione completa del tesserino scolastico con estrazione automatica del codice badge e foto studente dai server Mastercom, accessibile sia online che offline.</li>
-                            <li style="margin-bottom: 6px;"><strong>Codice a Barre CODE128 Vettoriale:</strong> Generazione client-side in formato standard CODE128 ad altissimo contrasto per garantire la compatibilità con tutti i lettori ottici e totem dell'Istituto Agnelli.</li>
-                            <li style="margin-bottom: 6px;"><strong>Ingrandimento per Scanner con Rotazione Automatica a 90° su Mobile:</strong> Toccando <em>"Ingrandisci per Scanner"</em>, il pop-up su smartphone ruota automaticamente in orizzontale estendendosi per oltre l'80% dell'altezza dello schermo, rendendo il codice a barre gigante e istantaneamente scansionabile.</li>
-                            <li style="margin-bottom: 6px;"><strong>Navigazione Ottimizzata nella Sidebar e nel Menu Mobile:</strong> Posizionamento naturale della Tessera Mensa subito sotto ad <em>Assenze</em> nella barra laterale e subito dopo <em>Monitoraggio</em> nel menu mobile "Altro" (con griglia 3x3 perfetta).</li>
-                            <li style="margin-bottom: 6px;"><strong>Nuovo Pulsante Feedback in Topbar:</strong> Il pulsante Feedback è ora collocato in cima allo schermo accanto al tasto EduTrack AI, per inviare segnalazioni e suggerimenti in 1 solo tap da qualsiasi schermata.</li>
-                            <li style="margin-bottom: 6px;"><strong>Raffinamento Grafico e UX:</strong> Rimosse le diciture ridondanti, pulsante di aggiornamento manuale con feedback visivo e chiusura rapida del modale con un tocco sullo sfondo oscurato.</li>
+                            <li style="margin-bottom: 6px;"><strong>Nuovo Motore Grafico Vettoriale Nativo (SVG):</strong> Sostituiti completamente i vecchi <code>&lt;canvas&gt;</code> di Chart.js con grafici vettoriali nativi interattivi in Dashboard, Voti, Monitoraggio e Confronta 1v1. Risolto in modo definitivo il bug storico dei riquadri vuoti al cambio di quadrimestre, filtro o Mostra/Nascondi Grafici.</li>
+                            <li style="margin-bottom: 6px;"><strong>Rimozione Completa Chat EduTrack AI:</strong> Eliminati pulsante AI, pannello chat laterale ed endpoint dedicati per una topbar più pulita, un'app più leggera e zero distrazioni.</li>
+                            <li style="margin-bottom: 6px;"><strong>Aggiornamenti Immediati &amp; Caricamento Più Rapido (-205 KB):</strong> Rimossa la libreria esterna Chart.js e aggiunto cache-busting automatico (<code>?v=build</code>) su CSS, JS e Service Worker per ricevere subito ogni novità al primo avvio.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.10.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.10.0 (Notifiche Persistenti &amp; Andamento Media Pro)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Preferenze notifiche sincronizzate nel cloud, storico media ponderata per quadrimestre e toggle grafici in Voti</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Memoria Permanente Popup Notifiche:</strong> Se scegli di non attivare le notifiche push, la tua scelta viene salvata nel database così il popup non riappare ad ogni accesso, nemmeno cambiando dispositivo.</li>
+                            <li><strong>Preferenze Categorie Sincronizzate nel Cloud:</strong> I filtri per tipologia di notifica (voti, circolari, compiti, assenze, note) restano sempre salvati sul tuo profilo e sincronizzati automaticamente.</li>
+                            <li><strong>Grafico Andamento Media Ponderata:</strong> Evoluzione cronologica cumulativa della media con filtri rapidi <em>Tutto l'anno</em>, <em>1° Quadrimestre</em> e <em>2° Quadrimestre</em> e soglia tratteggiata del <code>6.00</code>.</li>
+                            <li><strong>Toggle Grafici nella Sezione Voti:</strong> Grafici nascosti di default per una lettura immediata della tabella, apribili in un tap tramite il pulsante <em>Grafici</em> in toolbar.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.9.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.9.0 (Database Cloud Firestore, Login Istantaneo &amp; Sync Pulito)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Nuovo database cloud europeo ad alte prestazioni per accelerare i login, foto profilo reali e calcolo assenze calibrato</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Migrazione Database su Cloud Firestore (Milano <code>europe-west8</code>):</strong> Introdotta una cache cloud compressa con verifica crittografica <code>SHA-256</code> per azzerare i tempi di accesso e garantire login istantanei a tutti gli studenti senza appesantire Mastercom.</li>
+                            <li><strong>Sincronizzazione Autorevole Senza Duplicati:</strong> Sostituito il vecchio merge cumulativo con aggiornamento snapshot completo: eliminati i voti "fantasma" rimossi dai docenti e le assenze duplicate dopo la giustificazione.</li>
+                            <li><strong>Foto Profilo Studente Reale:</strong> Estrazione e visualizzazione dell'avatar ufficiale dello studente in sidebar, topbar e menu mobile.</li>
+                            <li><strong>Calcolo Monte Ore Assenze Calibrato:</strong> Aggiornati i parametri annuali (<code>1056h</code> totali, minimo <code>792h</code>, soglia massima <code>264h</code>) per un indicatore del limite del 25% fedele all'anno scolastico.</li>
+                        </ul>
+                    </div>
+
+                    <!-- v1.8.0 -->
+                    <div style="margin-bottom: 32px; border-left: 3px solid var(--c-surface-3); padding-left: 20px;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                            <h3 style="font-size: 1.3rem;">v1.8.0 (Tessera Mensa Digitale &amp; Topbar Polish)</h3>
+                        </div>
+                        <p style="color: var(--c-muted); margin-bottom: 12px; font-weight: 600;">Badge mensa con codice a barre CODE128, scansione ingrandita a 90° su mobile e accesso rapido al Feedback</p>
+                        <ul style="color: var(--c-text); font-size: 0.95rem; line-height: 1.6; list-style-type: disc; padding-left: 18px;">
+                            <li><strong>Nuova Sezione Tessera Mensa:</strong> Integrazione completa del tesserino scolastico con estrazione automatica del codice badge e foto studente dai server Mastercom, accessibile sia online che offline.</li>
+                            <li><strong>Codice a Barre CODE128 Vettoriale:</strong> Generazione client-side in formato standard CODE128 ad altissimo contrasto per garantire la compatibilità con tutti i lettori ottici e totem dell'Istituto Agnelli.</li>
+                            <li><strong>Ingrandimento per Scanner con Rotazione Automatica a 90° su Mobile:</strong> Toccando <em>"Ingrandisci per Scanner"</em>, il pop-up su smartphone ruota automaticamente in orizzontale estendendosi per oltre l'80% dell'altezza dello schermo, rendendo il codice a barre gigante e istantaneamente scansionabile.</li>
+                            <li><strong>Navigazione Ottimizzata nella Sidebar e nel Menu Mobile:</strong> Posizionamento naturale della Tessera Mensa subito sotto ad <em>Assenze</em> nella barra laterale e subito dopo <em>Monitoraggio</em> nel menu mobile "Altro" (con griglia 3x3 perfetta).</li>
+                            <li><strong>Nuovo Pulsante Feedback in Topbar:</strong> Il pulsante Feedback è ora collocato in cima allo schermo per inviare segnalazioni e suggerimenti in 1 solo tap da qualsiasi schermata.</li>
+                            <li><strong>Raffinamento Grafico e UX:</strong> Rimosse le diciture ridondanti, pulsante di aggiornamento manuale con feedback visivo e chiusura rapida del modale con un tocco sullo sfondo oscurato.</li>
                         </ul>
                     </div>
 
@@ -2269,29 +2309,6 @@
     </div>
 </div>
 
-<div id="ai-insights-panel" class="ai-chat-panel">
-    <div class="ai-chat-header">
-        <div class="ai-chat-header-info">
-            <div class="ai-chat-header-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-            <div>
-                <h3 class="ai-chat-header-title">EduTrack AI</h3>
-                <span class="ai-chat-header-sub">Assistente Scolastico</span>
-            </div>
-        </div>
-        <button id="ai-ins-close" class="ai-chat-close"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-
-    <div class="ai-chat-messages" id="ai-chat-messages">
-        <!-- Chat messages will be rendered here by JS -->
-    </div>
-
-    <div class="ai-chat-input-bar">
-        <input type="text" id="ai-chat-input" placeholder="Scrivi un messaggio…" autocomplete="off">
-        <button id="ai-chat-send" class="ai-chat-send-btn" title="Invia"><i class="fa-solid fa-paper-plane"></i></button>
-    </div>
-</div>
-<div id="ai-ins-overlay" class="ai-ins-overlay"></div>
-
 <div id="recap-overlay" class="recap-overlay">
     <div class="recap-close" id="recap-close"><i class="fa-solid fa-xmark"></i></div>
 
@@ -3120,7 +3137,7 @@
 (function initVersionManager() {
   if (!('serviceWorker' in navigator)) return;
 
-  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.8.0');
+  const currentServerBuild = (window.APP_BUILD_ID && window.APP_BUILD_ID.trim()) ? window.APP_BUILD_ID : (window.APP_VERSION || 'v1.11.0');
   let installedBuild = localStorage.getItem('app_installed_build');
 
   // Primo avvio: memorizza la build attuale e non mostrare nulla
