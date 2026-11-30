@@ -165,7 +165,9 @@ function applyTheme(theme) {
     }
 
     
-    Chart.defaults.color = theme === 'dark' ? '#8b8b9e' : '#6b6b80';
+    if (typeof Chart !== 'undefined' && Chart.defaults) {
+        Chart.defaults.color = theme === 'dark' ? '#8b8b9e' : '#6b6b80';
+    }
     
     
     applyAccentColor(State.accentColor);
@@ -219,20 +221,16 @@ function applyAccentColor(color) {
 
     
     $$('.color-picker').forEach(p => p.classList.toggle('active', p.dataset.color === color));
+    if (State.data && typeof renderAllSvgCharts === 'function') {
+        renderAllSvgCharts();
+    }
 }
 applyTheme(State.theme);
 
 const toggleTheme = () => {
     applyTheme(State.theme === 'dark' ? 'light' : 'dark');
-    if (State.charts.dash)   { State.charts.dash.destroy();   State.charts.dash   = null; }
-    if (State.charts.medie)  { State.charts.medie.destroy();  State.charts.medie  = null; }
-    if (State.charts.radar)  { State.charts.radar.destroy();  State.charts.radar  = null; }
-    if (State.charts.spark)  { State.charts.spark.destroy();  State.charts.spark  = null; }
-    if (monitAndChart)       { monitAndChart.destroy();       monitAndChart       = null; }
-    if (monitDistChart)      { monitDistChart.destroy();      monitDistChart      = null; }
-    if (State.data) {
-        const current = document.querySelector('.sb-link.is-active, .bn-item.is-active')?.dataset.view;
-        renderChartIfNeeded(current);
+    if (State.data && typeof renderAllSvgCharts === 'function') {
+        renderAllSvgCharts();
     }
 };
 
@@ -327,8 +325,7 @@ function navigateTo(view) {
     
     closeMobileSidebar();
 
-    
-    if (State.data) setTimeout(() => renderChartIfNeeded(view), 50);
+    if (State.data) renderChartIfNeeded(view);
 
     
     target.querySelectorAll('[class*="anim-fade-up"]').forEach(el => {
@@ -1360,6 +1357,8 @@ function populateDashboard(data) {
     }
 
     renderSubjectBars(_getFilteredBarsVoti());
+    renderDashChart();
+    renderSparkChart();
 
     if (!window._barsRangeBound) {
         window._barsRangeBound = true;
@@ -1451,6 +1450,9 @@ function populateVoti(voti) {
             });
         }
     }
+
+    renderMedieChart();
+    renderRadarChart();
 }
 
 function renderVotiTable(voti) {
@@ -2243,112 +2245,25 @@ function buildMaterieMap(voti) {
     return map;
 }
 
-Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
-Chart.defaults.animation   = { duration: 1000, easing: 'easeOutQuart' };
+if (typeof Chart !== 'undefined' && Chart.defaults) {
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+    Chart.defaults.animation   = { duration: 1000, easing: 'easeOutQuart' };
+}
 
 function isDark() { return document.documentElement.getAttribute('data-theme') !== 'light'; }
-function gridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'; }
-
-function destroyChart(canvasIdOrEl) {
-    const el = typeof canvasIdOrEl === 'string' ? $(canvasIdOrEl) : canvasIdOrEl;
-    if (!el) return;
-
-    const existing = Chart.getChart(el);
-    if (existing) {
-        existing.destroy();
-    }
-
-    el.removeAttribute('width');
-    el.removeAttribute('height');
-    el.style.removeProperty('width');
-    el.style.removeProperty('height');
+function gridColor() { return isDark() ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'; }
+function _chartAxisTextColor() { return isDark() ? '#94a3b8' : '#64748b'; }
+function _getChartAccent() {
+    return getComputedStyle(document.documentElement).getPropertyValue('--c-primary').trim() || State.accentColor || '#2563eb';
 }
 
-function _setChartEmptyOverlay(canvas, message) {
-    if (!canvas) return;
-    const host = canvas.closest('.chart-wrap, .chart-wrap-tall') || canvas.parentElement;
-    if (!host) return;
-
-    let overlay = host.querySelector('.chart-empty-msg');
-    if (message) {
-        destroyChart(canvas);
-        canvas.style.visibility = 'hidden';
-        if (canvas.parentElement?.classList.contains('chart-scroll-inner')) {
-            canvas.parentElement.style.minWidth = '100%';
-        }
-        if (!overlay) {
-            overlay = document.createElement('div');
-            overlay.className = 'chart-empty-msg';
-            host.appendChild(overlay);
-        }
-        overlay.innerHTML = `<i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>${message}</span>`;
-    } else {
-        if (overlay) overlay.remove();
-        canvas.style.visibility = 'visible';
-    }
-}
-
-function _isCanvasReady(canvas) {
-    if (!canvas) return false;
-    const p = canvas.parentElement;
-    if (!p) return false;
-    return p.clientWidth > 16 && p.clientHeight > 16;
-}
-
-const _chartRenderTimers = {};
-
-function renderChartIfNeeded(view, retryCount = 0) {
-    if (!State.data || !view) return;
-
-    if (_chartRenderTimers[view]) {
-        clearTimeout(_chartRenderTimers[view]);
-        _chartRenderTimers[view] = null;
-    }
-
-    _chartRenderTimers[view] = setTimeout(() => {
-        _chartRenderTimers[view] = null;
-        requestAnimationFrame(() => {
-            if (view === 'dashboard') {
-                const viewEl = $('view-dashboard');
-                if (!viewEl || !viewEl.classList.contains('is-active')) return;
-                const dashCanvas = $('dashChart');
-                if (dashCanvas && !_isCanvasReady(dashCanvas) && retryCount < 6) {
-                    renderChartIfNeeded('dashboard', retryCount + 1);
-                    return;
-                }
-                renderDashChart();
-                renderSparkChart();
-            } else if (view === 'voti') {
-                const viewEl = $('view-voti');
-                if (!viewEl || !viewEl.classList.contains('is-active')) return;
-                const chartsLayout = $('voti-charts-layout');
-                if (chartsLayout && (chartsLayout.style.display === 'none' || getComputedStyle(chartsLayout).display === 'none')) {
-                    return;
-                }
-                const matCanvas = $('materieChart');
-                if (matCanvas && !_isCanvasReady(matCanvas) && retryCount < 6) {
-                    renderChartIfNeeded('voti', retryCount + 1);
-                    return;
-                }
-                renderMedieChart();
-                renderRadarChart();
-            } else if (view === 'monitoraggio') {
-                const viewEl = $('view-monitoraggio');
-                if (!viewEl || !viewEl.classList.contains('is-active')) return;
-                const monCanvas = $('monitAndamentoChart');
-                if (monCanvas && !_isCanvasReady(monCanvas) && retryCount < 6) {
-                    renderChartIfNeeded('monitoraggio', retryCount + 1);
-                    return;
-                }
-                _monitAndamento();
-                _monitDist();
-            } else if (view === 'confronta') {
-                if (typeof vsRadarChartInstance !== 'undefined' && vsRadarChartInstance) {
-                    vsRadarChartInstance.resize();
-                }
-            }
-        });
-    }, retryCount === 0 ? 25 : 70);
+function _escChartHtml(val) {
+    return String(val == null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function _hexToRgba(hex, alpha) {
@@ -2364,6 +2279,558 @@ function _hexToRgba(hex, alpha) {
     const g = parseInt(full.slice(2, 4), 16);
     const b = parseInt(full.slice(4, 6), 16);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── NATIVE VECTOR SVG CHART ENGINE (IMMUNE TO CANVAS / HIDDEN-DOM BUGS) ──────
+// ═════════════════════════════════════════════════════════════════════════════
+
+let _svgGradSeq = 0;
+
+function _measureSvgHost(hostEl, defaultH = 240, itemCount = 0, pxPerItem = 0) {
+    const scrollInner = hostEl.parentElement?.classList.contains('chart-scroll-inner') ? hostEl.parentElement : null;
+    const outerWrap = hostEl.closest('.chart-wrap, .chart-wrap-tall, .monit-chart-wrap, .vs-radar-container') || hostEl.parentElement || hostEl;
+
+    let padX = 0;
+    let padY = 0;
+    if (outerWrap && typeof getComputedStyle === 'function') {
+        const cs = getComputedStyle(outerWrap);
+        padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    }
+
+    const rawOuterW = outerWrap ? (outerWrap.clientWidth - padX) : 0;
+    const rawOuterH = hostEl.clientHeight || (outerWrap ? (outerWrap.clientHeight - padY) : 0);
+
+    const fallbackW = Math.max(300, Math.min(680, ((typeof window !== 'undefined' ? window.innerWidth : 800) || 800) - 72));
+    const viewportW = rawOuterW > 60 ? rawOuterW : fallbackW;
+    const height = rawOuterH > 60 ? rawOuterH : defaultH;
+
+    let totalW = viewportW;
+    if (scrollInner) {
+        if (itemCount > 1 && pxPerItem > 0) {
+            totalW = Math.max(viewportW, itemCount * pxPerItem);
+            scrollInner.style.minWidth = `${Math.round(totalW)}px`;
+        } else {
+            scrollInner.style.minWidth = '100%';
+        }
+    }
+
+    return {
+        width: Math.max(240, Math.round(totalW)),
+        height: Math.max(140, Math.round(height)),
+        viewportW: Math.max(240, Math.round(viewportW)),
+        outerWrap
+    };
+}
+
+function _setSvgEmptyState(hostEl, message, iconClass = 'fa-solid fa-chart-line') {
+    if (!hostEl) return;
+    if (hostEl.parentElement?.classList.contains('chart-scroll-inner')) {
+        hostEl.parentElement.style.minWidth = '100%';
+    }
+    hostEl.innerHTML = `<div class="chart-empty-msg"><i class="${_escChartHtml(iconClass)}" aria-hidden="true"></i><span>${_escChartHtml(message)}</span></div>`;
+}
+
+function _buildMonotonePath(pts) {
+    if (!pts.length) return '';
+    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    if (pts.length === 2) {
+        return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+    }
+
+    const n = pts.length;
+    const dx = [];
+    const dy = [];
+    const m = [];
+    for (let i = 0; i < n - 1; i++) {
+        const dxi = Math.max(0.001, pts[i + 1].x - pts[i].x);
+        const dyi = pts[i + 1].y - pts[i].y;
+        dx.push(dxi);
+        dy.push(dyi);
+        m.push(dyi / dxi);
+    }
+
+    const tangents = [m[0]];
+    for (let i = 1; i < n - 1; i++) {
+        if (m[i - 1] * m[i] <= 0) {
+            tangents.push(0);
+        } else {
+            tangents.push((m[i - 1] + m[i]) / 2);
+        }
+    }
+    tangents.push(m[n - 2]);
+
+    for (let i = 0; i < n - 1; i++) {
+        if (Math.abs(m[i]) < 1e-6) {
+            tangents[i] = 0;
+            tangents[i + 1] = 0;
+        } else {
+            const a = tangents[i] / m[i];
+            const b = tangents[i + 1] / m[i];
+            const h = Math.hypot(a, b);
+            if (h > 3) {
+                const t = 3 / h;
+                tangents[i] = t * a * m[i];
+                tangents[i + 1] = t * b * m[i];
+            }
+        }
+    }
+
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const seg = dx[i] / 3;
+        const cp1x = p0.x + seg;
+        const cp1y = p0.y + tangents[i] * seg;
+        const cp2x = p1.x - seg;
+        const cp2y = p1.y - tangents[i + 1] * seg;
+        d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+    }
+    return d;
+}
+
+function _bindSvgInteractiveTooltips(hostEl, items, svgW, svgH) {
+    const svgEl = hostEl.querySelector('svg');
+    const tipEl = hostEl.querySelector('.svg-chart-tooltip');
+    if (!svgEl || !tipEl || !items.length) return;
+
+    let activeIdx = -1;
+
+    const clearHover = () => {
+        if (activeIdx >= 0) {
+            svgEl.querySelectorAll('.svg-chart-group.is-hovered').forEach(g => g.classList.remove('is-hovered'));
+            activeIdx = -1;
+        }
+        tipEl.hidden = true;
+    };
+
+    const showAtIndex = (idx) => {
+        const item = items[idx];
+        if (!item) {
+            clearHover();
+            return;
+        }
+        if (activeIdx !== idx) {
+            svgEl.querySelectorAll('.svg-chart-group.is-hovered').forEach(g => g.classList.remove('is-hovered'));
+            const grp = svgEl.querySelector(`.svg-chart-group[data-chart-group="${idx}"]`);
+            if (grp) grp.classList.add('is-hovered');
+            activeIdx = idx;
+            tipEl.innerHTML = item.tooltipHtml;
+        }
+        tipEl.hidden = false;
+
+        const hostW = hostEl.clientWidth || svgW;
+        const hostH = hostEl.clientHeight || svgH;
+        const pxX = (item.x / svgW) * hostW;
+        const pxY = (item.y / svgH) * hostH;
+
+        const scrollBox = hostEl.closest('.chart-wrap, .chart-wrap-tall, .monit-chart-wrap');
+        const visLeft = scrollBox ? scrollBox.scrollLeft : 0;
+        const visRight = scrollBox && scrollBox.clientWidth > 0 ? (visLeft + scrollBox.clientWidth - 32) : hostW;
+
+        const tipW = tipEl.offsetWidth || 170;
+        const tipH = tipEl.offsetHeight || 68;
+
+        let left = pxX - tipW / 2;
+        left = Math.max(visLeft + 6, Math.min(visRight - tipW - 6, left));
+        left = Math.max(4, Math.min(hostW - tipW - 4, left));
+
+        let top = pxY - tipH - 14;
+        if (top < 4) {
+            top = Math.min(hostH - tipH - 4, pxY + 14);
+        }
+
+        tipEl.style.left = `${Math.round(left)}px`;
+        tipEl.style.top = `${Math.round(Math.max(2, top))}px`;
+    };
+
+    const handleTargetEvent = (e) => {
+        const hit = e.target?.closest?.('[data-chart-idx]');
+        if (!hit) return;
+        const idx = parseInt(hit.getAttribute('data-chart-idx'), 10);
+        if (!isNaN(idx)) showAtIndex(idx);
+    };
+
+    svgEl.addEventListener('pointerover', handleTargetEvent);
+    svgEl.addEventListener('pointermove', handleTargetEvent);
+    svgEl.addEventListener('click', (e) => {
+        const hit = e.target?.closest?.('[data-chart-idx]');
+        if (hit) {
+            const idx = parseInt(hit.getAttribute('data-chart-idx'), 10);
+            if (!isNaN(idx)) showAtIndex(idx);
+        } else {
+            clearHover();
+        }
+    });
+    svgEl.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse') clearHover();
+    });
+}
+
+function _renderSvgLineChart(hostEl, opts) {
+    if (!hostEl) return;
+    const {
+        points = [],
+        yMin = 2,
+        yMax = 10,
+        yStep = 1,
+        accent = '#2563eb',
+        thresholdY = null,
+        thresholdLabel = '',
+        thresholdColor = 'rgba(239, 68, 68, 0.55)',
+        defaultH = 240,
+        pxPerPoint = 62,
+        ariaLabel = 'Grafico lineare',
+        yFormat = v => Number(v).toFixed(1)
+    } = opts;
+
+    const { width: W, height: H, outerWrap } = _measureSvgHost(hostEl, defaultH, points.length, pxPerPoint);
+    if (outerWrap && outerWrap.scrollLeft) outerWrap.scrollLeft = 0;
+
+    const padL = 38;
+    const padR = 18;
+    const padT = 18;
+    const padB = 34;
+    const plotW = Math.max(80, W - padL - padR);
+    const plotH = Math.max(70, H - padT - padB);
+    const ySpan = Math.max(0.5, yMax - yMin);
+
+    const yToPx = val => padT + plotH - ((val - yMin) / ySpan) * plotH;
+    const xToPx = i => points.length === 1 ? (padL + plotW / 2) : (padL + (i / (points.length - 1)) * plotW);
+
+    const coords = points.map((p, i) => ({
+        x: xToPx(i),
+        y: yToPx(Math.max(yMin, Math.min(yMax, p.value))),
+        raw: p
+    }));
+
+    const gCol = gridColor();
+    const txtCol = _chartAxisTextColor();
+    const gradId = `svgLineGrad_${++_svgGradSeq}`;
+
+    let gridSvg = '';
+    const ticks = [];
+    for (let v = yMin; v <= yMax + 0.001; v += yStep) {
+        ticks.push(Number(v.toFixed(2)));
+    }
+    if (ticks.length > 7) {
+        const filtered = ticks.filter((_, idx) => idx % 2 === 0 || idx === ticks.length - 1);
+        ticks.length = 0;
+        ticks.push(...filtered);
+    }
+
+    ticks.forEach(t => {
+        const py = yToPx(t);
+        gridSvg += `<line x1="${padL}" y1="${py.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${py.toFixed(1)}" stroke="${gCol}" stroke-width="1" stroke-dasharray="4 4"/>`;
+        gridSvg += `<text x="${padL - 8}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" fill="${txtCol}" font-size="10.5" font-weight="600" font-family="'Inter',system-ui,sans-serif">${_escChartHtml(yFormat(t))}</text>`;
+    });
+
+    let threshSvg = '';
+    if (thresholdY !== null && thresholdY >= yMin && thresholdY <= yMax) {
+        const ty = yToPx(thresholdY);
+        threshSvg += `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${thresholdColor}" stroke-width="1.6" stroke-dasharray="6 4"/>`;
+        if (thresholdLabel) {
+            threshSvg += `<text x="${(W - padR - 4).toFixed(1)}" y="${(ty - 5).toFixed(1)}" text-anchor="end" fill="rgba(239,68,68,0.85)" font-size="10" font-weight="800" font-family="'Inter',system-ui,sans-serif">${_escChartHtml(thresholdLabel)}</text>`;
+        }
+    }
+
+    let pathSvg = '';
+    const bottomY = padT + plotH;
+    if (coords.length >= 2) {
+        const lineD = _buildMonotonePath(coords);
+        const areaD = `${lineD} L ${coords[coords.length - 1].x.toFixed(1)} ${bottomY.toFixed(1)} L ${coords[0].x.toFixed(1)} ${bottomY.toFixed(1)} Z`;
+        pathSvg += `<path d="${areaD}" fill="url(#${gradId})"/>`;
+        pathSvg += `<path d="${lineD}" fill="none" stroke="${accent}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (coords.length === 1) {
+        const c0 = coords[0];
+        pathSvg += `<line x1="${(padL + 12).toFixed(1)}" y1="${c0.y.toFixed(1)}" x2="${(W - padR - 12).toFixed(1)}" y2="${c0.y.toFixed(1)}" stroke="${_hexToRgba(accent, 0.35)}" stroke-width="2" stroke-dasharray="5 5"/>`;
+    }
+
+    const labelEvery = coords.length > 14 && W / coords.length < 56 ? Math.ceil(coords.length / Math.floor(W / 56)) : 1;
+    let xLabelsSvg = '';
+    let pointsSvg = '';
+    const colW = coords.length > 1 ? Math.max(28, plotW / coords.length) : Math.min(120, plotW);
+
+    coords.forEach((c, idx) => {
+        const ptColor = c.raw.pointColor || accent;
+        const ptRadius = coords.length === 1 ? 6 : 4.6;
+
+        if (idx % labelEvery === 0 || idx === coords.length - 1) {
+            xLabelsSvg += `<text x="${c.x.toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" fill="${txtCol}" font-size="10" font-weight="700" font-family="'Inter',system-ui,sans-serif">${_escChartHtml(c.raw.label || '')}</text>`;
+        }
+
+        const hitX = Math.max(padL - 8, c.x - colW / 2);
+        pointsSvg += `
+            <g class="svg-chart-group" data-chart-group="${idx}">
+                <line class="svg-chart-guide" x1="${c.x.toFixed(1)}" y1="${padT}" x2="${c.x.toFixed(1)}" y2="${bottomY.toFixed(1)}" stroke="${_hexToRgba(ptColor, 0.28)}" stroke-width="1.2" stroke-dasharray="3 3"/>
+                <circle class="svg-chart-pt-halo" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="10" fill="${_hexToRgba(ptColor, 0.22)}"/>
+                <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${ptRadius}" fill="#ffffff" stroke="${ptColor}" stroke-width="2.4"/>
+                <rect class="svg-chart-hit" data-chart-idx="${idx}" x="${hitX.toFixed(1)}" y="${padT}" width="${colW.toFixed(1)}" height="${plotH.toFixed(1)}"/>
+            </g>`;
+    });
+
+    hostEl.innerHTML = `
+        <svg role="img" aria-label="${_escChartHtml(ariaLabel)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+            <title>${_escChartHtml(ariaLabel)}</title>
+            <defs>
+                <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="${accent}" stop-opacity="0.30"/>
+                    <stop offset="100%" stop-color="${accent}" stop-opacity="0.01"/>
+                </linearGradient>
+            </defs>
+            ${gridSvg}
+            ${threshSvg}
+            ${pathSvg}
+            ${xLabelsSvg}
+            ${pointsSvg}
+        </svg>
+        <div class="svg-chart-tooltip" role="tooltip" hidden></div>`;
+
+    _bindSvgInteractiveTooltips(
+        hostEl,
+        coords.map(c => ({ x: c.x, y: c.y, tooltipHtml: c.raw.tooltipHtml || '' })),
+        W,
+        H
+    );
+}
+
+function _renderSvgBarChart(hostEl, opts) {
+    if (!hostEl) return;
+    const {
+        bars = [],
+        yMax = 10,
+        yStep = 2,
+        thresholdY = null,
+        defaultH = 260,
+        pxPerBar = 62,
+        showTopValues = true,
+        ariaLabel = 'Grafico a barre',
+        yFormat = v => String(v)
+    } = opts;
+
+    const { width: W, height: H, outerWrap } = _measureSvgHost(hostEl, defaultH, bars.length, pxPerBar);
+    if (outerWrap && outerWrap.scrollLeft) outerWrap.scrollLeft = 0;
+
+    const padL = 34;
+    const padR = 14;
+    const padT = showTopValues ? 22 : 14;
+    const padB = 34;
+    const plotW = Math.max(80, W - padL - padR);
+    const plotH = Math.max(60, H - padT - padB);
+    const effMax = Math.max(1, yMax);
+    const bottomY = padT + plotH;
+
+    const yToPx = val => padT + plotH - (Math.max(0, Math.min(effMax, val)) / effMax) * plotH;
+    const gCol = gridColor();
+    const txtCol = _chartAxisTextColor();
+
+    let gridSvg = '';
+    for (let v = 0; v <= effMax + 0.001; v += yStep) {
+        const tv = Number(v.toFixed(2));
+        const py = yToPx(tv);
+        gridSvg += `<line x1="${padL}" y1="${py.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${py.toFixed(1)}" stroke="${gCol}" stroke-width="1" stroke-dasharray="4 4"/>`;
+        gridSvg += `<text x="${padL - 8}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" fill="${txtCol}" font-size="10.5" font-weight="600" font-family="'Inter',system-ui,sans-serif">${_escChartHtml(yFormat(tv))}</text>`;
+    }
+
+    let threshSvg = '';
+    if (thresholdY !== null && thresholdY > 0 && thresholdY <= effMax) {
+        const ty = yToPx(thresholdY);
+        threshSvg += `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="rgba(239, 68, 68, 0.45)" stroke-width="1.4" stroke-dasharray="5 4"/>`;
+    }
+
+    const slotW = plotW / Math.max(1, bars.length);
+    const barW = Math.max(14, Math.min(44, slotW * 0.6));
+    let barsSvg = '';
+    const tooltipItems = [];
+
+    bars.forEach((b, idx) => {
+        const cx = padL + slotW * idx + slotW / 2;
+        const bx = cx - barW / 2;
+        const topY = yToPx(b.value);
+        const bh = Math.max(b.value > 0 ? 4 : 0, bottomY - topY);
+        const by = bottomY - bh;
+        const rx = Math.min(8, barW / 2, bh / 2);
+        const opacityAttr = b.opacity != null ? ` opacity="${b.opacity}"` : '';
+
+        let valLabelSvg = '';
+        if (showTopValues && (b.value > 0 || b.alwaysShowValue)) {
+            const valStr = b.displayValue != null ? b.displayValue : String(b.value);
+            valLabelSvg = `<text x="${cx.toFixed(1)}" y="${Math.max(12, by - 5).toFixed(1)}" text-anchor="middle" fill="${txtCol}" font-size="10" font-weight="800" font-family="'Inter',system-ui,sans-serif"${opacityAttr}>${_escChartHtml(valStr)}</text>`;
+        }
+
+        barsSvg += `
+            <g class="svg-chart-group" data-chart-group="${idx}">
+                ${bh > 0 ? `<rect class="svg-chart-bar" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="${rx.toFixed(1)}" fill="${b.color || '#2563eb'}"${opacityAttr}/>` : ''}
+                ${valLabelSvg}
+                <text x="${cx.toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" fill="${txtCol}" font-size="9.5" font-weight="700" font-family="'Inter',system-ui,sans-serif"${opacityAttr}>${_escChartHtml(b.label || '')}</text>
+                <rect class="svg-chart-hit" data-chart-idx="${idx}" x="${(padL + slotW * idx).toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}"/>
+            </g>`;
+
+        tooltipItems.push({
+            x: cx,
+            y: bh > 0 ? by : (bottomY - 12),
+            tooltipHtml: b.tooltipHtml || ''
+        });
+    });
+
+    hostEl.innerHTML = `
+        <svg role="img" aria-label="${_escChartHtml(ariaLabel)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+            <title>${_escChartHtml(ariaLabel)}</title>
+            ${gridSvg}
+            ${threshSvg}
+            ${barsSvg}
+        </svg>
+        <div class="svg-chart-tooltip" role="tooltip" hidden></div>`;
+
+    _bindSvgInteractiveTooltips(hostEl, tooltipItems, W, H);
+}
+
+function _renderSvgRadarChart(hostEl, opts) {
+    if (!hostEl) return;
+    const {
+        axes = [],
+        datasets = [],
+        defaultH = 290,
+        showLegend = false,
+        ariaLabel = 'Grafico radar'
+    } = opts;
+
+    const { width: W, height: rawH } = _measureSvgHost(hostEl, defaultH, 0, 0);
+    const legendReserve = showLegend ? 28 : 0;
+    const H = Math.max(180, rawH - legendReserve);
+    const cx = W / 2;
+    const cy = H / 2 + 4;
+    const maxR = Math.max(54, Math.min(W * 0.33, H * 0.36));
+    const n = axes.length;
+    const gCol = gridColor();
+    const txtCol = _chartAxisTextColor();
+
+    const angleAt = i => (-Math.PI / 2) + (2 * Math.PI * i) / n;
+    const pointAt = (i, val) => {
+        const r = (Math.max(0, Math.min(10, val)) / 10) * maxR;
+        const a = angleAt(i);
+        return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+    };
+
+    let webSvg = '';
+    [2, 4, 6, 8, 10].forEach(ringVal => {
+        const ringPts = axes.map((_, i) => {
+            const p = pointAt(i, ringVal);
+            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        }).join(' ');
+        const isSuff = ringVal === 6;
+        webSvg += `<polygon points="${ringPts}" fill="none" stroke="${isSuff ? 'rgba(239,68,68,0.28)' : gCol}" stroke-width="${isSuff ? '1.3' : '1'}" ${isSuff ? 'stroke-dasharray="4 3"' : ''}/>`;
+        const topP = pointAt(0, ringVal);
+        webSvg += `<text x="${(topP.x + 4).toFixed(1)}" y="${(topP.y + 9).toFixed(1)}" fill="${txtCol}" font-size="8.5" font-weight="600" opacity="0.75" font-family="'Inter',system-ui,sans-serif">${ringVal}</text>`;
+    });
+
+    let spokesSvg = '';
+    axes.forEach((ax, i) => {
+        const outer = pointAt(i, 10);
+        spokesSvg += `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}" stroke="${gCol}" stroke-width="1"/>`;
+
+        const a = angleAt(i);
+        const cosA = Math.cos(a);
+        const sinA = Math.sin(a);
+        const lblR = maxR + 15;
+        const lx = cx + lblR * cosA;
+        const ly = cy + lblR * sinA;
+        const anchor = cosA > 0.25 ? 'start' : (cosA < -0.25 ? 'end' : 'middle');
+        const dy = sinA > 0.4 ? 8 : (sinA < -0.4 ? -2 : 3.5);
+        spokesSvg += `<text x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anchor}" fill="${txtCol}" font-size="10" font-weight="700" font-family="'Inter',system-ui,sans-serif">${_escChartHtml(ax.shortLabel)}</text>`;
+    });
+
+    let polySvg = '';
+    datasets.forEach(ds => {
+        const polyPts = axes.map((_, i) => {
+            const v = ds.values[i] != null ? ds.values[i] : 0;
+            const p = pointAt(i, v);
+            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        }).join(' ');
+        polySvg += `<polygon points="${polyPts}" fill="${ds.fill}" stroke="${ds.stroke}" stroke-width="2.3" stroke-linejoin="round"/>`;
+    });
+
+    let verticesSvg = '';
+    const tooltipItems = [];
+    axes.forEach((ax, i) => {
+        const primaryVal = datasets[0]?.values[i] ?? 0;
+        const hp = pointAt(i, primaryVal || 5);
+
+        let dotsHtml = '';
+        datasets.forEach(ds => {
+            const v = ds.values[i];
+            if (v == null) return;
+            const vp = pointAt(i, v);
+            const dotCol = ds.perPointDanger && v < 6 ? '#ef4444' : ds.stroke;
+            dotsHtml += `<circle class="svg-chart-pt-halo" cx="${vp.x.toFixed(1)}" cy="${vp.y.toFixed(1)}" r="9" fill="${_hexToRgba(dotCol, 0.22)}"/>`;
+            dotsHtml += `<circle cx="${vp.x.toFixed(1)}" cy="${vp.y.toFixed(1)}" r="4.2" fill="${dotCol}" stroke="#ffffff" stroke-width="1.8"/>`;
+        });
+
+        verticesSvg += `
+            <g class="svg-chart-group" data-chart-group="${i}">
+                ${dotsHtml}
+                <circle class="svg-chart-hit" data-chart-idx="${i}" cx="${hp.x.toFixed(1)}" cy="${hp.y.toFixed(1)}" r="16"/>
+            </g>`;
+
+        tooltipItems.push({
+            x: hp.x,
+            y: hp.y,
+            tooltipHtml: ax.tooltipHtml || ''
+        });
+    });
+
+    let legendHtml = '';
+    if (showLegend && datasets.length > 1) {
+        legendHtml = `<div class="svg-radar-legend">${datasets.map(ds =>
+            `<span><i class="svg-radar-dot" style="background:${_escChartHtml(ds.stroke)}"></i>${_escChartHtml(ds.label)}</span>`
+        ).join('')}</div>`;
+    }
+
+    hostEl.innerHTML = `
+        <svg role="img" aria-label="${_escChartHtml(ariaLabel)}" viewBox="0 0 ${W} ${H}" style="${showLegend ? `height:${H}px` : ''}" preserveAspectRatio="xMidYMid meet">
+            <title>${_escChartHtml(ariaLabel)}</title>
+            ${webSvg}
+            ${spokesSvg}
+            ${polySvg}
+            ${verticesSvg}
+        </svg>
+        ${legendHtml}
+        <div class="svg-chart-tooltip" role="tooltip" hidden></div>`;
+
+    _bindSvgInteractiveTooltips(hostEl, tooltipItems, W, H);
+}
+
+function renderAllSvgCharts() {
+    if (!State.data) return;
+    renderDashChart();
+    renderSparkChart();
+    renderMedieChart();
+    renderRadarChart();
+    if (typeof _monitAndamento === 'function') _monitAndamento();
+    if (typeof _monitDist === 'function') _monitDist();
+    if (typeof currentVsBattleData !== 'undefined' && currentVsBattleData && typeof renderVsRadarChart === 'function') {
+        renderVsRadarChart(currentVsBattleData);
+    }
+}
+
+function renderChartIfNeeded(view) {
+    if (!State.data || !view) return;
+    if (view === 'dashboard') {
+        renderDashChart();
+        renderSparkChart();
+    } else if (view === 'voti') {
+        renderMedieChart();
+        renderRadarChart();
+    } else if (view === 'monitoraggio') {
+        _monitAndamento();
+        _monitDist();
+    } else if (view === 'confronta') {
+        if (typeof currentVsBattleData !== 'undefined' && currentVsBattleData) {
+            renderVsRadarChart(currentVsBattleData);
+        }
+    }
 }
 
 /**
@@ -2445,18 +2912,8 @@ function computeMediaTrendSeries(voti, range = 'all') {
 function renderDashChart() {
     if (!State.data?.voti) return;
 
-    const canvas = $('dashChart');
-    if (!canvas) return;
-    const innerWrap = canvas.parentElement;
-    if (!innerWrap) return;
-
-    if (!_isCanvasReady(canvas)) {
-        const viewEl = $('view-dashboard');
-        if (viewEl && viewEl.classList.contains('is-active')) {
-            renderChartIfNeeded('dashboard', 1);
-        }
-        return;
-    }
+    const host = $('dashChart');
+    if (!host) return;
 
     const r = State.dashRange || 'all';
     $$('.chip[data-range]').forEach(c => c.classList.toggle('active', c.dataset.range === r));
@@ -2488,28 +2945,11 @@ function renderDashChart() {
     if (series.length === 0) {
         State.charts.dash = null;
         const rangeName = r === 'q1' ? 'nel 1° Quadrimestre' : r === 'q2' ? 'nel 2° Quadrimestre' : 'registrato';
-        _setChartEmptyOverlay(canvas, `Nessun voto ${rangeName}`);
+        _setSvgEmptyState(host, `Nessun voto ${rangeName}`);
         return;
     }
 
-    _setChartEmptyOverlay(canvas, null);
-    destroyChart(canvas);
-
-    if (innerWrap.classList.contains('chart-scroll-inner')) {
-        let parentW = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
-        if (parentW <= 0) parentW = window.innerWidth - 64;
-        const minWidth = Math.max(parentW, Math.max(series.length, 3) * 60);
-        innerWrap.style.minWidth = minWidth + 'px';
-        if (innerWrap.parentElement) innerWrap.parentElement.scrollLeft = 0;
-    }
-
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--c-primary').trim() || State.accentColor || '#2563eb';
-    const ctx = canvas.getContext('2d');
-    const grad = ctx.createLinearGradient(0, 0, 0, 260);
-    grad.addColorStop(0, _hexToRgba(accent, 0.30));
-    grad.addColorStop(1, _hexToRgba(accent, 0.0));
-
-    const labels = series.map(p => p.label);
+    const accent = _getChartAccent();
     const dataNums = series.map(p => p.mediaFixed);
     const minVal = Math.min(...dataNums);
     const maxVal = Math.max(...dataNums);
@@ -2520,254 +2960,176 @@ function renderDashChart() {
         yMax = Math.min(10, yMin + 2);
         if (yMax === 10) yMin = Math.max(1, 8);
     }
+    const yStep = (yMax - yMin) <= 3 ? 0.5 : 1;
 
-    const sufficienzaLinePlugin = {
-        id: 'sufficienzaLinePlugin',
-        beforeDatasetsDraw(chart) {
-            const yScale = chart.scales?.y;
-            const chartArea = chart.chartArea;
-            if (!yScale || !chartArea) return;
-            if (6 < yScale.min || 6 > yScale.max) return;
+    const points = series.map(pt => {
+        const dateTitle = pt.dateObj.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
+        const deltaHtml = pt.delta !== null
+            ? `<span class="svg-tt-delta ${pt.delta >= 0 ? 'pos' : 'neg'}">${pt.delta >= 0 ? '+' : ''}${pt.delta.toFixed(2)}</span>`
+            : '';
+        const dayLines = pt.votiDelGiorno.map(g => {
+            const pesoStr = g.peso < 0.99 ? ` (peso ${Math.round(g.peso * 100)}%)` : '';
+            return `<div>• ${_escChartHtml(g.materia)}: <b>${_escChartHtml(g.voto)}</b>${_escChartHtml(pesoStr)}</div>`;
+        }).join('');
 
-            const yPos = yScale.getPixelForValue(6);
-            const c = chart.ctx;
-            c.save();
-            c.beginPath();
-            c.setLineDash([5, 5]);
-            c.lineWidth = 1.5;
-            c.strokeStyle = 'rgba(239, 68, 68, 0.45)';
-            c.moveTo(chartArea.left, yPos);
-            c.lineTo(chartArea.right, yPos);
-            c.stroke();
-
-            c.setLineDash([]);
-            c.fillStyle = 'rgba(239, 68, 68, 0.75)';
-            c.font = "700 10px 'Inter', system-ui, sans-serif";
-            c.textAlign = 'right';
-            c.textBaseline = 'bottom';
-            c.fillText('6.00', chartArea.right - 6, yPos - 3);
-            c.restore();
-        }
-    };
-
-    State.charts.dash = new Chart(ctx, {
-        type: 'line',
-        plugins: [sufficienzaLinePlugin],
-        data: {
-            labels,
-            datasets: [{
-                label: 'Media',
-                data: dataNums,
-                fill: true,
-                backgroundColor: grad,
-                borderColor: accent,
-                borderWidth: 2.5,
-                tension: 0.35,
-                pointRadius: series.length === 1 ? 6 : 4.5,
-                pointHoverRadius: 7,
-                pointBackgroundColor: '#fff',
-                pointBorderColor: series.length ? series.map(p => p.media < 6 ? '#ef4444' : accent) : accent,
-                pointBorderWidth: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    enabled: series.length > 0,
-                    padding: 12,
-                    cornerRadius: 10,
-                    callbacks: {
-                        title: (items) => {
-                            const i = items?.[0]?.dataIndex;
-                            const pt = series[i];
-                            if (!pt) return '';
-                            return pt.dateObj.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
-                        },
-                        label: (item) => {
-                            const pt = series[item.dataIndex];
-                            if (!pt) return '';
-                            let txt = `Media: ${pt.media.toFixed(2)}`;
-                            if (pt.delta !== null) {
-                                txt += ` (${pt.delta >= 0 ? '+' : ''}${pt.delta.toFixed(2)})`;
-                            }
-                            return txt;
-                        },
-                        afterBody: (items) => {
-                            const i = items?.[0]?.dataIndex;
-                            const pt = series[i];
-                            if (!pt) return [];
-                            const lines = pt.votiDelGiorno.map(g => {
-                                const pesoStr = g.peso < 0.99 ? ` (peso ${Math.round(g.peso * 100)}%)` : '';
-                                return `• ${g.materia}: ${g.voto}${pesoStr}`;
-                            });
-                            lines.push(`Voti considerati: ${pt.totaleVotiFinora}`);
-                            return lines;
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    min: yMin,
-                    max: yMax,
-                    grid: { color: gridColor() },
-                    border: { dash: [4, 4] },
-                    ticks: {
-                        color: '#8b8b9e',
-                        font: { size: 10 },
-                        callback: v => Number(v).toFixed(1)
-                    }
-                },
-                x: {
-                    grid: { display: false },
-                    ticks: {
-                        color: '#8b8b9e',
-                        font: { size: 10, weight: '700' },
-                        autoSkip: false,
-                        maxRotation: 0,
-                        padding: 12
-                    }
-                }
-            }
-        }
+        return {
+            label: pt.label,
+            value: pt.mediaFixed,
+            pointColor: pt.media < 6 ? '#ef4444' : accent,
+            tooltipHtml: `
+                <div class="svg-tt-title">${_escChartHtml(dateTitle)}</div>
+                <div class="svg-tt-main"><span>Media: ${pt.media.toFixed(2)}</span>${deltaHtml}</div>
+                <div class="svg-tt-lines">${dayLines}</div>
+                <div class="svg-tt-foot">Voti considerati: ${pt.totaleVotiFinora}</div>`
+        };
     });
+
+    _renderSvgLineChart(host, {
+        points,
+        yMin,
+        yMax,
+        yStep,
+        accent,
+        thresholdY: 6,
+        thresholdLabel: '6.00',
+        defaultH: 250,
+        pxPerPoint: 62,
+        ariaLabel: 'Grafico andamento media ponderata',
+        yFormat: v => Number(v).toFixed(1)
+    });
+    State.charts.dash = true;
 }
 
 function renderSparkChart() {
     if (!State.data?.voti) return;
 
-    const canvas = $('sparkMedia');
-    if (!canvas) return;
-
-    destroyChart(canvas);
+    const host = $('sparkMedia');
+    if (!host) return;
 
     const series = computeMediaTrendSeries(State.data.voti, 'all');
     let nums = series.map(p => p.mediaFixed).slice(-12);
-    if (!nums.length) return;
+    if (!nums.length) {
+        host.innerHTML = '';
+        return;
+    }
     if (nums.length === 1) nums = [nums[0], nums[0]];
 
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--c-primary').trim() || State.accentColor || '#2563eb';
-    const ctx = canvas.getContext('2d');
-    State.charts.spark = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: nums.map((_, i) => i),
-            datasets: [{ data: nums, borderColor: _hexToRgba(accent, 0.7), borderWidth: 2, pointRadius: 0, tension: 0.4 }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: false,
-            plugins: { legend: { display: false } },
-            scales: { x: { display: false }, y: { display: false } }
-        }
-    });
+    const accent = _getChartAccent();
+    const minV = Math.min(...nums) - 0.3;
+    const maxV = Math.max(...nums) + 0.3;
+    const span = Math.max(0.5, maxV - minV);
+    const W = 100;
+    const H = 50;
+
+    const pts = nums.map((v, i) => ({
+        x: (i / (nums.length - 1)) * (W - 6) + 3,
+        y: H - 6 - ((v - minV) / span) * (H - 14)
+    }));
+    const lineD = _buildMonotonePath(pts);
+    const gradId = `sparkGrad_${++_svgGradSeq}`;
+    const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z`;
+
+    host.innerHTML = `
+        <svg aria-hidden="true" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+            <defs>
+                <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="${accent}" stop-opacity="0.32"/>
+                    <stop offset="100%" stop-color="${accent}" stop-opacity="0"/>
+                </linearGradient>
+            </defs>
+            <path d="${areaD}" fill="url(#${gradId})"/>
+            <path d="${lineD}" fill="none" stroke="${_hexToRgba(accent, 0.85)}" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>`;
+    State.charts.spark = true;
 }
 
 function renderMedieChart() {
     if (!State.data?.voti) return;
-    const canvas = $('materieChart');
-    if (!canvas) return;
-    const innerWrap = canvas.parentElement;
-    if (!innerWrap) return;
-    if (!_isCanvasReady(canvas)) return;
+    const host = $('materieChart');
+    if (!host) return;
 
     const selectedMat = $('filter-materia')?.value || 'all';
     const map = buildMaterieMap(State.data.voti);
-    const entries = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
+    const entries = Object.entries(map).sort((a, b) => a[0].localeCompare(b[0]));
 
     if (!entries.length) {
         State.charts.medie = null;
-        _setChartEmptyOverlay(canvas, 'Nessun voto disponibile per calcolare le medie');
+        _setSvgEmptyState(host, 'Nessun voto disponibile per calcolare le medie', 'fa-solid fa-chart-column');
         return;
     }
 
-    _setChartEmptyOverlay(canvas, null);
-    destroyChart(canvas);
-
-    const labels = entries.map(([k]) => truncate(k, 12));
-    const medie  = entries.map(([,v]) => Number(v.media.toFixed(2)));
-    const colors = entries.map(([k, v]) => {
-        const base = v.media >= 6 ? '#2563eb' : '#ef4444';
-        if (selectedMat !== 'all' && k !== selectedMat) {
-            return v.media >= 6 ? 'rgba(37, 99, 235, 0.25)' : 'rgba(239, 68, 68, 0.25)';
-        }
-        return base;
+    const accent = _getChartAccent();
+    const bars = entries.map(([mat, info]) => {
+        const m = Number(info.media.toFixed(2));
+        const isDimmed = selectedMat !== 'all' && mat !== selectedMat;
+        const color = info.media >= 6 ? accent : '#ef4444';
+        return {
+            label: truncate(mat, 11),
+            value: m,
+            displayValue: info.media.toFixed(2),
+            color,
+            opacity: isDimmed ? 0.25 : 1,
+            tooltipHtml: `
+                <div class="svg-tt-title">${_escChartHtml(mat)}</div>
+                <div class="svg-tt-main">Media: ${info.media.toFixed(2)}</div>
+                <div class="svg-tt-foot">${info.count} vot${info.count === 1 ? 'o' : 'i'} registrat${info.count === 1 ? 'o' : 'i'}</div>`
+        };
     });
 
-    if (innerWrap.classList.contains('chart-scroll-inner')) {
-        let pWidth = innerWrap.parentElement?.clientWidth || window.innerWidth - 64;
-        if (pWidth <= 0) pWidth = window.innerWidth - 64;
-        const minWidth = Math.max(pWidth, Math.max(labels.length, 3) * 60);
-        innerWrap.style.minWidth = minWidth + 'px';
-    }
-    const ctx = canvas.getContext('2d');
-    State.charts.medie = new Chart(ctx, {
-        type: 'bar',
-        data: { labels, datasets:[{ data: medie, backgroundColor: colors, borderRadius:8, barPercentage:.65 }] },
-        options: {
-            responsive:true, maintainAspectRatio:false,
-            plugins: { legend:{display:false}, tooltip:{ padding:10, cornerRadius:10 } },
-            scales: {
-                y: { min:0, max:10, grid:{ color: gridColor() }, border:{ dash:[4,4] }, ticks: { color: '#8b8b9e', font: { size: 11 } } },
-                x: { grid:{ display:false }, ticks: { color: '#8b8b9e', font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: window.innerWidth < 480 ? 6 : 12 } }
-            }
-        }
+    _renderSvgBarChart(host, {
+        bars,
+        yMax: 10,
+        yStep: 2,
+        thresholdY: 6,
+        defaultH: 280,
+        pxPerBar: 62,
+        showTopValues: true,
+        ariaLabel: 'Grafico media per materia',
+        yFormat: v => String(v)
     });
+    State.charts.medie = true;
 }
 
 function renderRadarChart() {
     if (!State.data?.voti) return;
-    const canvas = $('radarChart');
-    if (!canvas) return;
-    const parent = canvas.parentElement;
-    if (!parent) return;
-    if (!_isCanvasReady(canvas)) return;
+    const host = $('radarChart');
+    if (!host) return;
 
     const map = buildMaterieMap(State.data.voti);
     const entries = Object.entries(map).slice(0, 8);
     if (entries.length < 3) {
         State.charts.radar = null;
-        _setChartEmptyOverlay(canvas, entries.length === 0 ? 'Nessun voto disponibile' : 'Servono almeno 3 materie con voti per il grafico radar');
+        _setSvgEmptyState(
+            host,
+            entries.length === 0 ? 'Nessun voto disponibile' : 'Servono almeno 3 materie con voti per il grafico radar',
+            'fa-solid fa-chart-pie'
+        );
         return;
     }
 
-    _setChartEmptyOverlay(canvas, null);
-    destroyChart(canvas);
+    const accent = _getChartAccent();
+    const axes = entries.map(([mat, info]) => ({
+        shortLabel: truncate(mat, 12),
+        tooltipHtml: `
+            <div class="svg-tt-title">${_escChartHtml(mat)}</div>
+            <div class="svg-tt-main">Media: ${info.media.toFixed(2)}</div>
+            <div class="svg-tt-foot">${info.count} vot${info.count === 1 ? 'o' : 'i'}</div>`
+    }));
 
-    const labels = entries.map(([k]) => truncate(k, 12));
-    const medie  = entries.map(([,v]) => v.media);
-
-    const ctx = canvas.getContext('2d');
-    State.charts.radar = new Chart(ctx, {
-        type: 'radar',
-        data: {
-            labels,
-            datasets: [{
-                data: medie, fill: true,
-                backgroundColor: 'rgba(37,99,235,.2)',
-                borderColor: '#2563eb', pointBackgroundColor: '#2563eb',
-                borderWidth: 2, pointRadius: 4
-            }]
-        },
-        options: {
-            responsive:true, maintainAspectRatio:false,
-            plugins: { legend:{display:false} },
-            scales: {
-                r: {
-                    min: 0, max: 10,
-                    grid: { color: gridColor() },
-                    angleLines: { color: gridColor() },
-                    pointLabels: { color: '#8b8b9e', font: { size: 10 } },
-                    ticks: { backdropColor: 'transparent', color: '#8b8b9e', font: { size: 10 } }
-                }
-            }
-        }
+    _renderSvgRadarChart(host, {
+        axes,
+        datasets: [{
+            label: 'Rendimento',
+            values: entries.map(([, v]) => Number(v.media.toFixed(2))),
+            fill: _hexToRgba(accent, 0.22),
+            stroke: accent,
+            perPointDanger: true
+        }],
+        defaultH: 286,
+        showLegend: false,
+        ariaLabel: 'Grafico radar rendimento materie'
     });
+    State.charts.radar = true;
 }
 
 $('filter-materia').addEventListener('change', e => {
@@ -2775,23 +3137,20 @@ $('filter-materia').addEventListener('change', e => {
     $$('#voti-body tr').forEach(r => {
         r.style.display = (val === 'all' || r.dataset.materia === val) ? '' : 'none';
     });
-
-    const chartsLayout = $('voti-charts-layout');
-    if (chartsLayout && chartsLayout.style.display !== 'none' && getComputedStyle(chartsLayout).display !== 'none') {
-        renderChartIfNeeded('voti');
-    }
+    renderMedieChart();
+    renderRadarChart();
 });
 
 $('sort-voti').addEventListener('click', function() {
     if (!State.sortDir || State.sortDir === 'date-desc') {
         State.sortDir = 'voto-asc';
-        this.innerHTML = '<i class="fa-solid fa-arrow-up-1-9"></i> Crescente';
+        this.innerHTML = '<i class="fa-solid fa-arrow-up-1-9" aria-hidden="true"></i> Crescente';
     } else if (State.sortDir === 'voto-asc') {
         State.sortDir = 'voto-desc';
-        this.innerHTML = '<i class="fa-solid fa-arrow-down-9-1"></i> Decrescente';
+        this.innerHTML = '<i class="fa-solid fa-arrow-down-9-1" aria-hidden="true"></i> Decrescente';
     } else {
         State.sortDir = 'date-desc';
-        this.innerHTML = '<i class="fa-solid fa-calendar-days"></i> Per Data';
+        this.innerHTML = '<i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Per Data';
     }
 
     const sorted = [...State.data.voti].sort((a,b) => {
@@ -2810,11 +3169,8 @@ $('sort-voti').addEventListener('click', function() {
         renderVotiTable(sorted); 
         tbody.style.opacity = '1'; 
         $('filter-materia').value = 'all';
-        
-        const chartsLayout = $('voti-charts-layout');
-        if (chartsLayout && chartsLayout.style.display !== 'none' && getComputedStyle(chartsLayout).display !== 'none') {
-            renderChartIfNeeded('voti');
-        }
+        renderMedieChart();
+        renderRadarChart();
     }, 250);
 });
 
@@ -3562,12 +3918,15 @@ function setupChartListeners() {
             if (isHidden) {
                 votiChartsLayout.style.display = 'grid';
                 toggleVotiBtn.classList.add('active');
-                toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie"></i> Nascondi Grafici';
-                renderChartIfNeeded('voti');
+                toggleVotiBtn.setAttribute('aria-pressed', 'true');
+                toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Nascondi Grafici';
+                renderMedieChart();
+                renderRadarChart();
             } else {
                 votiChartsLayout.style.display = 'none';
                 toggleVotiBtn.classList.remove('active');
-                toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie"></i> Grafici';
+                toggleVotiBtn.setAttribute('aria-pressed', 'false');
+                toggleVotiBtn.innerHTML = '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Grafici';
             }
         });
     }
@@ -3575,76 +3934,17 @@ function setupChartListeners() {
 
 setupChartListeners();
 
-function _resizeExistingChartsInView(viewId) {
-    if (viewId === 'dashboard') {
-        if (State.charts.dash) State.charts.dash.resize();
-        else renderChartIfNeeded('dashboard');
-        if (State.charts.spark) State.charts.spark.resize();
-    } else if (viewId === 'voti') {
-        const chartsLayout = $('voti-charts-layout');
-        if (!chartsLayout || chartsLayout.style.display === 'none' || getComputedStyle(chartsLayout).display === 'none') return;
-        if (State.charts.medie) State.charts.medie.resize();
-        else renderChartIfNeeded('voti');
-        if (State.charts.radar) State.charts.radar.resize();
-    } else if (viewId === 'monitoraggio') {
-        if (monitAndChart) monitAndChart.resize();
-        else renderChartIfNeeded('monitoraggio');
-        if (monitDistChart) monitDistChart.resize();
-    } else if (viewId === 'confronta') {
-        if (typeof vsRadarChartInstance !== 'undefined' && vsRadarChartInstance) {
-            vsRadarChartInstance.resize();
-        }
-    }
-}
-
-function initChartObservers() {
-    const viewsWithCharts = ['dashboard', 'voti', 'monitoraggio'];
-    const lastWidths = {};
-
-    const observer = new ResizeObserver(entries => {
-        for (const entry of entries) {
-            const width = Math.round(entry.contentRect.width);
-            const height = Math.round(entry.contentRect.height);
-            const viewId = entry.target.id.replace('view-', '');
-            const prevW = lastWidths[viewId] || 0;
-            lastWidths[viewId] = width;
-
-            // Ignora variazioni della sola altezza (es. filtraggio tabella o barra indirizzi mobile)
-            if (width <= 0 || height <= 0) continue;
-            if (prevW > 0 && Math.abs(width - prevW) <= 2) continue;
-
-            if (window['_chartTimeout_' + viewId]) {
-                clearTimeout(window['_chartTimeout_' + viewId]);
-            }
-            window['_chartTimeout_' + viewId] = setTimeout(() => {
-                if (!State.data) return;
-                if (prevW === 0) {
-                    renderChartIfNeeded(viewId);
-                } else {
-                    _resizeExistingChartsInView(viewId);
-                }
-            }, 80);
-        }
-    });
-
-    viewsWithCharts.forEach(id => {
-        const el = $('view-' + id);
-        if (el) observer.observe(el);
-    });
-}
-initChartObservers();
-
 let _lastWindowWidth = window.innerWidth;
 window.addEventListener('resize', () => {
     if (!State.data) return;
-    if (Math.abs(window.innerWidth - _lastWindowWidth) < 2) return;
+    if (Math.abs(window.innerWidth - _lastWindowWidth) < 4) return;
     _lastWindowWidth = window.innerWidth;
     clearTimeout(window._chartResizeTimeout);
     window._chartResizeTimeout = setTimeout(() => {
         const activeLink = document.querySelector('.sb-link.is-active, .bn-item.is-active');
         const currentView = activeLink ? activeLink.dataset.view : 'dashboard';
-        _resizeExistingChartsInView(currentView);
-    }, 150);
+        renderChartIfNeeded(currentView);
+    }, 120);
 });
 
 let recapInterval;
@@ -4309,9 +4609,8 @@ function populateMonitoraggio(voti) {
     _monitKPIs();
     _monitInsufficienze();
     _monitRanking();
-    if ($('view-monitoraggio')?.classList.contains('is-active')) {
-        renderChartIfNeeded('monitoraggio');
-    }
+    _monitAndamento();
+    _monitDist();
     _monitStorico();
 
     
@@ -4465,15 +4764,13 @@ function _monitRanking() {
 }
 
 function _monitAndamento() {
-    const canvas = $('monitAndamentoChart');
-    if (!canvas) return;
-    if (!_isCanvasReady(canvas)) return;
+    const host = $('monitAndamentoChart');
+    if (!host) return;
 
     const materia = $('monit-chart-materia')?.value;
     const vs = materia
         ? monitVotiData.filter(v => v.materia === materia).sort((a, b) => parseDateIT(a.data) - parseDateIT(b.data))
         : [];
-    const labels = vs.map(v => formatDate(v.data));
     const data = vs.map(v => parseVoto(v.voto));
     const avg = data.length ? data.reduce((a, b) => a + b, 0) / data.length : 0;
 
@@ -4488,36 +4785,45 @@ function _monitAndamento() {
 
     if (!data.length) {
         monitAndChart = null;
-        _setChartEmptyOverlay(canvas, 'Nessun voto registrato nel periodo selezionato');
+        _setSvgEmptyState(host, 'Nessun voto registrato nel periodo selezionato');
         return;
     }
 
-    _setChartEmptyOverlay(canvas, null);
-    destroyChart(canvas);
-    const ctx = canvas.getContext('2d');
-    const grad = ctx.createLinearGradient(0, 0, 0, 240);
-    grad.addColorStop(0, 'rgba(37,99,235,.3)'); grad.addColorStop(1, 'rgba(37,99,235,0)');
-    monitAndChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels,
-            datasets: [
-                { data, fill: true, backgroundColor: grad, borderColor: '#2563eb', borderWidth: 2.5, tension: .4, pointRadius: 5, pointBackgroundColor: '#fff', pointBorderColor: '#2563eb', pointHoverRadius: 8 },
-                { data: Array(data.length).fill(avg), borderColor: 'rgba(239,68,68,.5)', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, fill: false, label: 'Media' }
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { display: false }, tooltip: { padding: 12, cornerRadius: 10, callbacks: { title: c => (labels[c[0].dataIndex] || '') + ' — ' + materia } } },
-            scales: { y: { min: 2, max: 10, grid: { color: gridColor() }, border: { dash: [4, 4] }, ticks: { color: '#8b8b9e', font: { size: 10 } } }, x: { grid: { display: false }, ticks: { color: '#8b8b9e', font: { size: 10 }, maxRotation: 0 } } }
-        }
+    const accent = _getChartAccent();
+    const points = vs.map((v, idx) => {
+        const num = data[idx];
+        const tipoLine = v.tipo ? `<div class="svg-tt-lines"><div>Tipo: ${_escChartHtml(v.tipo)}</div></div>` : '';
+        return {
+            label: formatDate(v.data),
+            value: num,
+            pointColor: num < 6 ? '#ef4444' : accent,
+            tooltipHtml: `
+                <div class="svg-tt-title">${_escChartHtml(formatDate(v.data))} — ${_escChartHtml(materia || '')}</div>
+                <div class="svg-tt-main">Voto: ${_escChartHtml(v.voto)}</div>
+                ${tipoLine}
+                <div class="svg-tt-foot">Media materia: ${avg.toFixed(2)}</div>`
+        };
     });
+
+    _renderSvgLineChart(host, {
+        points,
+        yMin: 2,
+        yMax: 10,
+        yStep: 2,
+        accent,
+        thresholdY: Number(avg.toFixed(2)),
+        thresholdLabel: `Media ${avg.toFixed(2)}`,
+        defaultH: 205,
+        pxPerPoint: 56,
+        ariaLabel: `Grafico andamento voti ${materia || ''}`,
+        yFormat: v => String(v)
+    });
+    monitAndChart = true;
 }
 
 function _monitDist() {
-    const canvas = $('monitDistChart');
-    if (!canvas) return;
-    if (!_isCanvasReady(canvas)) return;
+    const host = $('monitDistChart');
+    if (!host) return;
 
     const sel = $('monit-dist-materia')?.value || 'all';
     const vs = sel === 'all' ? monitVotiData : monitVotiData.filter(v => v.materia === sel);
@@ -4544,20 +4850,41 @@ function _monitDist() {
 
     if (!vs.length) {
         monitDistChart = null;
-        _setChartEmptyOverlay(canvas, 'Nessun voto registrato nel periodo selezionato');
+        _setSvgEmptyState(host, 'Nessun voto registrato nel periodo selezionato', 'fa-solid fa-chart-bar');
         return;
     }
 
-    _setChartEmptyOverlay(canvas, null);
-    destroyChart(canvas);
-    monitDistChart = new Chart(canvas.getContext('2d'), {
-        type: 'bar',
-        data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 8, barPercentage: .65 }] },
-        options: {
-            responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-            scales: { y: { min: 0, beginAtZero: true, grid: { color: gridColor() }, ticks: { color: '#8b8b9e', stepSize: 1 } }, x: { grid: { display: false }, ticks: { color: '#8b8b9e' } } }
-        }
+    const maxCount = Math.max(4, ...data);
+    const yStep = maxCount <= 6 ? 1 : Math.ceil(maxCount / 4);
+    const yMax = Math.ceil(maxCount / yStep) * yStep;
+
+    const bars = labels.map((lbl, i) => {
+        const cnt = data[i];
+        const pct = vs.length ? Math.round((cnt / vs.length) * 100) : 0;
+        return {
+            label: lbl,
+            value: cnt,
+            displayValue: String(cnt),
+            color: colors[i],
+            tooltipHtml: `
+                <div class="svg-tt-title">Fascia ${_escChartHtml(lbl)}</div>
+                <div class="svg-tt-main">${cnt} vot${cnt === 1 ? 'o' : 'i'} (${pct}%)</div>
+                <div class="svg-tt-foot">${sel === 'all' ? 'Tutte le materie' : _escChartHtml(sel)}</div>`
+        };
     });
+
+    _renderSvgBarChart(host, {
+        bars,
+        yMax,
+        yStep,
+        thresholdY: null,
+        defaultH: 168,
+        pxPerBar: 54,
+        showTopValues: true,
+        ariaLabel: 'Grafico distribuzione voti',
+        yFormat: v => String(Math.round(v))
+    });
+    monitDistChart = true;
 }
 
 function _monitStorico() {
@@ -5053,74 +5380,59 @@ function renderVsBattle(data) {
 }
 
 function renderVsRadarChart(data) {
-    const canvas = $('vsRadarChart');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const host = $('vsRadarChart');
+    if (!host || !data) return;
 
-    if (vsRadarChartInstance) {
-        vsRadarChartInstance.destroy();
-        vsRadarChartInstance = null;
-    }
-
-    const myM = data.me.medie_materie || {};
-    const frM = data.friend.medie_materie || {};
+    const myM = data.me?.medie_materie || {};
+    const frM = data.friend?.medie_materie || {};
     const allSubs = Array.from(new Set([...Object.keys(myM), ...Object.keys(frM)])).slice(0, 10);
 
-    if (allSubs.length === 0) return;
+    if (allSubs.length < 3) {
+        vsRadarChartInstance = null;
+        _setSvgEmptyState(
+            host,
+            allSubs.length === 0 ? 'Nessuna materia in comune da confrontare' : 'Servono almeno 3 materie per il radar comparativo',
+            'fa-solid fa-chart-pie'
+        );
+        return;
+    }
 
-    const myData = allSubs.map(s => myM[s] !== undefined ? myM[s] : null);
-    const frData = allSubs.map(s => frM[s] !== undefined ? frM[s] : null);
-
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const txtColor = isLight ? '#334155' : '#94a3b8';
-    const gridColor = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.07)';
-
-    vsRadarChartInstance = new Chart(ctx, {
-        type: 'radar',
-        data: {
-            labels: allSubs.map(s => s.length > 12 ? s.substring(0, 10) + '…' : s),
-            datasets: [
-                {
-                    label: 'Tu',
-                    data: myData,
-                    backgroundColor: 'rgba(37, 99, 235, 0.25)',
-                    borderColor: '#2563eb',
-                    pointBackgroundColor: '#2563eb',
-                    pointBorderColor: '#ffffff',
-                    borderWidth: 2.5
-                },
-                {
-                    label: data.friend.name || 'Amico',
-                    data: frData,
-                    backgroundColor: 'rgba(168, 85, 247, 0.25)',
-                    borderColor: '#a855f7',
-                    pointBackgroundColor: '#a855f7',
-                    pointBorderColor: '#ffffff',
-                    borderWidth: 2.5
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                r: {
-                    min: 0,
-                    max: 10,
-                    ticks: { stepSize: 2, color: txtColor, backdropColor: 'transparent', font: { size: 9 } },
-                    grid: { color: gridColor },
-                    angleLines: { color: gridColor },
-                    pointLabels: { color: txtColor, font: { size: 11, weight: 'bold' } }
-                }
-            },
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: { color: txtColor, font: { weight: 'bold', size: 12 }, padding: 14 }
-                }
-            }
-        }
+    const frName = data.friend?.name || 'Amico';
+    const axes = allSubs.map(sub => {
+        const mv = myM[sub] !== undefined ? Number(myM[sub]).toFixed(2) : '—';
+        const fv = frM[sub] !== undefined ? Number(frM[sub]).toFixed(2) : '—';
+        return {
+            shortLabel: sub.length > 12 ? sub.substring(0, 10) + '…' : sub,
+            tooltipHtml: `
+                <div class="svg-tt-title">${_escChartHtml(sub)}</div>
+                <div class="svg-tt-lines" style="margin-top:2px;border-top:none;padding-top:0">
+                    <div><span style="color:#60a5fa">●</span> Tu: <b>${mv}</b></div>
+                    <div><span style="color:#c084fc">●</span> ${_escChartHtml(frName)}: <b>${fv}</b></div>
+                </div>`
+        };
     });
+
+    _renderSvgRadarChart(host, {
+        axes,
+        datasets: [
+            {
+                label: 'Tu',
+                values: allSubs.map(s => myM[s] !== undefined ? Number(myM[s]) : null),
+                fill: 'rgba(37, 99, 235, 0.24)',
+                stroke: '#2563eb'
+            },
+            {
+                label: frName,
+                values: allSubs.map(s => frM[s] !== undefined ? Number(frM[s]) : null),
+                fill: 'rgba(168, 85, 247, 0.24)',
+                stroke: '#a855f7'
+            }
+        ],
+        defaultH: 320,
+        showLegend: true,
+        ariaLabel: 'Radar di confronto medie 1 vs 1'
+    });
+    vsRadarChartInstance = true;
 }
 
 function renderVsSubjectRows(data) {
@@ -5189,10 +5501,10 @@ window.resetBattle = function() {
     const friendInput = $('friend-code-input');
     const errEl = $('compare-error');
 
-    if (vsRadarChartInstance) {
-        vsRadarChartInstance.destroy();
-        vsRadarChartInstance = null;
-    }
+    vsRadarChartInstance = null;
+    currentVsBattleData = null;
+    const vsHost = $('vsRadarChart');
+    if (vsHost) vsHost.innerHTML = '';
 
     if (battleArena) battleArena.style.display = 'none';
     if (setupInputs) setupInputs.style.display = 'grid';

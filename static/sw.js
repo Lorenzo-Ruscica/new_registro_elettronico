@@ -124,9 +124,9 @@ self.addEventListener('fetch', event => {
           }
           return networkRes;
         })
-        .catch(() => cached);
+        .catch(async () => cached || cache.match(url.pathname));
 
-      // Usa la cache subito se disponibile, aggiorna in background
+      // Usa la cache subito se corrisponde esattamente alla build corrente (?v=...), altrimenti scarica la nuova build
       return cached || networkFetch;
     })()
   );

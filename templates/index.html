@@ -35,17 +35,16 @@
         window.APP_VERSION = "{{ app_version }}";
         window.APP_BUILD_ID = "{{ build_id }}";
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
-    <script src="{{ url_for('static', filename='libs/JsBarcode.all.min.js') }}"></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}">
+    <script src="{{ url_for('static', filename='libs/JsBarcode.all.min.js') }}?v={{ build_id }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}?v={{ build_id }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}?v={{ build_id }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}?v={{ build_id }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}?v={{ build_id }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}?v={{ build_id }}">
     
     
     <script>
@@ -425,7 +424,7 @@
                             <div class="kpi-val" id="dash-media">—</div>
                             <div class="kpi-label">Media Generale</div>
                         </div>
-                        <div class="kpi-sparkline"><canvas id="sparkMedia"></canvas></div>
+                        <div class="kpi-sparkline"><div id="sparkMedia" class="svg-spark-host" aria-hidden="true"></div></div>
                     </div>
                     <div class="kpi-card accent-danger">
                         <div class="kpi-icon"><i class="fa-solid fa-user-xmark"></i></div>
@@ -505,7 +504,7 @@
                                 <button class="chip" data-range="q2" title="Febbraio – Giugno">2° Quadrimestre</button>
                             </div>
                         </div>
-                        <div class="chart-wrap"><div class="chart-scroll-inner"><canvas id="dashChart"></canvas></div></div>
+                        <div class="chart-wrap" tabindex="0" role="region" aria-label="Grafico andamento media"><div class="chart-scroll-inner"><div id="dashChart" class="svg-chart-host"></div></div></div>
                     </div>
                     <div class="card">
                         <div class="card-header"><h3>Prossimi Impegni</h3></div>
@@ -706,7 +705,7 @@
                             </div>
                         </div>
                         <div class="vs-radar-container">
-                            <canvas id="vsRadarChart"></canvas>
+                            <div id="vsRadarChart" class="svg-chart-host"></div>
                         </div>
                     </div>
 
@@ -843,19 +842,19 @@
                         <select id="filter-materia" class="styled-select"><option value="all">Tutte le materie</option></select>
                     </div>
                     <div class="btn-group">
-                        <button class="btn-pill" id="btn-toggle-voti-charts" title="Mostra o nascondi i grafici"><i class="fa-solid fa-chart-pie"></i> Grafici</button>
-                        <button class="btn-pill" id="sort-voti"><i class="fa-solid fa-sort"></i> Per Data</button>
+                        <button class="btn-pill" id="btn-toggle-voti-charts" aria-pressed="false" title="Mostra o nascondi i grafici"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Grafici</button>
+                        <button class="btn-pill" id="sort-voti"><i class="fa-solid fa-sort" aria-hidden="true"></i> Per Data</button>
                     </div>
                 </div>
 
                 <div class="voti-layout" id="voti-charts-layout" style="display: none;">
                     <div class="card chart-voti-card">
                         <div class="card-header"><h3>Media per Materia</h3></div>
-                        <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="materieChart"></canvas></div></div>
+                        <div class="chart-wrap-tall" tabindex="0" role="region" aria-label="Grafico media per materia"><div class="chart-scroll-inner"><div id="materieChart" class="svg-chart-host"></div></div></div>
                     </div>
                     <div class="card radar-card">
                         <div class="card-header"><h3>Analisi Rendimento Materie</h3></div>
-                        <div class="chart-wrap-tall"><div class="chart-scroll-inner"><canvas id="radarChart"></canvas></div></div>
+                        <div class="chart-wrap-tall"><div class="chart-scroll-inner"><div id="radarChart" class="svg-chart-host"></div></div></div>
                     </div>
                 </div>
 
@@ -2148,10 +2147,10 @@
                     
                     <div class="card">
                         <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                            <h3><i class="fa-solid fa-chart-line" style="color:var(--c-primary);"></i> Andamento Voti</h3>
-                            <select id="monit-chart-materia" class="styled-select" style="min-width:150px; font-size:0.85rem;"></select>
+                            <h3><i class="fa-solid fa-chart-line" style="color:var(--c-primary);" aria-hidden="true"></i> Andamento Voti</h3>
+                            <select id="monit-chart-materia" class="styled-select" aria-label="Seleziona materia per andamento voti" style="min-width:150px; font-size:0.85rem;"></select>
                         </div>
-                        <div style="padding:16px; height:240px; position:relative;"><canvas id="monitAndamentoChart"></canvas></div>
+                        <div class="monit-chart-wrap" tabindex="0" role="region" aria-label="Grafico andamento voti materia"><div class="chart-scroll-inner"><div id="monitAndamentoChart" class="svg-chart-host"></div></div></div>
                         <div id="monit-chart-stats" style="display:flex; border-top:1px solid var(--c-border);"></div>
                     </div>
 
@@ -2160,12 +2159,12 @@
                 
                 <div class="card">
                     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <h3><i class="fa-solid fa-chart-bar" style="color:var(--c-primary);"></i> Distribuzione Voti</h3>
-                        <select id="monit-dist-materia" class="styled-select" style="min-width:160px; font-size:0.85rem;">
+                        <h3><i class="fa-solid fa-chart-bar" style="color:var(--c-primary);" aria-hidden="true"></i> Distribuzione Voti</h3>
+                        <select id="monit-dist-materia" class="styled-select" aria-label="Seleziona materia per distribuzione voti" style="min-width:160px; font-size:0.85rem;">
                             <option value="all">Tutte le materie</option>
                         </select>
                     </div>
-                    <div style="padding:16px; height:200px; position:relative;"><canvas id="monitDistChart"></canvas></div>
+                    <div class="monit-chart-wrap monit-chart-wrap-sm"><div class="chart-scroll-inner"><div id="monitDistChart" class="svg-chart-host"></div></div></div>
                     <div id="monit-dist-stats" style="display:flex; border-top:1px solid var(--c-border);"></div>
                 </div>
 
@@ -3115,7 +3114,7 @@
 
 <div class="sidebar-overlay" id="sidebar-overlay"></div>
 
-<script src="{{ url_for('static', filename='script.js') }}"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}"></script>
 <script>
 // ── Gestione Intelligente Aggiornamenti (Solo su nuovo push/build) ──────────
 (function initVersionManager() {
