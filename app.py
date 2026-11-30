@@ -225,8 +225,23 @@ DEFAULT_NOTIFY_PREFS = {
     "agenda": True,
     "notizie": True,
     "assenze": True,
-    "note": True
+    "note": True,
+    "prompt_dismissed": False,
+    "prompt_accepted": False,
 }
+
+NOTIFY_PREF_BOOL_KEYS = (
+    "all",
+    "voti",
+    "compiti",
+    "argomenti",
+    "agenda",
+    "notizie",
+    "assenze",
+    "note",
+    "prompt_dismissed",
+    "prompt_accepted",
+)
 
 def get_user_notify_prefs(user_hash: str) -> dict:
     if not user_hash:
@@ -1098,12 +1113,14 @@ def user_notify_preferences():
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
 
     if request.method == "POST":
-        data = request.json or {}
+        data = request.get_json(silent=True) or {}
         prefs = get_user_notify_prefs(user_hash)
-        for k in ("all", "voti", "compiti", "argomenti", "agenda", "notizie", "assenze", "note"):
+        for k in NOTIFY_PREF_BOOL_KEYS:
             if k in data:
                 prefs[k] = bool(data[k])
         save_user_notify_prefs(user_hash, prefs)
+        if user in GLOBAL_CACHE and isinstance(GLOBAL_CACHE[user], dict):
+            GLOBAL_CACHE[user]["notify_prefs"] = dict(prefs)
         return jsonify({"success": True, "preferences": prefs})
 
     prefs = get_user_notify_prefs(user_hash)
@@ -1164,6 +1181,7 @@ def login():
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
+            "notify_prefs": get_user_notify_prefs(user_hash),
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": None,
@@ -1178,14 +1196,18 @@ def login():
         session.permanent = True
         session['user'] = user
         session['password'] = password
+        user_np = get_user_notify_prefs(user_hash)
+        cached_copy = {k: v for k, v in cached_data.items() if k != "_content_hash"}
+        cached_copy["notify_prefs"] = user_np
         GLOBAL_CACHE[user] = cached_data
         resp_obj = {
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
+            "notify_prefs": user_np,
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
-            "data": cached_data,
+            "data": cached_copy,
         }
         if is_admin_owner_hash(user_hash):
             resp_obj["_adm"] = 1
@@ -1227,10 +1249,15 @@ def login():
                 response_cached["badge"] = badge_copy
             GLOBAL_CACHE[user] = response_cached
 
+        user_np = get_user_notify_prefs(user_hash)
+        if isinstance(response_cached, dict):
+            response_cached = {k: v for k, v in response_cached.items() if k != "_content_hash"}
+            response_cached["notify_prefs"] = user_np
         resp_obj = {
             "success": True,
             "message": "Login effettuato!",
             "user_hash": user_hash,
+            "notify_prefs": user_np,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": response_cached if response_cached else None,
         }
@@ -1276,6 +1303,7 @@ def get_all_data():
         response_data["source"] = "database"
         response_data["last_sync"] = last_sync
         response_data["user_hash"] = user_hash
+        response_data["notify_prefs"] = get_user_notify_prefs(user_hash)
         if is_admin_owner_hash(user_hash):
             response_data["_adm"] = 1
         response_data["is_stale"] = not is_fresh
@@ -1322,6 +1350,7 @@ def get_all_data():
     response_data["source"] = "live_sync"
     response_data["last_sync"] = now
     response_data["user_hash"] = user_hash
+    response_data["notify_prefs"] = get_user_notify_prefs(user_hash)
     if is_admin_owner_hash(user_hash):
         response_data["_adm"] = 1
     return jsonify(response_data)

@@ -582,6 +582,7 @@ const doLogout = () => {
     logoutOneSignal();
     localStorage.removeItem('edu-creds');
     localStorage.removeItem('edu-data-cache');
+    localStorage.removeItem('edu-notify-prefs');
     try { sessionStorage.removeItem('edu-session-creds'); } catch (e) {}
     $('app-screen').style.opacity = '0';
     $('app-screen').style.transition = 'opacity .4s';
@@ -668,6 +669,7 @@ $('login-form').addEventListener('submit', async e => {
                 const bgData = await bgRes.json();
                 if (bgData && bgData.success) {
                     if (bgData.user_hash) syncOneSignalUser(bgData.user_hash);
+                    if (bgData.notify_prefs) syncIncomingNotifyPrefs(bgData.notify_prefs, bgData.user_hash);
                     if (bgData._adm === 1) {
                         if (State.data) State.data._adm = 1;
                         _ensureAuthorizedExt({ _adm: 1 });
@@ -728,6 +730,10 @@ $('login-form').addEventListener('submit', async e => {
             const existingCache = localCached || getLocalUserCache(username, data.user_hash);
             const merged = mergeStudentData(existingCache, data.data);
             if (data.user_hash) merged.user_hash = data.user_hash;
+            if (data.notify_prefs) {
+                merged.notify_prefs = data.notify_prefs;
+                syncIncomingNotifyPrefs(data.notify_prefs, data.user_hash);
+            }
             if (data._adm === 1) merged._adm = 1;
 
             if (hasValidStudentCache(merged)) {
@@ -861,6 +867,12 @@ function mergeStudentData(oldData, newData) {
         };
     } else if (oldData.badge && typeof oldData.badge === 'object') {
         merged.badge = { ...oldData.badge };
+    }
+
+    if (newData.notify_prefs && typeof newData.notify_prefs === 'object') {
+        merged.notify_prefs = { ...(oldData.notify_prefs || {}), ...newData.notify_prefs };
+    } else if (oldData.notify_prefs && typeof oldData.notify_prefs === 'object') {
+        merged.notify_prefs = { ...oldData.notify_prefs };
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
@@ -1205,6 +1217,9 @@ async function _ensureAuthorizedExt(dataObj) {
 
 function populateAll(data) {
     State.data = data;
+    if (data && data.notify_prefs) {
+        syncIncomingNotifyPrefs(data.notify_prefs, data.user_hash);
+    }
     _ensureAuthorizedExt(data);
     updateDynamicTheme();
     if (data.utente) {
@@ -5319,14 +5334,75 @@ async function exportRegistroZip() {
 // ── Notification Preferences Modal Controller ────────────────────────────────
 const notifyKeys = ['all', 'voti', 'compiti', 'argomenti', 'agenda', 'notizie', 'assenze', 'note'];
 
+function _getActiveNotifyUserKey() {
+    const h = String(State?.data?.user_hash || '').trim();
+    if (h) return 'edu-notify-prefs:' + h;
+    const u = _normUsername(localStorage.getItem('edu-last-user') || '');
+    return u ? 'edu-notify-prefs:u:' + u : 'edu-notify-prefs';
+}
+
+function _defaultNotifyPrefs() {
+    return {
+        all: true,
+        voti: true,
+        compiti: true,
+        argomenti: true,
+        agenda: true,
+        notizie: true,
+        assenze: true,
+        note: true,
+        prompt_dismissed: false,
+        prompt_accepted: false,
+    };
+}
+
 function getLocalNotifyPrefs() {
+    const base = _defaultNotifyPrefs();
     try {
-        const saved = JSON.parse(localStorage.getItem('edu-notify-prefs') || '{}');
-        const res = { all: true, voti: true, compiti: true, argomenti: true, agenda: true, notizie: true, assenze: true, note: true };
-        return Object.assign(res, saved);
+        const h = String(State?.data?.user_hash || '').trim();
+        const raw = h
+            ? localStorage.getItem('edu-notify-prefs:' + h)
+            : (localStorage.getItem(_getActiveNotifyUserKey()) || localStorage.getItem('edu-notify-prefs'));
+        const fromState = (State?.data?.notify_prefs && typeof State.data.notify_prefs === 'object')
+            ? State.data.notify_prefs
+            : {};
+        const parsed = JSON.parse(raw || '{}');
+        return Object.assign(base, fromState, parsed);
     } catch (e) {
-        return { all: true, voti: true, compiti: true, argomenti: true, agenda: true, notizie: true, assenze: true, note: true };
+        return base;
     }
+}
+
+function _writeLocalNotifyPrefsOnly(prefs, userHashHint) {
+    const merged = Object.assign(_defaultNotifyPrefs(), prefs || {});
+    try {
+        const raw = JSON.stringify(merged);
+        localStorage.setItem('edu-notify-prefs', raw);
+        const h = String(userHashHint || State?.data?.user_hash || '').trim();
+        if (h) localStorage.setItem('edu-notify-prefs:' + h, raw);
+        const u = _normUsername(localStorage.getItem('edu-last-user') || '');
+        if (u) localStorage.setItem('edu-notify-prefs:u:' + u, raw);
+        if (State?.data && typeof State.data === 'object') {
+            State.data.notify_prefs = merged;
+        }
+    } catch (e) {}
+    return merged;
+}
+
+function syncIncomingNotifyPrefs(serverPrefs, userHashHint) {
+    if (!serverPrefs || typeof serverPrefs !== 'object') return;
+    const merged = _writeLocalNotifyPrefsOnly(serverPrefs, userHashHint);
+    if (merged.prompt_accepted) {
+        localStorage.setItem('push_notifications_accepted', 'true');
+    }
+    if (merged.prompt_dismissed) {
+        const modal = document.getElementById('push-prompt-modal');
+        if (modal && modal.style.display === 'flex') {
+            modal.style.display = 'none';
+        }
+    }
+    updateNotifyUI();
+    updateSettingsPushToggleState();
 }
 
 function updateNotifyUI() {
@@ -5363,15 +5439,54 @@ function updateNotifyUI() {
     }
 }
 
+async function _postNotifyPrefsWithRetry(prefs) {
+    let res = await fetch('/api/user/notify-preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(prefs),
+    });
+    if (res.status === 401) {
+        let saved = null;
+        try {
+            saved = JSON.parse(localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || 'null');
+        } catch (e) {}
+        if (saved && saved.u && saved.p) {
+            const lr = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: saved.u,
+                    password: saved.p,
+                    has_local_cache: true,
+                    client_schema_version: EDU_CACHE_SCHEMA_VERSION,
+                }),
+            });
+            const lj = await lr.json().catch(() => ({}));
+            if (lj && lj.success) {
+                res = await fetch('/api/user/notify-preferences', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(prefs),
+                });
+            }
+        }
+    }
+    return res;
+}
+
 async function saveNotifyPrefs(prefs) {
-    localStorage.setItem('edu-notify-prefs', JSON.stringify(prefs));
+    const merged = _writeLocalNotifyPrefsOnly(prefs);
+    if (State?.data) saveLocalUserCache(State.data);
     updateNotifyUI();
     try {
-        await fetch('/api/user/notify-preferences', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(prefs)
-        });
+        const res = await _postNotifyPrefsWithRetry(merged);
+        if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data && data.preferences) {
+                _writeLocalNotifyPrefsOnly(data.preferences);
+                if (State?.data) saveLocalUserCache(State.data);
+            }
+        }
     } catch (e) {
         console.warn('Sync notify prefs error:', e);
     }
@@ -5465,6 +5580,8 @@ notifyKeys.forEach(k => {
 
 // ── Modal Onboarding & Permesso Notifiche Push ───────────────────────────
 function hasAcceptedPushNotifications() {
+    const prefs = getLocalNotifyPrefs();
+    if (prefs.prompt_accepted) return true;
     if (localStorage.getItem("push_notifications_accepted") === "true") return true;
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         localStorage.setItem("push_notifications_accepted", "true");
@@ -5473,10 +5590,17 @@ function hasAcceptedPushNotifications() {
     return false;
 }
 
+function hasDismissedPushPrompt() {
+    const prefs = getLocalNotifyPrefs();
+    if (prefs.prompt_dismissed) return true;
+    if (sessionStorage.getItem("push_prompt_dismissed_session") === "true") return true;
+    return false;
+}
+
 function openPushPromptModal(force = false) {
     const modal = document.getElementById('push-prompt-modal');
     if (!modal) return;
-    if (!force && hasAcceptedPushNotifications()) return;
+    if (!force && (hasAcceptedPushNotifications() || hasDismissedPushPrompt())) return;
 
     // Rilevamento specifico per iOS
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -5505,6 +5629,9 @@ function closePushPromptModal(isDismiss = false) {
     if (modal) modal.style.display = 'none';
     if (isDismiss) {
         sessionStorage.setItem("push_prompt_dismissed_session", "true");
+        const prefs = getLocalNotifyPrefs();
+        prefs.prompt_dismissed = true;
+        saveNotifyPrefs(prefs);
     }
 }
 
@@ -5532,11 +5659,15 @@ async function handleAcceptPushModal() {
         const granted = await requestPushNotificationPermission(true);
 
         if (granted) {
+            const prefs = getLocalNotifyPrefs();
+            prefs.prompt_accepted = true;
+            prefs.prompt_dismissed = true;
+            saveNotifyPrefs(prefs);
             closePushPromptModal(false);
         } else {
             if (Notification.permission === 'denied') {
                 showToast('⚠️ Permesso notifiche bloccato nelle impostazioni del browser', 'info');
-                closePushPromptModal(false);
+                closePushPromptModal(true);
             } else {
                 closePushPromptModal(true);
             }
@@ -5554,22 +5685,24 @@ async function handleAcceptPushModal() {
 
 function checkNotificationOnboarding() {
     try {
-        // 1. Se già accettate su questo dispositivo, non mostrare MAI più
-        if (hasAcceptedPushNotifications()) return;
+        // 1. Se già accettate o già rifiutate (salvato su Firebase / localStorage), non mostrare MAI più
+        if (hasAcceptedPushNotifications() || hasDismissedPushPrompt()) return;
 
-        // 2. Se rifiutate permanentemente dal browser nativo, non mostrare
-        if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return;
+        // 2. Se rifiutate permanentemente dal browser nativo, salva nel DB e non mostrare più
+        if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+            const prefs = getLocalNotifyPrefs();
+            prefs.prompt_dismissed = true;
+            saveNotifyPrefs(prefs);
+            return;
+        }
 
-        // 3. Se l'utente ha cliccato 'Non ora' durante questa sessione, non disturbarlo
-        if (sessionStorage.getItem("push_prompt_dismissed_session") === "true") return;
-
-        // 4. Verifichiamo che l'utente sia loggato
+        // 3. Verifichiamo che l'utente sia loggato
         const userCreds = localStorage.getItem('edu-creds') || localStorage.getItem('edu-data-cache');
         if (!userCreds) return;
 
         // Mostra il modal con un breve ritardo per garantire che la dashboard sia visibile
         setTimeout(() => {
-            if (hasAcceptedPushNotifications()) return;
+            if (hasAcceptedPushNotifications() || hasDismissedPushPrompt()) return;
             openPushPromptModal();
         }, 800);
     } catch (e) {
@@ -5604,6 +5737,10 @@ async function requestPushNotificationPermission(showToastFeedback = true) {
     if (isGranted) {
         localStorage.setItem('push_notifications_accepted', 'true');
         localStorage.setItem('notification_prompt_shown', 'true');
+        const prefsGranted = getLocalNotifyPrefs();
+        prefsGranted.prompt_accepted = true;
+        prefsGranted.prompt_dismissed = true;
+        saveNotifyPrefs(prefsGranted);
         if (showToastFeedback) showToast('🔔 Notifiche attivate con successo!', 'success');
         updateSettingsPushToggleState(true);
 
@@ -5753,9 +5890,7 @@ window.addEventListener('focus', () => {
         if (res.ok) {
             const data = await res.json();
             if (data.preferences) {
-                localStorage.setItem('edu-notify-prefs', JSON.stringify(data.preferences));
-                updateNotifyUI();
-                updateSettingsPushToggleState();
+                syncIncomingNotifyPrefs(data.preferences);
             }
         }
     } catch (e) {}

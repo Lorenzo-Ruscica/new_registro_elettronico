@@ -31,6 +31,7 @@ _init_attempted = False
 _cache_client_id = None
 _LAST_SAVED_HASH: dict[str, str] = {}
 _SUBSCRIBER_CACHE: dict[str, dict] = {}
+_NOTIFY_PREFS_CACHE: dict[str, dict] = {}
 _ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
 
 
@@ -41,6 +42,7 @@ def _ensure_ram_caches_bound(db) -> None:
     if cid != _cache_client_id:
         _LAST_SAVED_HASH.clear()
         _SUBSCRIBER_CACHE.clear()
+        _NOTIFY_PREFS_CACHE.clear()
         _ADMIN_LIST_CACHE["ts"] = 0.0
         _ADMIN_LIST_CACHE["items"] = []
         _cache_client_id = cid
@@ -409,12 +411,18 @@ def fs_get_notify_prefs(user_hash: str) -> dict | None:
     db = get_firestore_client()
     if not db or not user_hash:
         return None
+    _ensure_ram_caches_bound(db)
+    if user_hash in _NOTIFY_PREFS_CACHE:
+        cached = _NOTIFY_PREFS_CACHE[user_hash]
+        return dict(cached) if cached else None
     try:
         snap = db.collection("user_notify_prefs").document(user_hash).get()
         if snap.exists:
             d = snap.to_dict() or {}
             if isinstance(d.get("prefs"), dict):
-                return d["prefs"]
+                _NOTIFY_PREFS_CACHE[user_hash] = dict(d["prefs"])
+                return dict(d["prefs"])
+        _NOTIFY_PREFS_CACHE[user_hash] = {}
     except Exception as exc:
         logger.warning(f"[Firebase] Errore lettura user_notify_prefs/{user_hash}: {exc}")
     return None
@@ -424,12 +432,17 @@ def fs_save_notify_prefs(user_hash: str, prefs: dict) -> bool:
     db = get_firestore_client()
     if not db or not user_hash or not isinstance(prefs, dict):
         return False
+    _ensure_ram_caches_bound(db)
+    if _NOTIFY_PREFS_CACHE.get(user_hash) == prefs:
+        return True
     try:
+        clean_prefs = dict(prefs)
         db.collection("user_notify_prefs").document(user_hash).set({
             "user_hash": user_hash,
-            "prefs": prefs,
+            "prefs": clean_prefs,
             "updated_at": datetime.utcnow().isoformat() + "Z",
         })
+        _NOTIFY_PREFS_CACHE[user_hash] = clean_prefs
         return True
     except Exception as exc:
         logger.error(f"[Firebase] Errore salvataggio user_notify_prefs/{user_hash}: {exc}")
