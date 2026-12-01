@@ -34,6 +34,9 @@ _SUBSCRIBER_CACHE: dict[str, dict] = {}
 _NOTIFY_PREFS_CACHE: dict[str, dict] = {}
 _SHARE_CODE_CACHE: dict[str, tuple[float, dict]] = {}
 _USER_SHARE_META_CACHE: dict[str, dict] = {}
+_POPUPS_CONFIG_CACHE: dict = {"ts": 0.0, "items": None}
+_USER_SEEN_POPUPS_CACHE: dict[str, set[str]] = {}
+_LOCAL_POPUPS_FALLBACK: dict = {"items": [], "seen": {}, "responses": {}}
 _ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
 
 
@@ -47,6 +50,9 @@ def _ensure_ram_caches_bound(db) -> None:
         _NOTIFY_PREFS_CACHE.clear()
         _SHARE_CODE_CACHE.clear()
         _USER_SHARE_META_CACHE.clear()
+        _POPUPS_CONFIG_CACHE["ts"] = 0.0
+        _POPUPS_CONFIG_CACHE["items"] = None
+        _USER_SEEN_POPUPS_CACHE.clear()
         _ADMIN_LIST_CACHE["ts"] = 0.0
         _ADMIN_LIST_CACHE["items"] = []
         _cache_client_id = cid
@@ -866,3 +872,247 @@ def fs_find_user_by_calendar_token(token: str) -> str | None:
     except Exception:
         pass
     return None
+
+
+# ── Admin Popups & Sondaggi One-Time (app_config/popups, admin_popup_responses/{id}) ─
+
+def fs_list_popups(force_refresh: bool = False) -> list[dict]:
+    """
+    Legge la lista dei pop-up/sondaggi dal singolo documento leggero app_config/popups
+    con cache in RAM di 45s per azzerare letture superflue su Firebase.
+    """
+    db = get_firestore_client()
+    if not db:
+        return [dict(x) for x in _LOCAL_POPUPS_FALLBACK["items"]]
+    _ensure_ram_caches_bound(db)
+
+    now = time.time()
+    if not force_refresh and _POPUPS_CONFIG_CACHE["items"] is not None and (now - _POPUPS_CONFIG_CACHE["ts"]) < 45:
+        return [dict(x) for x in _POPUPS_CONFIG_CACHE["items"]]
+
+    try:
+        snap = db.collection("app_config").document("popups").get()
+        items = list((snap.to_dict() or {}).get("items") or []) if snap.exists else []
+        items.sort(key=lambda x: float(x.get("created_at") or 0), reverse=True)
+        _POPUPS_CONFIG_CACHE["ts"] = now
+        _POPUPS_CONFIG_CACHE["items"] = items
+        return [dict(x) for x in items]
+    except Exception as exc:
+        logger.warning(f"[Firebase] Errore lettura app_config/popups: {exc}")
+        return []
+
+
+def _write_popups_list(items: list[dict]) -> bool:
+    items_sorted = sorted(items, key=lambda x: float(x.get("created_at") or 0), reverse=True)[:30]
+    db = get_firestore_client()
+    if not db:
+        _LOCAL_POPUPS_FALLBACK["items"] = items_sorted
+        return True
+    _ensure_ram_caches_bound(db)
+    try:
+        db.collection("app_config").document("popups").set({
+            "items": items_sorted,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        })
+        _POPUPS_CONFIG_CACHE["ts"] = time.time()
+        _POPUPS_CONFIG_CACHE["items"] = items_sorted
+        return True
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore salvataggio app_config/popups: {exc}")
+        return False
+
+
+def fs_save_popup(popup_obj: dict) -> bool:
+    if not isinstance(popup_obj, dict) or not popup_obj.get("id"):
+        return False
+    items = [x for x in fs_list_popups(force_refresh=True) if x.get("id") != popup_obj["id"]]
+    items.insert(0, dict(popup_obj))
+    return _write_popups_list(items)
+
+
+def fs_toggle_popup(popup_id: str, active: bool) -> bool:
+    items = fs_list_popups(force_refresh=True)
+    found = False
+    for it in items:
+        if it.get("id") == popup_id:
+            it["active"] = bool(active)
+            found = True
+    return _write_popups_list(items) if found else False
+
+
+def fs_delete_popup(popup_id: str) -> bool:
+    items = [x for x in fs_list_popups(force_refresh=True) if x.get("id") != popup_id]
+    ok = _write_popups_list(items)
+    db = get_firestore_client()
+    if db:
+        try:
+            db.collection("admin_popup_responses").document(popup_id).delete()
+        except Exception:
+            pass
+    else:
+        _LOCAL_POPUPS_FALLBACK["responses"].pop(popup_id, None)
+    return ok
+
+
+def _get_user_seen_popups(user_hash: str) -> set[str]:
+    if not user_hash:
+        return set()
+    db = get_firestore_client()
+    if not db:
+        return set(_LOCAL_POPUPS_FALLBACK["seen"].get(user_hash, set()))
+    _ensure_ram_caches_bound(db)
+
+    if user_hash in _USER_SEEN_POPUPS_CACHE:
+        return set(_USER_SEEN_POPUPS_CACHE[user_hash])
+
+    try:
+        snap = db.collection("user_prefs").document(user_hash).get()
+        seen = set((snap.to_dict() or {}).get("seen_popups") or []) if snap.exists else set()
+        _USER_SEEN_POPUPS_CACHE[user_hash] = seen
+        return set(seen)
+    except Exception:
+        return set()
+
+
+def fs_get_pending_popup_for_user(user_hash: str) -> dict | None:
+    """
+    Restituisce il primo pop-up attivo destinato allo studente ('all' o user_hash)
+    che NON è ancora mai stato visto/chiuso. Zero letture su user_prefs se non ci
+    sono pop-up attivi!
+    """
+    if not user_hash:
+        return None
+    all_popups = fs_list_popups(force_refresh=False)
+    candidates = [
+        p for p in all_popups
+        if p.get("active") and p.get("target", "all") in ("all", user_hash)
+    ]
+    if not candidates:
+        return None
+
+    seen = _get_user_seen_popups(user_hash)
+    for p in candidates:
+        if p.get("id") not in seen:
+            return dict(p)
+    return None
+
+
+def fs_mark_popup_seen(user_hash: str, popup_id: str, student_name: str = "") -> bool:
+    """
+    Registra in modo permanente che user_hash ha già visualizzato/chiuso popup_id,
+    così non riapparirà mai più né facendo OK né saltando il sondaggio.
+    """
+    if not user_hash or not popup_id:
+        return False
+    db = get_firestore_client()
+    if not db:
+        _LOCAL_POPUPS_FALLBACK["seen"].setdefault(user_hash, set()).add(popup_id)
+        r_doc = _LOCAL_POPUPS_FALLBACK["responses"].setdefault(popup_id, {"shown": {}, "answers": {}})
+        r_doc["shown"][user_hash] = {"name": student_name or "Studente", "ts": int(time.time())}
+        return True
+
+    _ensure_ram_caches_bound(db)
+    seen = _get_user_seen_popups(user_hash)
+    seen.add(popup_id)
+    _USER_SEEN_POPUPS_CACHE[user_hash] = seen
+
+    try:
+        batch = db.batch()
+        batch.set(db.collection("user_prefs").document(user_hash), {
+            "user_hash": user_hash,
+            "seen_popups": sorted(seen)[-50:],
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        batch.set(db.collection("admin_popup_responses").document(popup_id), {
+            "popup_id": popup_id,
+            "shown": {
+                user_hash: {
+                    "name": student_name or "Studente",
+                    "ts": int(time.time()),
+                }
+            },
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        batch.commit()
+        return True
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore salvataggio seen_popups/{user_hash}: {exc}")
+        return False
+
+
+def fs_submit_popup_response(user_hash: str, popup_id: str, answer: dict, student_name: str = "") -> bool:
+    """Salva la risposta del sondaggio/form e garantisce anche il flag seen permanente."""
+    if not user_hash or not popup_id or not isinstance(answer, dict):
+        return False
+
+    fs_mark_popup_seen(user_hash, popup_id, student_name=student_name)
+    record = {
+        "name": student_name or "Studente",
+        "choice": answer.get("choice"),
+        "choices": answer.get("choices"),
+        "text": answer.get("text"),
+        "rating": answer.get("rating"),
+        "ts": int(time.time()),
+    }
+
+    db = get_firestore_client()
+    if not db:
+        r_doc = _LOCAL_POPUPS_FALLBACK["responses"].setdefault(popup_id, {"shown": {}, "answers": {}})
+        r_doc["answers"][user_hash] = record
+        return True
+
+    try:
+        db.collection("admin_popup_responses").document(popup_id).set({
+            "popup_id": popup_id,
+            "answers": {user_hash: record},
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        return True
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore salvataggio risposta popup {popup_id}: {exc}")
+        return False
+
+
+def fs_get_popup_results(popup_id: str) -> dict:
+    if not popup_id:
+        return {"shown_count": 0, "answers_count": 0, "answers": [], "shown_only": []}
+
+    db = get_firestore_client()
+    if not db:
+        raw = _LOCAL_POPUPS_FALLBACK["responses"].get(popup_id) or {}
+    else:
+        try:
+            snap = db.collection("admin_popup_responses").document(popup_id).get()
+            raw = (snap.to_dict() or {}) if snap.exists else {}
+        except Exception:
+            raw = {}
+
+    shown_map = raw.get("shown") if isinstance(raw.get("shown"), dict) else {}
+    ans_map = raw.get("answers") if isinstance(raw.get("answers"), dict) else {}
+
+    answers_list = []
+    for u_hash, rec in ans_map.items():
+        if isinstance(rec, dict):
+            item = dict(rec)
+            item["user_hash"] = u_hash
+            answers_list.append(item)
+    answers_list.sort(key=lambda x: int(x.get("ts") or 0), reverse=True)
+
+    shown_only = []
+    for u_hash, s_rec in shown_map.items():
+        if u_hash not in ans_map and isinstance(s_rec, dict):
+            shown_only.append({
+                "user_hash": u_hash,
+                "name": s_rec.get("name") or "Studente",
+                "ts": int(s_rec.get("ts") or 0),
+            })
+    shown_only.sort(key=lambda x: x["ts"], reverse=True)
+
+    total_shown = len(set(shown_map.keys()) | set(ans_map.keys()))
+    return {
+        "shown_count": total_shown,
+        "answers_count": len(answers_list),
+        "skipped_count": max(0, total_shown - len(answers_list)),
+        "answers": answers_list,
+        "shown_only": shown_only,
+    }

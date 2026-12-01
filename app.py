@@ -57,6 +57,14 @@ from firebase_store import (
     fs_get_calendar_token,
     fs_save_calendar_token,
     fs_find_user_by_calendar_token,
+    fs_list_popups,
+    fs_save_popup,
+    fs_toggle_popup,
+    fs_delete_popup,
+    fs_get_pending_popup_for_user,
+    fs_mark_popup_seen,
+    fs_submit_popup_response,
+    fs_get_popup_results,
 )
 
 app = Flask(__name__)
@@ -1061,6 +1069,290 @@ def admin_db_student():
     })
 
 
+def _get_session_student_name(user: str, user_hash: str) -> str:
+    """Ricava il nome reale dello studente dalla cache RAM o DB senza chiedere input manuale."""
+    cached = GLOBAL_CACHE.get(user)
+    if not isinstance(cached, dict):
+        cached, _ = get_cached_user_data(user_hash)
+    if isinstance(cached, dict):
+        u_obj = cached.get("utente")
+        if isinstance(u_obj, dict) and u_obj.get("name"):
+            return str(u_obj["name"]).strip()
+    return str(user or "Studente").strip()
+
+
+@app.route("/admin-popup", strict_slashes=False)
+@app.route("/admin-popup/", strict_slashes=False)
+def admin_popup_page():
+    if not _is_authenticated_admin_owner():
+        return "", 404
+    resp = make_response("", 302)
+    resp.headers["Location"] = "/#admin-popup"
+    return resp
+
+
+@app.route("/api/admin/popups", methods=["GET", "POST"])
+def admin_popups_list():
+    """Elenco pop-up/sondaggi e statistiche sintetiche — riservato esclusivamente all'owner."""
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    items = fs_list_popups(force_refresh=True)
+    enriched = []
+    for p in items:
+        pid = str(p.get("id") or "")
+        stats = fs_get_popup_results(pid) if pid else {"shown_count": 0, "answers_count": 0, "skipped_count": 0}
+        row = dict(p)
+        row["shown_count"] = stats["shown_count"]
+        row["answers_count"] = stats["answers_count"]
+        row["skipped_count"] = stats["skipped_count"]
+        enriched.append(row)
+
+    return jsonify({
+        "success": True,
+        "popups": enriched,
+    })
+
+
+@app.route("/api/admin/popups/create", methods=["POST"])
+def admin_popups_create():
+    """Crea un nuovo pop-up one-time (avviso, scelta singola/multipla, testo libero, valutazione)."""
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get("kind") or "notice").strip().lower()
+    if kind not in ("notice", "single", "multi", "text", "rating"):
+        return jsonify({"success": False, "error": "Tipologia pop-up non valida."}), 400
+
+    style = str(data.get("style") or "info").strip().lower()
+    if style not in ("info", "feature", "warn", "danger"):
+        style = "info"
+
+    title = str(data.get("title") or "").strip()[:140]
+    message = str(data.get("message") or "").strip()[:1200]
+    if not title:
+        return jsonify({"success": False, "error": "Il titolo del pop-up è obbligatorio."}), 400
+    if kind == "notice" and not message:
+        return jsonify({"success": False, "error": "Inserisci il testo dell'avviso."}), 400
+
+    raw_options = data.get("options") if isinstance(data.get("options"), list) else []
+    options = []
+    seen_opt = set()
+    for opt in raw_options:
+        clean_opt = str(opt or "").strip()[:120]
+        if clean_opt and clean_opt.lower() not in seen_opt:
+            seen_opt.add(clean_opt.lower())
+            options.append(clean_opt)
+        if len(options) >= 12:
+            break
+
+    if kind in ("single", "multi") and len(options) < 2:
+        return jsonify({"success": False, "error": "Inserisci almeno 2 opzioni per il sondaggio."}), 400
+
+    allow_comment = bool(data.get("allow_comment")) if kind in ("single", "multi", "rating") else False
+    placeholder = str(data.get("placeholder") or "").strip()[:140]
+    default_btn = "Ho capito" if kind == "notice" else "Invia risposta"
+    btn_label = (str(data.get("btn_label") or "").strip()[:40]) or default_btn
+
+    allowed_views = {"", "dashboard", "voti", "confronta", "assenze", "agenda", "compiti", "argomenti", "notizie", "changelog"}
+    link_view = str(data.get("link_view") or "").strip().lower()
+    if link_view not in allowed_views:
+        link_view = ""
+
+    target = str(data.get("target") or "all").strip()
+    if target != "all" and not re.fullmatch(r"[0-9a-f]{16,40}", target):
+        return jsonify({"success": False, "error": "Destinatario non valido."}), 400
+    target_name = str(data.get("target_name") or ("Tutti gli studenti" if target == "all" else target)).strip()[:80]
+
+    popup_obj = {
+        "id": "pop_" + secrets.token_hex(5),
+        "kind": kind,
+        "style": style,
+        "title": title,
+        "message": message,
+        "options": options if kind in ("single", "multi") else [],
+        "allow_comment": allow_comment,
+        "placeholder": placeholder,
+        "btn_label": btn_label,
+        "link_view": link_view if kind == "notice" else "",
+        "target": target,
+        "target_name": target_name,
+        "active": True,
+        "created_at": round(time.time(), 2),
+    }
+
+    if not fs_save_popup(popup_obj):
+        return jsonify({"success": False, "error": "Errore salvataggio pop-up sul database."}), 500
+
+    return jsonify({"success": True, "popup": popup_obj})
+
+
+@app.route("/api/admin/popups/toggle", methods=["POST"])
+def admin_popups_toggle():
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    data = request.get_json(silent=True) or {}
+    popup_id = str(data.get("popup_id") or "").strip()
+    active = bool(data.get("active"))
+    if not popup_id:
+        return jsonify({"success": False, "error": "popup_id mancante."}), 400
+
+    if not fs_toggle_popup(popup_id, active):
+        return jsonify({"success": False, "error": "Pop-up non trovato o non aggiornabile."}), 404
+    return jsonify({"success": True, "popup_id": popup_id, "active": active})
+
+
+@app.route("/api/admin/popups/delete", methods=["POST"])
+def admin_popups_delete():
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    data = request.get_json(silent=True) or {}
+    popup_id = str(data.get("popup_id") or "").strip()
+    if not popup_id:
+        return jsonify({"success": False, "error": "popup_id mancante."}), 400
+
+    fs_delete_popup(popup_id)
+    return jsonify({"success": True, "popup_id": popup_id})
+
+
+@app.route("/api/admin/popups/<popup_id>/results", methods=["GET"])
+def admin_popups_results(popup_id):
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    pid = str(popup_id or "").strip()
+    popups = fs_list_popups(force_refresh=False)
+    popup_meta = next((p for p in popups if p.get("id") == pid), None)
+    if not popup_meta:
+        return jsonify({"success": False, "error": "Pop-up non trovato."}), 404
+
+    res = fs_get_popup_results(pid)
+    option_counts = {opt: 0 for opt in (popup_meta.get("options") or [])}
+    rating_counts = {str(k): 0 for k in range(1, 6)}
+    rating_vals = []
+
+    for ans in res["answers"]:
+        ch = ans.get("choice")
+        if isinstance(ch, str) and ch:
+            option_counts[ch] = option_counts.get(ch, 0) + 1
+        chs = ans.get("choices")
+        if isinstance(chs, list):
+            for c in chs:
+                if isinstance(c, str) and c:
+                    option_counts[c] = option_counts.get(c, 0) + 1
+        rt = ans.get("rating")
+        if isinstance(rt, int) and 1 <= rt <= 5:
+            rating_counts[str(rt)] = rating_counts.get(str(rt), 0) + 1
+            rating_vals.append(rt)
+
+    rating_avg = round(sum(rating_vals) / len(rating_vals), 2) if rating_vals else None
+
+    return jsonify({
+        "success": True,
+        "popup": popup_meta,
+        "shown_count": res["shown_count"],
+        "answers_count": res["answers_count"],
+        "skipped_count": res["skipped_count"],
+        "option_counts": option_counts,
+        "rating_counts": rating_counts,
+        "rating_avg": rating_avg,
+        "answers": res["answers"],
+        "shown_only": res["shown_only"],
+    })
+
+
+@app.route("/api/popup/pending", methods=["GET"])
+def student_popup_pending():
+    if "user" not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user = session["user"]
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    pending = fs_get_pending_popup_for_user(user_hash)
+    return jsonify({"success": True, "popup": pending})
+
+
+@app.route("/api/popup/seen", methods=["POST"])
+def student_popup_seen():
+    """
+    Segna il pop-up come visto appena si apre o viene chiuso/saltato,
+    garantendo che compaia UNA SOLA VOLTA per account.
+    """
+    if "user" not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user = session["user"]
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    data = request.get_json(silent=True) or {}
+    popup_id = str(data.get("popup_id") or "").strip()[:40]
+    if not popup_id:
+        return jsonify({"success": False, "error": "popup_id mancante."}), 400
+
+    student_name = _get_session_student_name(user, user_hash)
+    fs_mark_popup_seen(user_hash, popup_id, student_name=student_name)
+    return jsonify({"success": True, "popup_id": popup_id})
+
+
+@app.route("/api/popup/respond", methods=["POST"])
+def student_popup_respond():
+    if "user" not in session:
+        return jsonify({"error": "Non autorizzato"}), 401
+    user = session["user"]
+    user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    data = request.get_json(silent=True) or {}
+    popup_id = str(data.get("popup_id") or "").strip()[:40]
+    if not popup_id:
+        return jsonify({"success": False, "error": "popup_id mancante."}), 400
+
+    popups = fs_list_popups(force_refresh=False)
+    popup_meta = next((p for p in popups if p.get("id") == popup_id), None)
+    if not popup_meta:
+        return jsonify({"success": False, "error": "Sondaggio non più disponibile."}), 404
+
+    kind = popup_meta.get("kind", "notice")
+    valid_opts = set(popup_meta.get("options") or [])
+    choice = None
+    choices = None
+    text_val = str(data.get("text") or "").strip()[:1000] or None
+    rating_val = None
+
+    if kind == "single":
+        raw_c = str(data.get("choice") or "").strip()
+        if not raw_c or (valid_opts and raw_c not in valid_opts):
+            return jsonify({"success": False, "error": "Seleziona un'opzione valida."}), 400
+        choice = raw_c
+    elif kind == "multi":
+        raw_list = data.get("choices") if isinstance(data.get("choices"), list) else []
+        cleaned = [str(x).strip() for x in raw_list if str(x).strip() in valid_opts]
+        if not cleaned:
+            return jsonify({"success": False, "error": "Seleziona almeno un'opzione."}), 400
+        choices = list(dict.fromkeys(cleaned))
+    elif kind == "text":
+        if not text_val:
+            return jsonify({"success": False, "error": "Scrivi una risposta prima di inviare."}), 400
+    elif kind == "rating":
+        try:
+            r_int = int(data.get("rating") or 0)
+        except (TypeError, ValueError):
+            r_int = 0
+        if not (1 <= r_int <= 5):
+            return jsonify({"success": False, "error": "Seleziona una valutazione da 1 a 5 stelle."}), 400
+        rating_val = r_int
+
+    student_name = _get_session_student_name(user, user_hash)
+    answer_payload = {
+        "choice": choice,
+        "choices": choices,
+        "text": text_val,
+        "rating": rating_val,
+    }
+    if not fs_submit_popup_response(user_hash, popup_id, answer_payload, student_name=student_name):
+        return jsonify({"success": False, "error": "Impossibile salvare la risposta."}), 500
+
+    return jsonify({"success": True, "popup_id": popup_id})
+
+
 @app.route("/")
 def index():
     onesignal_app_id = os.environ.get("ONESIGNAL_APP_ID", "")
@@ -1188,6 +1480,7 @@ def login():
             "message": "Login istantaneo!",
             "user_hash": user_hash,
             "notify_prefs": get_user_notify_prefs(user_hash),
+            "pending_popup": fs_get_pending_popup_for_user(user_hash),
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": None,
@@ -1203,14 +1496,17 @@ def login():
         session['user'] = user
         session['password'] = password
         user_np = get_user_notify_prefs(user_hash)
+        pending_pop = fs_get_pending_popup_for_user(user_hash)
         cached_copy = {k: v for k, v in cached_data.items() if k != "_content_hash"}
         cached_copy["notify_prefs"] = user_np
+        cached_copy["pending_popup"] = pending_pop
         GLOBAL_CACHE[user] = cached_data
         resp_obj = {
             "success": True,
             "message": "Login istantaneo!",
             "user_hash": user_hash,
             "notify_prefs": user_np,
+            "pending_popup": pending_pop,
             "cached": True,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": cached_copy,
@@ -1256,14 +1552,17 @@ def login():
             GLOBAL_CACHE[user] = response_cached
 
         user_np = get_user_notify_prefs(user_hash)
+        pending_pop = fs_get_pending_popup_for_user(user_hash)
         if isinstance(response_cached, dict):
             response_cached = {k: v for k, v in response_cached.items() if k != "_content_hash"}
             response_cached["notify_prefs"] = user_np
+            response_cached["pending_popup"] = pending_pop
         resp_obj = {
             "success": True,
             "message": "Login effettuato!",
             "user_hash": user_hash,
             "notify_prefs": user_np,
+            "pending_popup": pending_pop,
             "schema_version": CACHE_SCHEMA_VERSION,
             "data": response_cached if response_cached else None,
         }
@@ -1310,6 +1609,7 @@ def get_all_data():
         response_data["last_sync"] = last_sync
         response_data["user_hash"] = user_hash
         response_data["notify_prefs"] = get_user_notify_prefs(user_hash)
+        response_data["pending_popup"] = fs_get_pending_popup_for_user(user_hash)
         if is_admin_owner_hash(user_hash):
             response_data["_adm"] = 1
         response_data["is_stale"] = not is_fresh
@@ -1357,6 +1657,7 @@ def get_all_data():
     response_data["last_sync"] = now
     response_data["user_hash"] = user_hash
     response_data["notify_prefs"] = get_user_notify_prefs(user_hash)
+    response_data["pending_popup"] = fs_get_pending_popup_for_user(user_hash)
     if is_admin_owner_hash(user_hash):
         response_data["_adm"] = 1
     return jsonify(response_data)

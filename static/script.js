@@ -524,7 +524,10 @@ function saveLocalUserCache(data, usernameHint) {
     }
 
     const writeAll = (obj) => {
-        const raw = JSON.stringify(obj);
+        const cleanObj = (obj && typeof obj === 'object' && 'pending_popup' in obj)
+            ? (() => { const c = { ...obj }; delete c.pending_popup; return c; })()
+            : obj;
+        const raw = JSON.stringify(cleanObj);
         localStorage.setItem('edu-data-cache', raw);
         localStorage.setItem('edu-data-ts', Date.now().toString());
         localStorage.setItem('edu-cache-schema-v', String(EDU_CACHE_SCHEMA_VERSION));
@@ -674,6 +677,9 @@ $('login-form').addEventListener('submit', async e => {
                         if (State.data) State.data._adm = 1;
                         _ensureAuthorizedExt({ _adm: 1 });
                     }
+                    if (bgData.pending_popup) {
+                        checkAccountStartupPopup(bgData.pending_popup, bgData.user_hash);
+                    }
                     if (bgData.data && hasValidStudentCache(bgData.data)) {
                         const prevSnap = State.data ? JSON.parse(JSON.stringify(State.data)) : localCached;
                         const bgSyncTs = _normEpochSec(bgData.data.last_sync || bgData.data.timestamp);
@@ -735,9 +741,14 @@ $('login-form').addEventListener('submit', async e => {
                 syncIncomingNotifyPrefs(data.notify_prefs, data.user_hash);
             }
             if (data._adm === 1) merged._adm = 1;
+            const loginPendingPopup = data.pending_popup || data.data?.pending_popup || null;
+            delete merged.pending_popup;
 
             if (hasValidStudentCache(merged)) {
                 handleSyncSuccess(merged, true, null, username);
+                if (loginPendingPopup) {
+                    setTimeout(() => checkAccountStartupPopup(loginPendingPopup, data.user_hash), 220);
+                }
                 setTimeout(() => {
                     runSync(false, true);
                 }, 300);
@@ -909,6 +920,7 @@ function handleSyncSuccess(data, showUI, ticker, usernameHint, shouldRender = tr
             if ($('app-screen')) $('app-screen').style.opacity = '1';
             switchScreen('app-screen');
             navigateTo('dashboard');
+            checkAccountStartupPopup(null, data?.user_hash);
             checkNotificationOnboarding();
             checkCompareDeepLink();
         }, 100);
@@ -1021,10 +1033,13 @@ async function runSync(showUI = true, force = false, isManual = false) {
                             : (localSnap || getLocalUserCache(saved.u, loginData.user_hash));
                         const mergedWithLogin = mergeStudentData(oldSnapshot, loginData.data);
                         if (loginData.user_hash) mergedWithLogin.user_hash = loginData.user_hash;
+                        const reloginPopup = loginData.pending_popup || loginData.data?.pending_popup || null;
+                        delete mergedWithLogin.pending_popup;
 
                         if (hasValidStudentCache(mergedWithLogin)) {
                             const changedOnLogin = detectDataChanges(oldSnapshot, mergedWithLogin);
                             handleSyncSuccess(mergedWithLogin, showUI, ticker, saved.u, showUI || changedOnLogin || isManual);
+                            if (reloginPopup) checkAccountStartupPopup(reloginPopup, loginData.user_hash);
                             if (showUI) {
                                 setTimeout(() => runSync(false, true), 300);
                                 return;
@@ -1045,10 +1060,13 @@ async function runSync(showUI = true, force = false, isManual = false) {
         if (!res.ok) throw new Error('Errore di rete (' + res.status + ')');
         
         const freshData = await res.json();
+        const syncPendingPopup = freshData.pending_popup || null;
+        delete freshData.pending_popup;
         const oldSnapshot = State.data
             ? JSON.parse(JSON.stringify(State.data))
             : getLocalUserCache(saved?.u, freshData.user_hash);
         const mergedData = mergeStudentData(oldSnapshot, freshData);
+        delete mergedData.pending_popup;
         const hadOldData = hasValidStudentCache(oldSnapshot);
         const hasChanges = detectDataChanges(oldSnapshot, mergedData);
 
@@ -1056,6 +1074,9 @@ async function runSync(showUI = true, force = false, isManual = false) {
         // aggiorniamo solo cache/timestamp senza rigenerare inutilmente le tabelle a schermo.
         const shouldRenderDOM = showUI || !hadOldData || hasChanges || isManual;
         handleSyncSuccess(mergedData, showUI, ticker, saved?.u, shouldRenderDOM);
+        if (syncPendingPopup) {
+            setTimeout(() => checkAccountStartupPopup(syncPendingPopup, freshData.user_hash), showUI ? 220 : 80);
+        }
 
         if ((freshData.source === 'database' || freshData.is_stale) && !force) {
             setTimeout(() => runSync(false, true), 300);
@@ -1104,6 +1125,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
             if ($('app-screen')) $('app-screen').style.opacity = '1';
             switchScreen('app-screen');
             navigateTo('dashboard');
+            checkAccountStartupPopup(null, cachedObj?.user_hash);
             checkNotificationOnboarding();
             
             // 1. Apertura istantanea da cache (0ms)
@@ -6046,6 +6068,310 @@ async function handleAcceptPushModal() {
     }
 }
 
+const _sessionSeenPopupIds = new Set();
+let _startupPopupShownInSession = false;
+let _startupPopupFetchInFlight = false;
+
+function _getSeenPopupSet(userHash) {
+    const key = 'edu-seen-popups:' + (userHash || 'anon');
+    try {
+        const arr = JSON.parse(localStorage.getItem(key) || '[]');
+        return new Set(Array.isArray(arr) ? arr : []);
+    } catch (e) {
+        return new Set();
+    }
+}
+
+function _markPopupSeenLocallyAndRemote(popupId, userHash) {
+    if (!popupId) return;
+    _sessionSeenPopupIds.add(popupId);
+    const key = 'edu-seen-popups:' + (userHash || 'anon');
+    try {
+        const seen = _getSeenPopupSet(userHash);
+        seen.add(popupId);
+        localStorage.setItem(key, JSON.stringify([...seen].slice(-60)));
+    } catch (e) {}
+
+    // Registra SUBITO anche su Cloud Firestore con keepalive:
+    // se l'utente fa OK, chiude la X, preme Esc o ricarica senza fare il sondaggio, NON riapparirà mai più.
+    fetch('/api/popup/seen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ popup_id: popupId }),
+        keepalive: true,
+    }).catch(() => {});
+}
+
+function _escapePopupHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str == null ? '' : String(str);
+    return d.innerHTML;
+}
+
+async function checkAccountStartupPopup(prefetchedPopup = null, userHashHint = null) {
+    try {
+        const dialog = $('edu-account-popup');
+        if (!dialog || dialog.open || _startupPopupShownInSession) return;
+
+        const userHash = String(userHashHint || State.data?.user_hash || localStorage.getItem('user_hash') || '').trim();
+        let popup = prefetchedPopup;
+
+        if (!popup) {
+            if (_startupPopupFetchInFlight) return;
+            _startupPopupFetchInFlight = true;
+            try {
+                const res = await fetch('/api/popup/pending');
+                if (res.ok) {
+                    const payload = await res.json();
+                    popup = payload?.popup || null;
+                }
+            } catch (e) {
+            } finally {
+                _startupPopupFetchInFlight = false;
+            }
+        }
+
+        if (!popup || !popup.id) return;
+        const pid = String(popup.id);
+        if (_sessionSeenPopupIds.has(pid) || _getSeenPopupSet(userHash).has(pid)) {
+            return;
+        }
+
+        openAccountStartupPopup(popup, userHash);
+    } catch (e) {
+        console.warn('[AccountPopup] Errore controllo pop-up:', e);
+    }
+}
+
+function openAccountStartupPopup(popup, userHash) {
+    const dialog = $('edu-account-popup');
+    if (!dialog || typeof dialog.showModal !== 'function' || dialog.open) return;
+
+    const pid = String(popup.id);
+    _startupPopupShownInSession = true;
+    // Garanzia 100% One-Time: marcato come visto istantaneamente all'apertura
+    _markPopupSeenLocallyAndRemote(pid, userHash);
+
+    // Se il modal notifiche era già stato programmato, chiudilo per non sovrapporre due dialoghi
+    const pushModal = $('push-prompt-modal');
+    if (pushModal && pushModal.style.display && pushModal.style.display !== 'none') {
+        pushModal.style.display = 'none';
+    }
+
+    const kind = String(popup.kind || 'notice');
+    const style = ['info', 'feature', 'warn', 'danger'].includes(popup.style) ? popup.style : 'info';
+    const badgeMeta = {
+        info: { icon: 'fa-circle-info', label: 'Comunicazione' },
+        feature: { icon: 'fa-sparkles', label: kind === 'notice' ? 'Novità' : 'Sondaggio' },
+        warn: { icon: 'fa-triangle-exclamation', label: 'Importante' },
+        danger: { icon: 'fa-bell', label: 'Avviso Urgente' },
+    }[style];
+
+    const titleHtml = _escapePopupHtml(popup.title || 'Comunicazione');
+    const msgHtml = popup.message ? `<p class="edu-pop-desc">${_escapePopupHtml(popup.message)}</p>` : '';
+    const btnLabel = _escapePopupHtml(popup.btn_label || (kind === 'notice' ? 'Ho capito' : 'Invia risposta'));
+    const placeholder = _escapePopupHtml(popup.placeholder || 'Scrivi qui la tua risposta...');
+
+    if (kind === 'notice') {
+        dialog.innerHTML = `
+            <div class="edu-pop-shell">
+                <form method="dialog">
+                    <div class="edu-pop-top">
+                        <span class="edu-pop-badge ${style}"><i class="fa-solid ${badgeMeta.icon}" aria-hidden="true"></i> ${badgeMeta.label}</span>
+                        <button type="submit" value="dismiss" class="edu-pop-close-x" aria-label="Chiudi avviso">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <h1 id="edu-popup-title" class="edu-pop-title">${titleHtml}</h1>
+                    ${msgHtml}
+                    <div class="edu-pop-footer">
+                        <button type="submit" value="ok" class="edu-pop-btn-pri" autofocus>
+                            <i class="fa-solid fa-check" aria-hidden="true"></i> <span>${btnLabel}</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        `;
+    } else {
+        const opts = Array.isArray(popup.options) ? popup.options : [];
+        let controlsHtml = '';
+
+        if (kind === 'single' || kind === 'multi') {
+            const inputType = kind === 'single' ? 'radio' : 'checkbox';
+            const legendTxt = kind === 'single' ? 'Seleziona un\'opzione' : 'Seleziona una o più opzioni';
+            controlsHtml += `
+                <fieldset class="edu-pop-fieldset">
+                    <legend class="edu-pop-legend">${legendTxt}</legend>
+                    <div class="edu-pop-choices">
+                        ${opts.map((opt, idx) => {
+                            const id = `edu-pop-opt-${idx}`;
+                            const escOpt = _escapePopupHtml(opt);
+                            return `
+                                <div class="edu-pop-choice-row">
+                                    <input type="${inputType}" id="${id}" name="survey_choice" value="${escOpt}" ${idx === 0 ? 'autofocus' : ''}>
+                                    <label for="${id}">${escOpt}</label>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </fieldset>
+            `;
+        } else if (kind === 'rating') {
+            controlsHtml += `
+                <fieldset class="edu-pop-fieldset">
+                    <legend class="edu-pop-legend">La tua valutazione da 1 a 5 stelle</legend>
+                    <div class="edu-pop-stars" id="edu-pop-stars">
+                        ${[1, 2, 3, 4, 5].map(n => `
+                            <div class="edu-pop-star-item">
+                                <input type="radio" id="edu-pop-star-${n}" name="survey_rating" value="${n}" ${n === 5 ? 'autofocus' : ''}>
+                                <label for="edu-pop-star-${n}" data-star="${n}" aria-label="${n} ${n === 1 ? 'stella' : 'stelle'}">
+                                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                                </label>
+                            </div>
+                        `).join('')}
+                    </div>
+                </fieldset>
+            `;
+        }
+
+        if (kind === 'text' || popup.allow_comment) {
+            const lbl = kind === 'text' ? 'La tua risposta *' : 'Commento aggiuntivo (opzionale)';
+            controlsHtml += `
+                <div class="edu-pop-field">
+                    <label for="edu-pop-textarea" class="edu-pop-lbl">${lbl}</label>
+                    <textarea id="edu-pop-textarea" name="survey_text" class="edu-pop-textarea" maxlength="1000" placeholder="${placeholder}" ${kind === 'text' ? 'required autofocus' : ''}></textarea>
+                </div>
+            `;
+        }
+
+        dialog.innerHTML = `
+            <div class="edu-pop-shell">
+                <form id="edu-popup-survey-form" method="POST" action="/api/popup/respond" novalidate>
+                    <div class="edu-pop-top">
+                        <span class="edu-pop-badge ${style}"><i class="fa-solid ${badgeMeta.icon}" aria-hidden="true"></i> ${badgeMeta.label}</span>
+                        <button type="button" id="edu-pop-dismiss-x" class="edu-pop-close-x" aria-label="Chiudi senza partecipare">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <h1 id="edu-popup-title" class="edu-pop-title">${titleHtml}</h1>
+                    ${msgHtml}
+                    ${controlsHtml}
+                    <div id="edu-pop-form-err" class="edu-pop-err" role="status" aria-live="polite" hidden></div>
+                    <div class="edu-pop-footer">
+                        <button type="button" id="edu-pop-skip-btn" class="edu-pop-btn-sec">Non ora</button>
+                        <button type="submit" id="edu-pop-submit-btn" class="edu-pop-btn-pri">
+                            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span>${btnLabel}</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        `;
+
+        const closeWithoutAnswer = () => dialog.close('dismiss');
+        $('edu-pop-dismiss-x')?.addEventListener('click', closeWithoutAnswer);
+        $('edu-pop-skip-btn')?.addEventListener('click', closeWithoutAnswer);
+
+        const starsBox = $('edu-pop-stars');
+        if (starsBox) {
+            const syncStars = () => {
+                const checked = dialog.querySelector('input[name="survey_rating"]:checked');
+                const val = checked ? Number(checked.value) : 0;
+                starsBox.querySelectorAll('label[data-star]').forEach(lblEl => {
+                    lblEl.classList.toggle('is-lit', Number(lblEl.dataset.star) <= val);
+                });
+            };
+            starsBox.addEventListener('change', syncStars);
+        }
+
+        const formEl = $('edu-popup-survey-form');
+        const errBox = $('edu-pop-form-err');
+        const submitBtn = $('edu-pop-submit-btn');
+
+        formEl?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errBox.hidden = true;
+            errBox.textContent = '';
+
+            const textEl = $('edu-pop-textarea');
+            if (textEl) textEl.removeAttribute('aria-invalid');
+
+            const body = { popup_id: pid };
+            if (kind === 'single') {
+                const sel = dialog.querySelector('input[name="survey_choice"]:checked');
+                if (!sel) {
+                    errBox.textContent = 'Seleziona un\'opzione oppure premi "Non ora" per chiudere.';
+                    errBox.hidden = false;
+                    dialog.querySelector('input[name="survey_choice"]')?.focus();
+                    return;
+                }
+                body.choice = sel.value;
+            } else if (kind === 'multi') {
+                const sels = Array.from(dialog.querySelectorAll('input[name="survey_choice"]:checked')).map(i => i.value);
+                if (!sels.length) {
+                    errBox.textContent = 'Seleziona almeno un\'opzione oppure premi "Non ora".';
+                    errBox.hidden = false;
+                    dialog.querySelector('input[name="survey_choice"]')?.focus();
+                    return;
+                }
+                body.choices = sels;
+            } else if (kind === 'rating') {
+                const selStar = dialog.querySelector('input[name="survey_rating"]:checked');
+                if (!selStar) {
+                    errBox.textContent = 'Tocca una stella da 1 a 5 oppure premi "Non ora".';
+                    errBox.hidden = false;
+                    dialog.querySelector('input[name="survey_rating"]')?.focus();
+                    return;
+                }
+                body.rating = Number(selStar.value);
+            }
+
+            if (textEl) {
+                const txt = textEl.value.trim();
+                if (kind === 'text' && !txt) {
+                    errBox.textContent = 'Scrivi una risposta oppure premi "Non ora" per chiudere.';
+                    errBox.hidden = false;
+                    textEl.setAttribute('aria-invalid', 'true');
+                    textEl.focus();
+                    return;
+                }
+                if (txt) body.text = txt;
+            }
+
+            submitBtn.disabled = true;
+            try {
+                const res = await fetch('/api/popup/respond', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                });
+                const out = await res.json();
+                if (!res.ok || !out.success) {
+                    throw new Error(out.error || 'Errore durante l\'invio');
+                }
+                dialog.close('submitted');
+                if (typeof showToast === 'function') {
+                    showToast('Grazie! Risposta registrata.', 'success');
+                }
+            } catch (err) {
+                submitBtn.disabled = false;
+                errBox.textContent = err.message || 'Errore di connessione.';
+                errBox.hidden = false;
+            }
+        });
+    }
+
+    const onClose = () => {
+        const ret = dialog.returnValue;
+        dialog.returnValue = '';
+        dialog.removeEventListener('close', onClose);
+        if (kind === 'notice' && ret === 'ok' && popup.link_view && typeof navigateTo === 'function') {
+            navigateTo(popup.link_view);
+        }
+    };
+    dialog.addEventListener('close', onClose);
+    dialog.showModal();
+}
+
 function checkNotificationOnboarding() {
     try {
         // 1. Se già accettate o già rifiutate (salvato su Firebase / localStorage), non mostrare MAI più
@@ -6065,9 +6391,10 @@ function checkNotificationOnboarding() {
 
         // Mostra il modal con un breve ritardo per garantire che la dashboard sia visibile
         setTimeout(() => {
+            if (_startupPopupShownInSession || $('edu-account-popup')?.open) return;
             if (hasAcceptedPushNotifications() || hasDismissedPushPrompt()) return;
             openPushPromptModal();
-        }, 800);
+        }, 900);
     } catch (e) {
         console.warn('[PushOnboarding] Errore verifica:', e);
     }

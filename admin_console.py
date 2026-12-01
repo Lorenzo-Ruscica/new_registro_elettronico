@@ -369,7 +369,7 @@ ADMIN_CONSOLE_JS = r"""
             padding: 10px 13px;
             color: var(--c-text);
             font-family: inherit;
-            font-size: 0.92rem;
+            font-size: max(1rem, 0.94rem);
         }
         .adm-textarea { min-block-size: 96px; resize: vertical; }
         .adm-grid-2 {
@@ -420,6 +420,189 @@ ADMIN_CONSOLE_JS = r"""
             border: 1px solid rgba(239, 68, 68, 0.35);
             color: #ef4444;
         }
+
+        /* Modulo Pop-up & Sondaggi One-Time */
+        .adm-pop-split {
+            display: grid;
+            grid-template-columns: minmax(340px, 470px) minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+        @media (max-width: 960px) {
+            .adm-pop-split { grid-template-columns: 1fr; }
+        }
+        .adm-pop-card {
+            background: var(--c-surface);
+            border: 1px solid var(--c-border);
+            border-radius: 18px;
+            padding: 22px;
+        }
+        @media (max-width: 640px) {
+            .adm-pop-card { padding: 16px; }
+        }
+        .adm-opt-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .adm-opt-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .adm-opt-del {
+            min-inline-size: 42px;
+            min-block-size: 42px;
+            border-radius: 10px;
+            border: 1px solid var(--c-border);
+            background: var(--c-surface-2);
+            color: var(--c-muted);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .adm-opt-del:hover { color: #ef4444; border-color: rgba(239, 68, 68, 0.45); }
+        .adm-add-opt-btn {
+            min-block-size: 38px;
+            padding: 6px 12px;
+            border-radius: 10px;
+            border: 1px dashed var(--c-border);
+            background: transparent;
+            color: var(--c-primary);
+            font-family: inherit;
+            font-size: 0.84rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .adm-check-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: var(--c-surface-2);
+            border: 1px solid var(--c-border);
+            margin-bottom: 14px;
+        }
+        .adm-check-row input[type="checkbox"] {
+            inline-size: 18px;
+            block-size: 18px;
+            accent-color: var(--c-primary);
+            flex-shrink: 0;
+        }
+        .adm-check-row label {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--c-text);
+            cursor: pointer;
+        }
+        .adm-pop-preview-box {
+            background: var(--c-surface-2);
+            border: 1px solid var(--c-border);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .adm-pop-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+        .adm-pop-pill.info { background: rgba(59, 130, 246, 0.16); color: #60a5fa; }
+        .adm-pop-pill.feature { background: rgba(168, 85, 247, 0.16); color: #c084fc; }
+        .adm-pop-pill.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+        .adm-pop-pill.danger { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+        .adm-pop-item {
+            border: 1px solid var(--c-border);
+            background: var(--c-surface-2);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+        .adm-pop-item.is-paused { opacity: 0.72; }
+        .adm-pop-stat-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .adm-pop-stat {
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 8px;
+            background: var(--c-surface);
+            border: 1px solid var(--c-border);
+            color: var(--c-text);
+        }
+        .adm-pop-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .adm-mini-btn {
+            min-block-size: 36px;
+            padding: 6px 12px;
+            border-radius: 9px;
+            border: 1px solid var(--c-border);
+            background: var(--c-surface);
+            color: var(--c-text);
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .adm-mini-btn:hover { border-color: var(--c-primary); }
+        .adm-mini-btn.danger:hover { border-color: #ef4444; color: #ef4444; }
+        .adm-res-drawer {
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid var(--c-border);
+        }
+        .adm-bar-row { margin-bottom: 9px; }
+        .adm-bar-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+            gap: 8px;
+        }
+        .adm-bar-track {
+            block-size: 8px;
+            border-radius: 999px;
+            background: rgba(128, 128, 160, 0.18);
+            overflow: hidden;
+        }
+        .adm-bar-fill {
+            block-size: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+        }
+        .adm-ans-card {
+            background: var(--c-surface);
+            border: 1px solid var(--c-border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            font-size: 0.83rem;
+        }
     `;
     document.head.appendChild(styleEl);
 
@@ -437,6 +620,9 @@ ADMIN_CONSOLE_JS = r"""
             </button>
             <button type="button" class="adm-mode-btn" id="adm-mode-push-btn">
                 <i class="fa-solid fa-bullhorn" aria-hidden="true"></i> Invia Notifica Push
+            </button>
+            <button type="button" class="adm-mode-btn" id="adm-mode-popup-btn">
+                <i class="fa-solid fa-window-restore" aria-hidden="true"></i> Pop-up &amp; Sondaggi
             </button>
         </div>
 
@@ -580,6 +766,136 @@ ADMIN_CONSOLE_JS = r"""
                 </form>
             </div>
         </div>
+
+        <!-- SUBVIEW 3: POP-UP & SONDAGGI ONE-TIME ALL'ACCESSO -->
+        <div id="adm-subview-popup" hidden>
+            <div class="adm-pop-split">
+                <!-- Colonna Sinistra: Builder + Anteprima Live -->
+                <div class="adm-pop-card">
+                    <div style="margin-bottom:16px;">
+                        <h3 style="margin:0;font-size:1.18rem;font-weight:900;">
+                            <i class="fa-solid fa-window-restore" style="color:#a855f7;" aria-hidden="true"></i> Nuovo Pop-up all'Accesso
+                        </h3>
+                        <p style="margin:4px 0 0;font-size:0.83rem;color:var(--c-muted);line-height:1.4;">
+                            Compare automaticamente <strong>una sola volta</strong> quando lo studente entra nel proprio account. Se clicca OK, risponde o chiude senza partecipare, non riapparirà più.
+                        </p>
+                    </div>
+
+                    <div id="adm-pop-ok" class="adm-banner ok"></div>
+                    <div id="adm-pop-err" class="adm-banner err"></div>
+
+                    <form id="adm-pop-form" autocomplete="off">
+                        <div class="adm-grid-2">
+                            <div>
+                                <label class="adm-label" for="adm-pop-kind">Tipologia *</label>
+                                <select id="adm-pop-kind" name="kind" class="adm-select">
+                                    <option value="notice">Solo Avviso / Messaggio</option>
+                                    <option value="single">Sondaggio Scelta Singola</option>
+                                    <option value="multi">Sondaggio Scelta Multipla</option>
+                                    <option value="text">Scrittura / Risposta Libera</option>
+                                    <option value="rating">Valutazione 1–5 Stelle</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="adm-label" for="adm-pop-style">Stile Badge</label>
+                                <select id="adm-pop-style" name="style" class="adm-select">
+                                    <option value="info">Blu — Comunicazione</option>
+                                    <option value="feature">Viola — Novità / Sondaggio</option>
+                                    <option value="warn">Giallo — Importante</option>
+                                    <option value="danger">Rosso — Avviso Urgente</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="adm-field">
+                            <label class="adm-label" for="adm-pop-target">Chi deve vederlo?</label>
+                            <select id="adm-pop-target" name="target" class="adm-select">
+                                <option value="all">Tutti gli studenti (All'apertura account)</option>
+                                <option value="07686489b82f50c063ab">Solo a me — Test sul mio account</option>
+                            </select>
+                        </div>
+
+                        <div class="adm-field">
+                            <label class="adm-label" for="adm-pop-title">Titolo del Pop-up *</label>
+                            <input type="text" id="adm-pop-title" name="title" class="adm-input" maxlength="140" placeholder="Es: Nuova funzione Confronta Voti / Cosa vorresti su EduTrack?" required>
+                        </div>
+
+                        <div class="adm-field">
+                            <label class="adm-label" for="adm-pop-msg" id="adm-pop-msg-lbl">Testo dell'Avviso *</label>
+                            <textarea id="adm-pop-msg" name="message" class="adm-textarea" maxlength="1200" placeholder="Scrivi qui il messaggio o la domanda per gli studenti..."></textarea>
+                        </div>
+
+                        <!-- Opzioni dinamiche per single / multi -->
+                        <div class="adm-field" id="adm-pop-options-wrap" hidden>
+                            <span class="adm-label">Opzioni di risposta (min. 2) *</span>
+                            <div class="adm-opt-list" id="adm-pop-opt-list"></div>
+                            <button type="button" class="adm-add-opt-btn" id="adm-pop-add-opt">
+                                <i class="fa-solid fa-plus" aria-hidden="true"></i> Aggiungi opzione
+                            </button>
+                        </div>
+
+                        <!-- Toggle commento libero aggiuntivo per single / multi / rating -->
+                        <div class="adm-check-row" id="adm-pop-comment-wrap" hidden>
+                            <input type="checkbox" id="adm-pop-allow-comment" name="allow_comment">
+                            <label for="adm-pop-allow-comment">Aggiungi anche un campo facoltativo di scrittura libera</label>
+                        </div>
+
+                        <!-- Placeholder testo libero -->
+                        <div class="adm-field" id="adm-pop-placeholder-wrap" hidden>
+                            <label class="adm-label" for="adm-pop-placeholder">Suggerimento nel box di testo (Opzionale)</label>
+                            <input type="text" id="adm-pop-placeholder" name="placeholder" class="adm-input" maxlength="140" placeholder="Es: Scrivi qui la tua idea o suggerimento...">
+                        </div>
+
+                        <div class="adm-grid-2">
+                            <div>
+                                <label class="adm-label" for="adm-pop-btn-label">Testo Pulsante Conferma</label>
+                                <input type="text" id="adm-pop-btn-label" name="btn_label" class="adm-input" maxlength="40" placeholder="Ho capito">
+                            </div>
+                            <div id="adm-pop-link-wrap">
+                                <label class="adm-label" for="adm-pop-link-view">Apri sezione al click (Opzionale)</label>
+                                <select id="adm-pop-link-view" name="link_view" class="adm-select">
+                                    <option value="">Nessuna (Chiudi e basta)</option>
+                                    <option value="dashboard">Dashboard</option>
+                                    <option value="voti">Voti</option>
+                                    <option value="confronta">Confronta Voti</option>
+                                    <option value="compiti">Argomenti &amp; Compiti</option>
+                                    <option value="agenda">Agenda</option>
+                                    <option value="assenze">Assenze</option>
+                                    <option value="notizie">Circolari</option>
+                                    <option value="changelog">Changelog</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="adm-label" style="text-transform:uppercase;font-size:0.72rem;letter-spacing:0.04em;color:var(--c-muted);">
+                            Anteprima Pop-up Studente
+                        </div>
+                        <div class="adm-pop-preview-box" id="adm-pop-live-preview"></div>
+
+                        <button type="submit" id="adm-pop-submit" class="adm-submit-btn">
+                            <i class="fa-solid fa-rocket" aria-hidden="true"></i>
+                            <span id="adm-pop-submit-txt">Pubblica Pop-up</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Colonna Destra: Elenco Pop-up Attivi & Risultati Sondaggi -->
+                <div class="adm-pop-card">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;">
+                        <div>
+                            <h3 style="margin:0;font-size:1.12rem;font-weight:900;">Pop-up Pubblicati &amp; Risposte</h3>
+                            <div style="font-size:0.8rem;color:var(--c-muted);margin-top:2px;">Gestisci stato attivo/pausa e consulta le risposte degli studenti</div>
+                        </div>
+                        <button type="button" id="adm-pop-refresh" class="adb-icon-btn" aria-label="Aggiorna elenco pop-up" title="Aggiorna">
+                            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div id="adm-pop-list">
+                        <div style="padding:28px 14px;text-align:center;color:var(--c-muted);">Caricamento pop-up...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
     `;
     viewsContainer.appendChild(sectionEl);
 
@@ -603,7 +919,13 @@ ADMIN_CONSOLE_JS = r"""
         linkPush.dataset.view = 'admin-push-trigger';
         linkPush.innerHTML = '<i class="fa-solid fa-bullhorn" style="color:#60a5fa;"></i><span>Invia Notifica</span>';
 
-        sbNav.append(lbl, linkDb, linkPush);
+        const linkPopup = document.createElement('a');
+        linkPopup.href = '#';
+        linkPopup.className = 'sb-link';
+        linkPopup.dataset.view = 'admin-popup-trigger';
+        linkPopup.innerHTML = '<i class="fa-solid fa-window-restore" style="color:#c084fc;"></i><span>Pop-up &amp; Sondaggi</span>';
+
+        sbNav.append(lbl, linkDb, linkPush, linkPopup);
 
         linkDb.addEventListener('click', (e) => {
             e.preventDefault();
@@ -612,6 +934,10 @@ ADMIN_CONSOLE_JS = r"""
         linkPush.addEventListener('click', (e) => {
             e.preventDefault();
             openAdminConsole('push');
+        });
+        linkPopup.addEventListener('click', (e) => {
+            e.preventDefault();
+            openAdminConsole('popup');
         });
     }
 
@@ -637,7 +963,17 @@ ADMIN_CONSOLE_JS = r"""
             openAdminConsole('push');
         });
 
-        mmGrid.append(mmDb, mmPush);
+        const mmPopup = document.createElement('a');
+        mmPopup.href = '#';
+        mmPopup.className = 'mm-item';
+        mmPopup.innerHTML = '<i class="fa-solid fa-window-restore" style="color:#c084fc;"></i><span>Pop-up</span>';
+        mmPopup.addEventListener('click', (e) => {
+            e.preventDefault();
+            $('more-menu')?.classList.remove('is-active');
+            openAdminConsole('popup');
+        });
+
+        mmGrid.append(mmDb, mmPush, mmPopup);
     }
 
     if (typeof pageTitles === 'object' && pageTitles) {
@@ -646,21 +982,35 @@ ADMIN_CONSOLE_JS = r"""
 
     const AdminState = {
         loadedOnce: false,
+        popupsLoadedOnce: false,
         students: [],
+        popups: [],
+        openResultsId: '',
+        resultsCache: {},
         selectedHash: '',
         confirmArmed: false,
     };
 
     function switchAdminMode(mode) {
+        const isDb = mode === 'db';
         const isPush = mode === 'push';
-        $('adm-subview-db').hidden = isPush;
+        const isPopup = mode === 'popup';
+        $('adm-subview-db').hidden = !isDb;
         $('adm-subview-push').hidden = !isPush;
-        $('adm-mode-db-btn').classList.toggle('is-active', !isPush);
+        $('adm-subview-popup').hidden = !isPopup;
+        $('adm-mode-db-btn').classList.toggle('is-active', isDb);
         $('adm-mode-push-btn').classList.toggle('is-active', isPush);
+        $('adm-mode-popup-btn').classList.toggle('is-active', isPopup);
         const titleEl = $('tb-page-title');
-        if (titleEl) titleEl.textContent = isPush ? 'Invia Notifica Push' : 'Database Studenti';
-        if (!isPush && !AdminState.loadedOnce) {
+        if (titleEl) {
+            titleEl.textContent = isPush ? 'Invia Notifica Push' : (isPopup ? 'Pop-up & Sondaggi' : 'Database Studenti');
+        }
+        if (isDb && !AdminState.loadedOnce) {
             loadStudentList(false);
+        }
+        if (isPopup) {
+            if (!AdminState.loadedOnce) loadStudentList(false);
+            loadPopupsList();
         }
     }
 
@@ -670,6 +1020,7 @@ ADMIN_CONSOLE_JS = r"""
         }
         document.querySelectorAll('#sidebar .sb-link').forEach(l => {
             const match = (mode === 'push' && l.dataset.view === 'admin-push-trigger') ||
+                          (mode === 'popup' && l.dataset.view === 'admin-popup-trigger') ||
                           (mode === 'db' && l.dataset.view === 'admin-db');
             l.classList.toggle('is-active', match);
         });
@@ -678,6 +1029,7 @@ ADMIN_CONSOLE_JS = r"""
 
     $('adm-mode-db-btn').addEventListener('click', () => switchAdminMode('db'));
     $('adm-mode-push-btn').addEventListener('click', () => switchAdminMode('push'));
+    $('adm-mode-popup-btn').addEventListener('click', () => switchAdminMode('popup'));
 
     // 4. Helpers & Fetch Database
     const esc = (val) => {
@@ -728,6 +1080,7 @@ ADMIN_CONSOLE_JS = r"""
             $('adb-kpi-bytes').textContent = fmtBytes(totalBytes);
             $('adb-kpi-pct').textContent = `${pct}% di 1,00 GB Cloud Firestore`;
 
+            populatePopupTargetSelect();
             renderStudentList();
             if (AdminState.students.length && !AdminState.selectedHash && window.innerWidth > 900) {
                 selectStudent(AdminState.students[0].user_hash);
@@ -1046,10 +1399,460 @@ ADMIN_CONSOLE_JS = r"""
         }
     });
 
-    // Se era stato aperto via hash (#admin-db o #admin-push), apri subito
+    // 6. Modulo Pop-up & Sondaggi One-Time all'Accesso
+    const popKind = $('adm-pop-kind');
+    const popStyle = $('adm-pop-style');
+    const popTarget = $('adm-pop-target');
+    const popTitle = $('adm-pop-title');
+    const popMsg = $('adm-pop-msg');
+    const popMsgLbl = $('adm-pop-msg-lbl');
+    const popOptionsWrap = $('adm-pop-options-wrap');
+    const popOptList = $('adm-pop-opt-list');
+    const popAddOpt = $('adm-pop-add-opt');
+    const popCommentWrap = $('adm-pop-comment-wrap');
+    const popAllowComment = $('adm-pop-allow-comment');
+    const popPlaceholderWrap = $('adm-pop-placeholder-wrap');
+    const popPlaceholder = $('adm-pop-placeholder');
+    const popBtnLabel = $('adm-pop-btn-label');
+    const popLinkWrap = $('adm-pop-link-wrap');
+    const popLinkView = $('adm-pop-link-view');
+    const popPreview = $('adm-pop-live-preview');
+    const popOk = $('adm-pop-ok');
+    const popErr = $('adm-pop-err');
+    const popSubmit = $('adm-pop-submit');
+    const popSubmitTxt = $('adm-pop-submit-txt');
+    const popListEl = $('adm-pop-list');
+    const popRefreshBtn = $('adm-pop-refresh');
+
+    const KIND_LABELS = {
+        notice: 'Solo Avviso',
+        single: 'Scelta Singola',
+        multi: 'Scelta Multipla',
+        text: 'Scrittura Libera',
+        rating: 'Valutazione 1–5 ★',
+    };
+    const STYLE_META = {
+        info: { label: 'Comunicazione', icon: 'fa-circle-info' },
+        feature: { label: 'Novità / Sondaggio', icon: 'fa-sparkles' },
+        warn: { label: 'Importante', icon: 'fa-triangle-exclamation' },
+        danger: { label: 'Avviso Urgente', icon: 'fa-bell' },
+    };
+
+    function populatePopupTargetSelect() {
+        if (!popTarget) return;
+        const prev = popTarget.value || 'all';
+        let html = `
+            <option value="all">Tutti gli studenti (All'apertura account)</option>
+            <option value="07686489b82f50c063ab">Solo a me — Test sul mio account</option>
+        `;
+        const sorted = [...AdminState.students].sort((a, b) =>
+            String(a.student_name || '').localeCompare(String(b.student_name || ''), 'it')
+        );
+        for (const s of sorted) {
+            if (!s.user_hash || s.user_hash === '07686489b82f50c063ab') continue;
+            html += `<option value="${esc(s.user_hash)}">Singolo: ${esc(s.student_name)}</option>`;
+        }
+        popTarget.innerHTML = html;
+        if ([...popTarget.options].some(o => o.value === prev)) {
+            popTarget.value = prev;
+        }
+    }
+
+    function addOptionInput(val = '') {
+        const count = popOptList.querySelectorAll('.adm-opt-row').length;
+        if (count >= 12) return;
+        const row = document.createElement('div');
+        row.className = 'adm-opt-row';
+        row.innerHTML = `
+            <input type="text" class="adm-input adm-pop-opt-in" maxlength="120" placeholder="Opzione ${count + 1}" value="${esc(val)}">
+            <button type="button" class="adm-opt-del" aria-label="Rimuovi opzione" title="Rimuovi opzione">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        `;
+        row.querySelector('.adm-pop-opt-in').addEventListener('input', updatePopupLivePreview);
+        row.querySelector('.adm-opt-del').addEventListener('click', () => {
+            if (popOptList.querySelectorAll('.adm-opt-row').length <= 2) return;
+            row.remove();
+            updatePopupLivePreview();
+        });
+        popOptList.appendChild(row);
+    }
+
+    addOptionInput('');
+    addOptionInput('');
+
+    popAddOpt.addEventListener('click', () => {
+        addOptionInput('');
+        const inputs = popOptList.querySelectorAll('.adm-pop-opt-in');
+        inputs[inputs.length - 1]?.focus();
+        updatePopupLivePreview();
+    });
+
+    function getDraftOptions() {
+        return Array.from(popOptList.querySelectorAll('.adm-pop-opt-in'))
+            .map(el => el.value.trim())
+            .filter(Boolean);
+    }
+
+    function syncPopupFormVisibility() {
+        const k = popKind.value;
+        const isChoice = k === 'single' || k === 'multi';
+        const isNotice = k === 'notice';
+        const canComment = isChoice || k === 'rating';
+        const needsPlaceholder = k === 'text' || (canComment && popAllowComment.checked);
+
+        popOptionsWrap.hidden = !isChoice;
+        popCommentWrap.hidden = !canComment;
+        popPlaceholderWrap.hidden = !needsPlaceholder;
+        popLinkWrap.hidden = !isNotice;
+
+        popMsgLbl.textContent = isNotice ? 'Testo dell\'Avviso *' : 'Domanda / Descrizione (Opzionale)';
+        popMsg.required = isNotice;
+        popBtnLabel.placeholder = isNotice ? 'Ho capito' : 'Invia risposta';
+        if (!isNotice && popStyle.value === 'info' && !popStyle.dataset.touched) {
+            popStyle.value = 'feature';
+        }
+        updatePopupLivePreview();
+    }
+
+    function updatePopupLivePreview() {
+        const k = popKind.value;
+        const st = popStyle.value || 'info';
+        const stInfo = STYLE_META[st] || STYLE_META.info;
+        const title = popTitle.value.trim() || (k === 'notice' ? 'Titolo dell\'Avviso' : 'Titolo del Sondaggio');
+        const msg = popMsg.value.trim() || (k === 'notice' ? 'Il testo del tuo avviso apparirà qui agli studenti appena aprono EduTrack.' : '');
+        const opts = getDraftOptions();
+        const previewOpts = opts.length ? opts : ['Opzione 1', 'Opzione 2'];
+        const btnTxt = popBtnLabel.value.trim() || (k === 'notice' ? 'Ho capito' : 'Invia risposta');
+        const ph = popPlaceholder.value.trim() || 'Scrivi qui la tua risposta...';
+
+        let interactiveHtml = '';
+        if (k === 'single' || k === 'multi') {
+            const iconCls = k === 'single' ? 'fa-regular fa-circle' : 'fa-regular fa-square';
+            interactiveHtml += `<div style="display:flex;flex-direction:column;gap:7px;margin-top:10px;">` +
+                previewOpts.map(o => `
+                    <div style="display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:10px;border:1px solid var(--c-border);background:var(--c-surface);font-size:0.84rem;font-weight:700;">
+                        <i class="${iconCls}" style="color:var(--c-primary);"></i>
+                        <span>${esc(o)}</span>
+                    </div>
+                `).join('') +
+                `</div>`;
+        } else if (k === 'rating') {
+            interactiveHtml += `
+                <div style="display:flex;justify-content:center;gap:10px;margin:12px 0 6px;font-size:1.45rem;color:#fbbf24;">
+                    <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-regular fa-star" style="opacity:0.5;"></i>
+                </div>
+            `;
+        }
+
+        if (k === 'text' || ((k === 'single' || k === 'multi' || k === 'rating') && popAllowComment.checked)) {
+            interactiveHtml += `
+                <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--c-border);background:var(--c-surface);font-size:0.82rem;color:var(--c-muted);min-block-size:58px;">
+                    ${esc(ph)}
+                </div>
+            `;
+        }
+
+        popPreview.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <span class="adm-pop-pill ${esc(st)}"><i class="fa-solid ${stInfo.icon}"></i> ${esc(stInfo.label)}</span>
+                <span style="font-size:0.75rem;color:var(--c-muted);"><i class="fa-solid fa-xmark"></i> Chiudi</span>
+            </div>
+            <div style="font-size:1.02rem;font-weight:900;color:var(--c-text);line-height:1.3;">${esc(title)}</div>
+            ${msg ? `<div style="margin-top:6px;font-size:0.85rem;color:var(--c-muted);line-height:1.45;white-space:pre-line;">${esc(msg)}</div>` : ''}
+            ${interactiveHtml}
+            <div style="display:flex;gap:8px;margin-top:14px;">
+                ${k !== 'notice' ? `<span style="padding:9px 12px;border-radius:10px;border:1px solid var(--c-border);background:var(--c-surface);font-size:0.8rem;font-weight:700;color:var(--c-muted);">Non ora</span>` : ''}
+                <span style="flex:1;text-align:center;padding:9px 14px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:0.84rem;font-weight:800;">${esc(btnTxt)}</span>
+            </div>
+        `;
+    }
+
+    popKind.addEventListener('change', syncPopupFormVisibility);
+    popStyle.addEventListener('change', () => {
+        popStyle.dataset.touched = '1';
+        updatePopupLivePreview();
+    });
+    popAllowComment.addEventListener('change', syncPopupFormVisibility);
+    [popTitle, popMsg, popPlaceholder, popBtnLabel].forEach(el => el.addEventListener('input', updatePopupLivePreview));
+    syncPopupFormVisibility();
+
+    $('adm-pop-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        popOk.style.display = 'none';
+        popErr.style.display = 'none';
+
+        const k = popKind.value;
+        const opts = getDraftOptions();
+        if ((k === 'single' || k === 'multi') && opts.length < 2) {
+            popErr.textContent = '❌ Inserisci almeno 2 opzioni di risposta.';
+            popErr.style.display = 'block';
+            return;
+        }
+
+        const selTargetOpt = popTarget.options[popTarget.selectedIndex];
+        const targetLabel = popTarget.value === 'all'
+            ? 'Tutti gli studenti'
+            : (selTargetOpt ? selTargetOpt.textContent.replace(/^Singolo:\s*/, '').trim() : popTarget.value);
+
+        popSubmit.disabled = true;
+        popSubmitTxt.textContent = 'Pubblicazione...';
+        try {
+            const res = await fetch('/api/admin/popups/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    kind: k,
+                    style: popStyle.value,
+                    target: popTarget.value,
+                    target_name: targetLabel,
+                    title: popTitle.value.trim(),
+                    message: popMsg.value.trim(),
+                    options: opts,
+                    allow_comment: popAllowComment.checked,
+                    placeholder: popPlaceholder.value.trim(),
+                    btn_label: popBtnLabel.value.trim(),
+                    link_view: popLinkView.value,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Impossibile creare il pop-up');
+            }
+            popOk.textContent = '✅ Pop-up pubblicato! Apparirà una sola volta all\'apertura dell\'account.';
+            popOk.style.display = 'block';
+            popTitle.value = '';
+            popMsg.value = '';
+            popPlaceholder.value = '';
+            popBtnLabel.value = '';
+            popAllowComment.checked = false;
+            popOptList.innerHTML = '';
+            addOptionInput('');
+            addOptionInput('');
+            syncPopupFormVisibility();
+            await loadPopupsList();
+        } catch (err) {
+            popErr.textContent = '❌ ' + err.message;
+            popErr.style.display = 'block';
+        } finally {
+            popSubmit.disabled = false;
+            popSubmitTxt.textContent = 'Pubblica Pop-up';
+        }
+    });
+
+    async function loadPopupsList() {
+        if (popRefreshBtn) popRefreshBtn.disabled = true;
+        try {
+            const res = await fetch('/api/admin/popups');
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Errore caricamento pop-up');
+            AdminState.popupsLoadedOnce = true;
+            AdminState.popups = data.popups || [];
+            renderPopupsList();
+        } catch (err) {
+            popListEl.innerHTML = `<div style="padding:22px;text-align:center;color:var(--c-danger);font-weight:700;">❌ ${esc(err.message)}</div>`;
+        } finally {
+            if (popRefreshBtn) popRefreshBtn.disabled = false;
+        }
+    }
+
+    function renderResultsDrawerHtml(resData) {
+        if (!resData) {
+            return '<div style="font-size:0.82rem;color:var(--c-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Caricamento risultati...</div>';
+        }
+        const p = resData.popup || {};
+        const k = p.kind || 'notice';
+        const totalAns = Number(resData.answers_count || 0);
+        let html = '';
+
+        if ((k === 'single' || k === 'multi') && resData.option_counts) {
+            const entries = Object.entries(resData.option_counts);
+            if (entries.length) {
+                html += `<div style="margin-bottom:12px;">`;
+                for (const [optName, cnt] of entries) {
+                    const pct = totalAns > 0 ? Math.round((Number(cnt) / totalAns) * 100) : 0;
+                    html += `
+                        <div class="adm-bar-row">
+                            <div class="adm-bar-top">
+                                <span style="overflow-wrap:anywhere;">${esc(optName)}</span>
+                                <span>${cnt} (${pct}%)</span>
+                            </div>
+                            <div class="adm-bar-track"><div class="adm-bar-fill" style="width:${pct}%;"></div></div>
+                        </div>
+                    `;
+                }
+                html += `</div>`;
+            }
+        } else if (k === 'rating') {
+            const avgTxt = resData.rating_avg != null ? `${resData.rating_avg} / 5 ★` : 'Nessun voto';
+            html += `<div style="font-size:0.95rem;font-weight:900;color:#fbbf24;margin-bottom:10px;">Media Valutazioni: ${esc(avgTxt)}</div>`;
+        }
+
+        const answers = Array.isArray(resData.answers) ? resData.answers : [];
+        if (answers.length) {
+            html += `<div style="font-size:0.75rem;font-weight:800;text-transform:uppercase;color:var(--c-muted);margin-bottom:6px;">Risposte ricevute (${answers.length})</div>`;
+            html += answers.map(a => {
+                let detail = '';
+                if (a.choice) detail += `<div><strong>Scelta:</strong> ${esc(a.choice)}</div>`;
+                if (Array.isArray(a.choices) && a.choices.length) detail += `<div><strong>Scelte:</strong> ${esc(a.choices.join(', '))}</div>`;
+                if (a.rating) detail += `<div style="color:#fbbf24;font-weight:800;">${'★'.repeat(Number(a.rating))}${'☆'.repeat(Math.max(0, 5 - Number(a.rating)))} (${esc(a.rating)}/5)</div>`;
+                if (a.text) detail += `<div style="margin-top:4px;white-space:pre-line;color:var(--c-text);">${esc(a.text)}</div>`;
+                return `
+                    <div class="adm-ans-card">
+                        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:3px;">
+                            <strong>${esc(a.name || 'Studente')}</strong>
+                            <span style="font-size:0.74rem;color:var(--c-muted);">${esc(fmtTime(a.ts))}</span>
+                        </div>
+                        ${detail}
+                    </div>
+                `;
+            }).join('');
+        } else if (k !== 'notice') {
+            html += `<div style="font-size:0.82rem;color:var(--c-muted);margin-bottom:8px;">Nessuna risposta ancora inviata.</div>`;
+        }
+
+        const skipped = Array.isArray(resData.shown_only) ? resData.shown_only : [];
+        if (skipped.length) {
+            const lbl = k === 'notice' ? `Hanno visto / premuto OK (${skipped.length})` : `Visto ma chiuso senza rispondere (${skipped.length})`;
+            html += `
+                <div style="font-size:0.75rem;font-weight:800;text-transform:uppercase;color:var(--c-muted);margin:10px 0 6px;">${esc(lbl)}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${skipped.map(s => `<span class="adm-pop-stat">${esc(s.name)} • ${esc(fmtTime(s.ts))}</span>`).join('')}
+                </div>
+            `;
+        } else if (!answers.length) {
+            html += `<div style="font-size:0.82rem;color:var(--c-muted);">Nessuno studente ha ancora aperto questo pop-up.</div>`;
+        }
+
+        return html;
+    }
+
+    function renderPopupsList() {
+        if (!AdminState.popups.length) {
+            popListEl.innerHTML = `
+                <div style="padding:34px 16px;text-align:center;color:var(--c-muted);">
+                    <i class="fa-solid fa-window-restore" style="font-size:1.8rem;margin-bottom:8px;color:#a855f7;"></i>
+                    <div style="font-weight:800;color:var(--c-text);">Nessun pop-up creato</div>
+                    <p style="margin:4px 0 0;font-size:0.83rem;">Usa il modulo a sinistra per pubblicare un avviso o un sondaggio.</p>
+                </div>
+            `;
+            return;
+        }
+
+        popListEl.innerHTML = AdminState.popups.map(p => {
+            const pid = p.id;
+            const isOpen = AdminState.openResultsId === pid;
+            const isSurvey = p.kind !== 'notice';
+            const st = p.style || 'info';
+            return `
+                <div class="adm-pop-item ${p.active ? '' : 'is-paused'}" data-pop-id="${esc(pid)}">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span class="adm-pop-pill ${esc(st)}">${esc(KIND_LABELS[p.kind] || p.kind)}</span>
+                            <span style="font-size:0.74rem;font-weight:800;padding:3px 8px;border-radius:999px;background:${p.active ? 'rgba(16,185,129,0.15)' : 'rgba(148,163,184,0.18)'};color:${p.active ? '#10b981' : 'var(--c-muted)'};">
+                                ${p.active ? '● Attivo' : '⏸ In pausa'}
+                            </span>
+                            <span style="font-size:0.75rem;color:var(--c-muted);">🎯 ${esc(p.target_name || (p.target === 'all' ? 'Tutti' : p.target))}</span>
+                        </div>
+                        <span style="font-size:0.75rem;color:var(--c-muted);">${esc(fmtTime(p.created_at))}</span>
+                    </div>
+                    <div style="font-weight:900;font-size:0.98rem;color:var(--c-text);">${esc(p.title)}</div>
+                    ${p.message ? `<div style="font-size:0.83rem;color:var(--c-muted);margin-top:3px;line-height:1.4;">${esc(p.message)}</div>` : ''}
+                    <div class="adm-pop-stat-row">
+                        <span class="adm-pop-stat"><i class="fa-regular fa-eye"></i> ${Number(p.shown_count || 0)} visti</span>
+                        ${isSurvey ? `<span class="adm-pop-stat"><i class="fa-solid fa-check"></i> ${Number(p.answers_count || 0)} risposte</span>` : ''}
+                        ${isSurvey ? `<span class="adm-pop-stat"><i class="fa-solid fa-forward"></i> ${Number(p.skipped_count || 0)} saltati</span>` : ''}
+                    </div>
+                    <div class="adm-pop-actions">
+                        <button type="button" class="adm-mini-btn" data-pop-act="results" data-id="${esc(pid)}">
+                            <i class="fa-solid fa-chart-simple" aria-hidden="true"></i> ${isOpen ? 'Chiudi dettagli' : (isSurvey ? 'Vedi Risposte' : 'Chi l\'ha visto')}
+                        </button>
+                        <button type="button" class="adm-mini-btn" data-pop-act="toggle" data-id="${esc(pid)}" data-active="${p.active ? '1' : '0'}">
+                            <i class="fa-solid ${p.active ? 'fa-pause' : 'fa-play'}" aria-hidden="true"></i> ${p.active ? 'Metti in pausa' : 'Riattiva'}
+                        </button>
+                        <button type="button" class="adm-mini-btn danger" data-pop-act="delete" data-id="${esc(pid)}">
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i> Elimina
+                        </button>
+                    </div>
+                    ${isOpen ? `<div class="adm-res-drawer">${renderResultsDrawerHtml(AdminState.resultsCache[pid])}</div>` : ''}
+                </div>
+            `;
+        }).join('');
+    }
+
+    popRefreshBtn.addEventListener('click', loadPopupsList);
+
+    popListEl.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-pop-act]');
+        if (!btn) return;
+        const act = btn.dataset.popAct;
+        const pid = btn.dataset.id;
+        if (!pid) return;
+
+        if (act === 'results') {
+            if (AdminState.openResultsId === pid) {
+                AdminState.openResultsId = '';
+                renderPopupsList();
+                return;
+            }
+            AdminState.openResultsId = pid;
+            delete AdminState.resultsCache[pid];
+            renderPopupsList();
+            try {
+                const res = await fetch(`/api/admin/popups/${encodeURIComponent(pid)}/results`);
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    AdminState.resultsCache[pid] = data;
+                }
+            } catch {}
+            renderPopupsList();
+        } else if (act === 'toggle') {
+            const nextActive = btn.dataset.active !== '1';
+            btn.disabled = true;
+            try {
+                await fetch('/api/admin/popups/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ popup_id: pid, active: nextActive }),
+                });
+                await loadPopupsList();
+            } finally {
+                btn.disabled = false;
+            }
+        } else if (act === 'delete') {
+            if (btn.dataset.armed !== '1') {
+                btn.dataset.armed = '1';
+                btn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Conferma elimina';
+                setTimeout(() => {
+                    if (btn.isConnected && btn.dataset.armed === '1') {
+                        btn.dataset.armed = '0';
+                        btn.innerHTML = '<i class="fa-solid fa-trash"></i> Elimina';
+                    }
+                }, 3500);
+                return;
+            }
+            btn.disabled = true;
+            try {
+                await fetch('/api/admin/popups/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ popup_id: pid }),
+                });
+                if (AdminState.openResultsId === pid) AdminState.openResultsId = '';
+                await loadPopupsList();
+            } finally {
+                btn.disabled = false;
+            }
+        }
+    });
+
+    // Se era stato aperto via hash (#admin-db, #admin-push o #admin-popup), apri subito
     if (location.hash === '#admin-push') {
         history.replaceState(null, '', location.pathname);
         openAdminConsole('push');
+    } else if (location.hash === '#admin-popup') {
+        history.replaceState(null, '', location.pathname);
+        openAdminConsole('popup');
     } else if (location.hash === '#admin-db') {
         history.replaceState(null, '', location.pathname);
         openAdminConsole('db');
