@@ -5115,13 +5115,6 @@ function renderVsBattle(data) {
     if (setupInputs) setupInputs.style.display = 'none';
     if (battleArena) battleArena.style.display = 'flex';
 
-    const syncPill = $('vs-live-sync-pill');
-    if (syncPill) {
-        syncPill.innerHTML = data.live_synced
-            ? '<i class="fa-solid fa-bolt" aria-hidden="true"></i> Live da Cloud Firestore'
-            : '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Dati Verificati';
-    }
-
     // 1. Header Fighters: Me vs Friend
     const myName = data.me.name || 'Tu';
     const frName = data.friend.name || 'Amico';
