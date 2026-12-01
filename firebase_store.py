@@ -37,6 +37,8 @@ _USER_SHARE_META_CACHE: dict[str, dict] = {}
 _POPUPS_CONFIG_CACHE: dict = {"ts": 0.0, "items": None}
 _USER_SEEN_POPUPS_CACHE: dict[str, set[str]] = {}
 _LOCAL_POPUPS_FALLBACK: dict = {"items": [], "seen": {}, "responses": {}}
+_BANS_CONFIG_CACHE: dict = {"ts": 0.0, "map": None}
+_LOCAL_BANS_FALLBACK: dict[str, dict] = {}
 _ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
 
 
@@ -53,6 +55,8 @@ def _ensure_ram_caches_bound(db) -> None:
         _POPUPS_CONFIG_CACHE["ts"] = 0.0
         _POPUPS_CONFIG_CACHE["items"] = None
         _USER_SEEN_POPUPS_CACHE.clear()
+        _BANS_CONFIG_CACHE["ts"] = 0.0
+        _BANS_CONFIG_CACHE["map"] = None
         _ADMIN_LIST_CACHE["ts"] = 0.0
         _ADMIN_LIST_CACHE["items"] = []
         _cache_client_id = cid
@@ -1116,3 +1120,112 @@ def fs_get_popup_results(popup_id: str) -> dict:
         "answers": answers_list,
         "shown_only": shown_only,
     }
+
+
+# ── Admin Ban Studenti (app_config/banned_users) ─────────────────────────────
+
+def _filter_active_bans(raw_map: dict, now_ts: float | None = None) -> dict[str, dict]:
+    now = now_ts if now_ts is not None else time.time()
+    active: dict[str, dict] = {}
+    if not isinstance(raw_map, dict):
+        return active
+    for u_hash, rec in raw_map.items():
+        if not isinstance(rec, dict) or not u_hash:
+            continue
+        until = rec.get("until")
+        if until is not None:
+            try:
+                if float(until) <= now:
+                    continue
+            except (TypeError, ValueError):
+                pass
+        active[str(u_hash)] = dict(rec)
+    return active
+
+
+def fs_list_bans(force_refresh: bool = False) -> dict[str, dict]:
+    """
+    Legge la mappa degli studenti bannati dal singolo documento app_config/banned_users
+    con cache RAM di 25s per azzerare letture extra su ogni richiesta API.
+    """
+    now = time.time()
+    db = get_firestore_client()
+    if not db:
+        cleaned = _filter_active_bans(_LOCAL_BANS_FALLBACK, now)
+        _LOCAL_BANS_FALLBACK.clear()
+        _LOCAL_BANS_FALLBACK.update(cleaned)
+        return {k: dict(v) for k, v in cleaned.items()}
+
+    _ensure_ram_caches_bound(db)
+    if not force_refresh and _BANS_CONFIG_CACHE["map"] is not None and (now - _BANS_CONFIG_CACHE["ts"]) < 25:
+        return _filter_active_bans(_BANS_CONFIG_CACHE["map"], now)
+
+    try:
+        snap = db.collection("app_config").document("banned_users").get()
+        raw_users = (snap.to_dict() or {}).get("users") if snap.exists else {}
+        active = _filter_active_bans(raw_users or {}, now)
+        _BANS_CONFIG_CACHE["ts"] = now
+        _BANS_CONFIG_CACHE["map"] = active
+        return {k: dict(v) for k, v in active.items()}
+    except Exception as exc:
+        logger.warning(f"[Firebase] Errore lettura app_config/banned_users: {exc}")
+        return _filter_active_bans(_BANS_CONFIG_CACHE["map"] or {}, now)
+
+
+def _write_bans_map(users_map: dict[str, dict]) -> bool:
+    cleaned = _filter_active_bans(users_map)
+    db = get_firestore_client()
+    if not db:
+        _LOCAL_BANS_FALLBACK.clear()
+        _LOCAL_BANS_FALLBACK.update(cleaned)
+        return True
+    _ensure_ram_caches_bound(db)
+    try:
+        db.collection("app_config").document("banned_users").set({
+            "users": cleaned,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        })
+        _BANS_CONFIG_CACHE["ts"] = time.time()
+        _BANS_CONFIG_CACHE["map"] = cleaned
+        return True
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore salvataggio app_config/banned_users: {exc}")
+        return False
+
+
+def fs_get_active_ban(user_hash: str) -> dict | None:
+    if not user_hash:
+        return None
+    bans = fs_list_bans(force_refresh=False)
+    rec = bans.get(user_hash)
+    return dict(rec) if rec else None
+
+
+def fs_ban_user(
+    user_hash: str,
+    student_name: str = "",
+    reason: str = "",
+    until: int | None = None,
+) -> dict | None:
+    if not user_hash:
+        return None
+    bans = fs_list_bans(force_refresh=True)
+    record = {
+        "user_hash": user_hash,
+        "student_name": (student_name or "Studente").strip()[:80],
+        "reason": (reason or "").strip()[:300],
+        "until": int(until) if until is not None else None,
+        "banned_at": int(time.time()),
+    }
+    bans[user_hash] = record
+    if not _write_bans_map(bans):
+        return None
+    return dict(record)
+
+
+def fs_unban_user(user_hash: str) -> bool:
+    if not user_hash:
+        return False
+    bans = fs_list_bans(force_refresh=True)
+    bans.pop(user_hash, None)
+    return _write_bans_map(bans)

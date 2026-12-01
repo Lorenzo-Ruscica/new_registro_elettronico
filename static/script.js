@@ -618,6 +618,45 @@ $('toggle-pwd').addEventListener('click', () => {
     }
 })();
 
+function _evictBannedClientSession(msg) {
+    try { logoutOneSignal(); } catch (e) {}
+    const keysToRemove = ['edu-creds', 'edu-data-cache', 'edu-data-ts', 'edu-notify-prefs', 'edu-last-user'];
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('edu-cache-u:') || k.startsWith('edu-cache-h:') || k.startsWith('edu-auth-sig:'))) {
+            keysToRemove.push(k);
+        }
+    }
+    keysToRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    try { sessionStorage.removeItem('edu-session-creds'); } catch (e) {}
+    State.data = null;
+    try { $('edu-account-popup')?.close(); } catch (e) {}
+    switchScreen('login-screen');
+    const errEl = $('login-error');
+    if (errEl) {
+        errEl.textContent = msg || 'Accesso a EduTrack sospeso.';
+    }
+}
+
+(function _installBanFetchInterceptor() {
+    const _origFetch = window.fetch ? window.fetch.bind(window) : null;
+    if (!_origFetch) return;
+    window.fetch = async function(...args) {
+        const res = await _origFetch(...args);
+        if (res && res.status === 403) {
+            const urlStr = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+            if (urlStr.includes('/api/') && !urlStr.includes('/api/admin/')) {
+                res.clone().json().then(body => {
+                    if (body && body.banned) {
+                        _evictBannedClientSession(body.message || body.error);
+                    }
+                }).catch(() => {});
+            }
+        }
+        return res;
+    };
+})();
+
 $('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     const username = $('username').value.trim();
@@ -670,6 +709,10 @@ $('login-form').addEventListener('submit', async e => {
                     }),
                 });
                 const bgData = await bgRes.json();
+                if (bgRes.status === 403 || bgData?.banned) {
+                    _evictBannedClientSession(bgData?.message || bgData?.error);
+                    return;
+                }
                 if (bgData && bgData.success) {
                     if (bgData.user_hash) syncOneSignalUser(bgData.user_hash);
                     if (bgData.notify_prefs) syncIncomingNotifyPrefs(bgData.notify_prefs, bgData.user_hash);
@@ -712,6 +755,14 @@ $('login-form').addEventListener('submit', async e => {
             }),
         });
         const data = await res.json();
+
+        if (res.status === 403 || data.banned) {
+            _evictBannedClientSession(data.message || data.error);
+            ctaTxt.hidden  = false;
+            ctaLoad.hidden = true;
+            btn.disabled   = false;
+            return;
+        }
 
         if (data.success) {
             localStorage.setItem('edu-auth-sig:' + normU, currentSig);
@@ -1013,6 +1064,12 @@ async function runSync(showUI = true, force = false, isManual = false) {
         const url = force ? '/api/data?force=true' : '/api/data';
         let res = await fetch(url);
         if (!res.ok) {
+            if (res.status === 403) {
+                const banBody = await res.json().catch(() => ({}));
+                const banErr = new Error(banBody.message || banBody.error || 'Accesso sospeso.');
+                banErr.isBanned = true;
+                throw banErr;
+            }
             if (res.status === 401) {
                 if (saved && saved.u && saved.p) {
                     const localSnap = State.data || getLocalUserCache(saved.u, null);
@@ -1027,6 +1084,11 @@ async function runSync(showUI = true, force = false, isManual = false) {
                         }),
                     });
                     const loginData = await loginRes.json();
+                    if (loginRes.status === 403 || loginData.banned) {
+                        const banErr = new Error(loginData.message || loginData.error || 'Accesso sospeso.');
+                        banErr.isBanned = true;
+                        throw banErr;
+                    }
                     if (loginData.success) {
                         const oldSnapshot = State.data
                             ? JSON.parse(JSON.stringify(State.data))
@@ -1093,7 +1155,9 @@ async function runSync(showUI = true, force = false, isManual = false) {
     } catch (err) {
         if (showUI && ticker) clearInterval(ticker);
         console.error('Sync error:', err);
-        if (err.message === 'Unauthorized') {
+        if (err.isBanned) {
+            _evictBannedClientSession(err.message);
+        } else if (err.message === 'Unauthorized') {
             switchScreen('login-screen');
         } else if (showUI) {
             switchScreen('sync-error-screen');

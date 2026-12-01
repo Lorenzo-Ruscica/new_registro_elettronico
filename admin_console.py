@@ -214,6 +214,83 @@ ADMIN_CONSOLE_JS = r"""
             flex-shrink: 0;
         }
         .adb-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .adb-stu-btn.is-banned {
+            border-inline-start: 3px solid #ef4444;
+            background: rgba(239, 68, 68, 0.05);
+        }
+        .adb-ban-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(239, 68, 68, 0.16);
+            color: #f87171;
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-inline-start: 6px;
+            vertical-align: middle;
+        }
+        .adb-icon-btn.is-active-filter {
+            background: rgba(239, 68, 68, 0.18);
+            border-color: rgba(239, 68, 68, 0.5);
+            color: #f87171;
+        }
+        .adb-ban-trigger {
+            min-block-size: 40px;
+            padding: 8px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(239, 68, 68, 0.42);
+            background: rgba(239, 68, 68, 0.12);
+            color: #f87171;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .adb-ban-trigger:hover {
+            background: #ef4444;
+            color: #fff;
+        }
+        .adb-unban-btn {
+            min-block-size: 40px;
+            padding: 8px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            background: rgba(16, 185, 129, 0.14);
+            color: #10b981;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .adb-unban-btn:hover {
+            background: #10b981;
+            color: #fff;
+        }
+        .adb-ban-drawer {
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--c-border);
+            background: rgba(239, 68, 68, 0.06);
+        }
+        .adb-ban-status-banner {
+            padding: 14px 18px;
+            border-bottom: 1px solid rgba(239, 68, 68, 0.3);
+            background: rgba(239, 68, 68, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
         .adb-tabs {
             display: flex;
             overflow-x: auto;
@@ -640,9 +717,14 @@ ADMIN_CONSOLE_JS = r"""
                     <div class="adb-kpi-sub" id="adb-kpi-pct">Su 1,00 GB Cloud Firestore</div>
                 </div>
                 <div class="adb-kpi">
+                    <div class="adb-kpi-lbl">Account Bannati</div>
+                    <div class="adb-kpi-val" id="adb-kpi-banned" style="color:#f87171;">0</div>
+                    <div class="adb-kpi-sub">Blocco accesso attivo</div>
+                </div>
+                <div class="adb-kpi">
                     <div class="adb-kpi-lbl">Database</div>
                     <div class="adb-kpi-val" style="font-size:1.05rem;color:#10b981;"><i class="fa-solid fa-bolt"></i> Firestore europe-west8</div>
-                    <div class="adb-kpi-sub">Sessione verificata • Sola lettura</div>
+                    <div class="adb-kpi-sub">Sessione verificata • Protetta</div>
                 </div>
             </div>
 
@@ -651,6 +733,9 @@ ADMIN_CONSOLE_JS = r"""
                     <div class="adb-toolbar">
                         <div class="adb-search-row">
                             <input type="search" id="adb-search" class="adb-search-input" placeholder="Cerca studente..." aria-label="Cerca studente">
+                            <button type="button" id="adb-filter-banned-btn" class="adb-icon-btn" aria-label="Mostra solo studenti bannati" title="Filtra studenti bannati">
+                                <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                            </button>
                             <button type="button" id="adb-refresh-btn" class="adb-icon-btn" aria-label="Aggiorna elenco studenti" title="Aggiorna elenco">
                                 <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
                             </button>
@@ -677,6 +762,39 @@ ADMIN_CONSOLE_JS = r"""
                                 <h3 id="adb-det-name" style="margin:0;font-size:1.15rem;font-weight:900;">Studente</h3>
                                 <div id="adb-det-meta" style="font-size:0.78rem;color:var(--c-muted);margin-top:3px;overflow-wrap:anywhere;"></div>
                             </div>
+                            <div id="adb-det-ban-actions"></div>
+                        </div>
+
+                        <div id="adb-ban-status-bar" class="adb-ban-status-banner" hidden></div>
+
+                        <div id="adb-ban-drawer" class="adb-ban-drawer" hidden>
+                            <form id="adb-ban-form" autocomplete="off">
+                                <div style="font-weight:900;font-size:0.9rem;color:#f87171;margin-bottom:10px;">
+                                    <i class="fa-solid fa-gavel" aria-hidden="true"></i> Sospendi accesso a EduTrack
+                                </div>
+                                <div class="adm-grid-2" style="margin-bottom:10px;">
+                                    <div>
+                                        <label class="adm-label" for="adb-ban-duration">Durata del Ban</label>
+                                        <select id="adb-ban-duration" name="duration" class="adm-select">
+                                            <option value="forever">Permanente (Finché non sblocchi)</option>
+                                            <option value="1h">Temporaneo — 1 Ora</option>
+                                            <option value="24h">Temporaneo — 24 Ore</option>
+                                            <option value="7d">Temporaneo — 7 Giorni</option>
+                                            <option value="30d">Temporaneo — 30 Giorni</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="adm-label" for="adb-ban-reason">Motivo mostrato allo studente (Opzionale)</label>
+                                        <input type="text" id="adb-ban-reason" name="reason" class="adm-input" maxlength="250" placeholder="Es: Abuso della piattaforma">
+                                    </div>
+                                </div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="submit" id="adb-ban-confirm-btn" class="adb-ban-trigger" style="background:#ef4444;color:#fff;border-color:#ef4444;">
+                                        <i class="fa-solid fa-ban" aria-hidden="true"></i> Conferma Ban Immediato
+                                    </button>
+                                    <button type="button" id="adb-ban-cancel-btn" class="adm-mini-btn">Annulla</button>
+                                </div>
+                            </form>
                         </div>
 
                         <div class="adb-tabs" id="adb-tablist" role="tablist" aria-label="Dati salvati studente">
@@ -984,6 +1102,10 @@ ADMIN_CONSOLE_JS = r"""
         loadedOnce: false,
         popupsLoadedOnce: false,
         students: [],
+        onlyBanned: false,
+        currentStudentName: '',
+        currentBan: null,
+        currentIsOwner: false,
         popups: [],
         openResultsId: '',
         resultsCache: {},
@@ -1079,6 +1201,8 @@ ADMIN_CONSOLE_JS = r"""
             $('adb-kpi-total').textContent = String(AdminState.students.length);
             $('adb-kpi-bytes').textContent = fmtBytes(totalBytes);
             $('adb-kpi-pct').textContent = `${pct}% di 1,00 GB Cloud Firestore`;
+            const bannedCnt = Number(payload.banned_count ?? AdminState.students.filter(s => s.ban).length);
+            if ($('adb-kpi-banned')) $('adb-kpi-banned').textContent = String(bannedCnt);
 
             populatePopupTargetSelect();
             renderStudentList();
@@ -1092,20 +1216,34 @@ ADMIN_CONSOLE_JS = r"""
         }
     }
 
+    function updateBannedKpiFromState() {
+        const cnt = AdminState.students.filter(s => s.ban).length;
+        if ($('adb-kpi-banned')) $('adb-kpi-banned').textContent = String(cnt);
+    }
+
     function renderStudentList() {
         const listEl = $('adb-student-list');
         const q = ($('adb-search')?.value || '').trim().toLowerCase();
-        const filtered = AdminState.students.filter(s =>
-            !q || (s.student_name || '').toLowerCase().includes(q) || (s.user_hash || '').toLowerCase().includes(q)
-        );
+        const filtered = AdminState.students.filter(s => {
+            if (AdminState.onlyBanned && !s.ban) return false;
+            if (!q) return true;
+            return (
+                (s.student_name || '').toLowerCase().includes(q) ||
+                (s.user_hash || '').toLowerCase().includes(q) ||
+                (s.ban && 'bannato'.includes(q))
+            );
+        });
         if (!filtered.length) {
-            listEl.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--c-muted);">Nessuno studente trovato.</div>';
+            listEl.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--c-muted);">${AdminState.onlyBanned ? 'Nessuno studente bannato al momento.' : 'Nessuno studente trovato.'}</div>`;
             return;
         }
         listEl.innerHTML = filtered.map(s => `
-            <button type="button" class="adb-stu-btn ${s.user_hash === AdminState.selectedHash ? 'is-selected' : ''}" data-hash="${esc(s.user_hash)}">
+            <button type="button" class="adb-stu-btn ${s.user_hash === AdminState.selectedHash ? 'is-selected' : ''} ${s.ban ? 'is-banned' : ''}" data-hash="${esc(s.user_hash)}">
                 <div style="min-inline-size:0;">
-                    <span class="adb-stu-name">${esc(s.student_name)}</span>
+                    <span class="adb-stu-name">
+                        ${esc(s.student_name)}
+                        ${s.ban ? '<span class="adb-ban-pill"><i class="fa-solid fa-ban"></i> Bannato</span>' : ''}
+                    </span>
                     <span class="adb-stu-sub">${esc(fmtTime(s.last_sync))} • Firebase v${esc(s.schema_version || 3)}</span>
                 </div>
                 <span class="adb-badge-kb">${esc(fmtBytes(s.compressed_bytes))}</span>
@@ -1135,13 +1273,92 @@ ADMIN_CONSOLE_JS = r"""
             if (!res.ok || !payload.success) {
                 throw new Error(payload.error || 'Impossibile leggere i dati');
             }
-            renderStudentDetail(payload.data || {}, userHash, payload.last_sync, summaryMeta);
+            renderStudentDetail(payload.data || {}, userHash, payload.last_sync, summaryMeta, payload.ban || null, Boolean(payload.is_owner));
         } catch (err) {
             emptyEl.innerHTML = `<div style="color:var(--c-danger);font-weight:700;">❌ ${esc(err.message)}</div>`;
         }
     }
 
-    function renderStudentDetail(d, userHash, lastSync, summaryMeta) {
+    function renderStudentBanControls(userHash, studentName, banRec, isOwner) {
+        AdminState.currentStudentName = studentName;
+        AdminState.currentBan = banRec || null;
+        AdminState.currentIsOwner = Boolean(isOwner);
+
+        const actionsEl = $('adb-det-ban-actions');
+        const statusBar = $('adb-ban-status-bar');
+        const drawer = $('adb-ban-drawer');
+        if (!actionsEl || !statusBar || !drawer) return;
+
+        drawer.hidden = true;
+
+        if (isOwner) {
+            actionsEl.innerHTML = `
+                <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(16,185,129,0.14);color:#10b981;font-size:0.76rem;font-weight:800;">
+                    <i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Account Proprietario
+                </span>
+            `;
+            statusBar.hidden = true;
+            statusBar.innerHTML = '';
+            return;
+        }
+
+        if (banRec) {
+            actionsEl.innerHTML = `
+                <button type="button" class="adb-unban-btn" id="adb-unban-hero-btn">
+                    <i class="fa-solid fa-lock-open" aria-hidden="true"></i> Sblocca Studente
+                </button>
+            `;
+            const untilTxt = banRec.until
+                ? `Fino al ${fmtTime(banRec.until)}`
+                : 'Permanente';
+            const reasonTxt = banRec.reason ? ` • Motivo: "${esc(banRec.reason)}"` : '';
+            statusBar.hidden = false;
+            statusBar.innerHTML = `
+                <div style="font-size:0.84rem;line-height:1.4;">
+                    <strong style="color:#f87171;"><i class="fa-solid fa-ban" aria-hidden="true"></i> STUDENTE BANNATO (${esc(untilTxt)})</strong>
+                    <div style="color:var(--c-muted);font-size:0.78rem;margin-top:2px;">Bannato il ${esc(fmtTime(banRec.banned_at))}${reasonTxt}</div>
+                </div>
+            `;
+            $('adb-unban-hero-btn')?.addEventListener('click', () => performUnbanStudent(userHash));
+        } else {
+            actionsEl.innerHTML = `
+                <button type="button" class="adb-ban-trigger" id="adb-open-ban-btn">
+                    <i class="fa-solid fa-ban" aria-hidden="true"></i> Banna Studente
+                </button>
+            `;
+            statusBar.hidden = true;
+            statusBar.innerHTML = '';
+            $('adb-open-ban-btn')?.addEventListener('click', () => {
+                drawer.hidden = !drawer.hidden;
+                if (!drawer.hidden) $('adb-ban-reason')?.focus();
+            });
+        }
+    }
+
+    async function performUnbanStudent(userHash) {
+        const btn = $('adb-unban-hero-btn');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await fetch('/api/admin/db/unban', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_hash: userHash }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Impossibile sbloccare');
+            const st = AdminState.students.find(s => s.user_hash === userHash);
+            if (st) st.ban = null;
+            updateBannedKpiFromState();
+            renderStudentList();
+            renderStudentBanControls(userHash, AdminState.currentStudentName, null, AdminState.currentIsOwner);
+            if (typeof showToast === 'function') showToast('🔓 Accesso sbloccato per ' + AdminState.currentStudentName, 'success');
+        } catch (err) {
+            if (typeof showToast === 'function') showToast('❌ ' + err.message, 'error');
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function renderStudentDetail(d, userHash, lastSync, summaryMeta, banRec = null, isOwner = false) {
         $('adb-detail-empty').hidden = true;
         $('adb-detail-content').hidden = false;
 
@@ -1157,6 +1374,8 @@ ADMIN_CONSOLE_JS = r"""
         $('adb-det-meta').innerHTML =
             `Firebase: <strong>${esc(fmtBytes(summaryMeta?.compressed_bytes || 0))}</strong>` +
             ` • Sync: ${esc(fmtTime(lastSync))} • <code>${esc(userHash)}</code>`;
+
+        renderStudentBanControls(userHash, name, banRec || summaryMeta?.ban || null, isOwner || Boolean(summaryMeta?.is_owner));
 
         const voti = Array.isArray(d.voti) ? d.voti : [];
         const assenze = Array.isArray(d.assenze) ? d.assenze : [];
@@ -1286,6 +1505,53 @@ ADMIN_CONSOLE_JS = r"""
     }
 
     $('adb-search').addEventListener('input', renderStudentList);
+    $('adb-filter-banned-btn')?.addEventListener('click', () => {
+        AdminState.onlyBanned = !AdminState.onlyBanned;
+        $('adb-filter-banned-btn')?.classList.toggle('is-active-filter', AdminState.onlyBanned);
+        renderStudentList();
+    });
+    $('adb-ban-cancel-btn')?.addEventListener('click', () => {
+        $('adb-ban-drawer').hidden = true;
+    });
+    $('adb-ban-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const targetHash = AdminState.selectedHash;
+        if (!targetHash || AdminState.currentIsOwner) return;
+
+        const confirmBtn = $('adb-ban-confirm-btn');
+        const dur = $('adb-ban-duration').value;
+        const reason = $('adb-ban-reason').value.trim();
+        confirmBtn.disabled = true;
+        try {
+            const res = await fetch('/api/admin/db/ban', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_hash: targetHash,
+                    student_name: AdminState.currentStudentName,
+                    duration: dur,
+                    reason,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Impossibile bannare lo studente');
+            }
+            const st = AdminState.students.find(s => s.user_hash === targetHash);
+            if (st) st.ban = data.ban;
+            $('adb-ban-reason').value = '';
+            updateBannedKpiFromState();
+            renderStudentList();
+            renderStudentBanControls(targetHash, AdminState.currentStudentName, data.ban, false);
+            if (typeof showToast === 'function') {
+                showToast('🚫 ' + AdminState.currentStudentName + ' è stato bannato.', 'success');
+            }
+        } catch (err) {
+            if (typeof showToast === 'function') showToast('❌ ' + err.message, 'error');
+        } finally {
+            confirmBtn.disabled = false;
+        }
+    });
     $('adb-refresh-btn').addEventListener('click', () => loadStudentList(true));
     $('adb-mobile-back-btn').addEventListener('click', () => {
         $('adm-subview-db').classList.remove('is-mobile-detail');

@@ -65,6 +65,10 @@ from firebase_store import (
     fs_mark_popup_seen,
     fs_submit_popup_response,
     fs_get_popup_results,
+    fs_list_bans,
+    fs_get_active_ban,
+    fs_ban_user,
+    fs_unban_user,
 )
 
 app = Flask(__name__)
@@ -921,6 +925,56 @@ def _is_valid_admin_secret(secret: str) -> bool:
     return bool(valid_keys and secret in valid_keys)
 
 
+def _format_ban_error_message(ban_rec: dict) -> str:
+    base = "Accesso a EduTrack sospeso."
+    reason = str((ban_rec or {}).get("reason") or "").strip()
+    until = (ban_rec or {}).get("until")
+    parts = [base]
+    if reason:
+        parts.append(f"Motivo: {reason}")
+    if until:
+        try:
+            dt_str = datetime.fromtimestamp(float(until)).strftime("%d/%m/%Y alle %H:%M")
+            parts.append(f"Sospensione attiva fino al {dt_str}.")
+        except Exception:
+            pass
+    return " ".join(parts)
+
+
+@app.before_request
+def _enforce_student_ban_guard():
+    """
+    Se uno studente viene bannato mentre ha già una sessione aperta, qualsiasi chiamata
+    API successiva revoca istantaneamente la sessione e restituisce 403 banned=True.
+    """
+    path = request.path or ""
+    if not path.startswith("/api/"):
+        return None
+    if path in ("/api/login", "/api/logout", "/api/version", "/api/cron/check-updates") or path.startswith("/api/admin/"):
+        return None
+    user = session.get("user")
+    if not user:
+        return None
+    u_hash = hashlib.sha256(str(user).encode("utf-8")).hexdigest()[:20]
+    if is_admin_owner_hash(u_hash):
+        return None
+    ban_rec = fs_get_active_ban(u_hash)
+    if not ban_rec:
+        return None
+
+    session.clear()
+    GLOBAL_API.pop(user, None)
+    GLOBAL_CACHE.pop(user, None)
+    msg = _format_ban_error_message(ban_rec)
+    return jsonify({
+        "success": False,
+        "error": msg,
+        "message": msg,
+        "banned": True,
+        "ban": ban_rec,
+    }), 403
+
+
 @app.route("/api/ext/console.js", methods=["GET"])
 def serve_admin_console_js():
     """
@@ -1026,13 +1080,38 @@ def admin_db_list():
         except Exception as exc:
             app.logger.error(f"[AdminDB] Errore lettura fallback SQLite: {exc}")
 
-    real_students.sort(key=lambda x: float(x.get("last_sync") or 0), reverse=True)
+    active_bans = fs_list_bans(force_refresh=force_refresh)
+    seen_hashes = set()
+    for s in real_students:
+        uh = s.get("user_hash", "")
+        seen_hashes.add(uh)
+        s["ban"] = active_bans.get(uh)
+        s["is_owner"] = is_admin_owner_hash(uh)
+
+    for b_hash, b_rec in active_bans.items():
+        if b_hash not in seen_hashes:
+            real_students.append({
+                "user_hash": b_hash,
+                "student_name": b_rec.get("student_name") or "Studente Bannato",
+                "schema_version": CACHE_SCHEMA_VERSION,
+                "last_sync": float(b_rec.get("banned_at") or 0),
+                "updated_at": "",
+                "compressed_bytes": 0,
+                "encoding": "ban_only",
+                "content_hash": "",
+                "is_fake": False,
+                "ban": b_rec,
+                "is_owner": False,
+            })
+
+    real_students.sort(key=lambda x: (1 if x.get("ban") else 0, float(x.get("last_sync") or 0)), reverse=True)
     total_bytes = sum(int(s.get("compressed_bytes") or 0) for s in real_students)
 
     return jsonify({
         "success": True,
         "firebase_enabled": fb_active,
         "total_students": len(real_students),
+        "banned_count": len(active_bans),
         "total_compressed_bytes": total_bytes,
         "students": real_students,
     })
@@ -1052,8 +1131,18 @@ def admin_db_student():
     if not user_hash:
         return jsonify({"success": False, "error": "user_hash mancante."}), 400
 
+    ban_info = fs_get_active_ban(user_hash)
     cached_data, last_sync = get_cached_user_data(user_hash)
     if not cached_data:
+        if ban_info:
+            return jsonify({
+                "success": True,
+                "user_hash": user_hash,
+                "last_sync": ban_info.get("banned_at", 0),
+                "ban": ban_info,
+                "is_owner": is_admin_owner_hash(user_hash),
+                "data": {"utente": {"name": ban_info.get("student_name") or "Studente"}},
+            })
         return jsonify({"success": False, "error": "Dati studente non trovati o cache obsoleta."}), 404
 
     clean_data = {
@@ -1065,8 +1154,71 @@ def admin_db_student():
         "success": True,
         "user_hash": user_hash,
         "last_sync": last_sync,
+        "ban": ban_info,
+        "is_owner": is_admin_owner_hash(user_hash),
         "data": clean_data,
     })
+
+
+@app.route("/api/admin/db/ban", methods=["POST"])
+def admin_db_ban():
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    data = request.get_json(silent=True) or {}
+    user_hash = str(data.get("user_hash") or "").strip()
+    if not user_hash or not re.fullmatch(r"[0-9a-f]{16,40}", user_hash):
+        return jsonify({"success": False, "error": "user_hash non valido."}), 400
+    if is_admin_owner_hash(user_hash):
+        return jsonify({"success": False, "error": "Non puoi bannare il tuo account proprietario."}), 400
+
+    student_name = str(data.get("student_name") or "").strip()[:80]
+    if not student_name:
+        cached_d, _ = get_cached_user_data(user_hash)
+        if isinstance(cached_d, dict) and isinstance(cached_d.get("utente"), dict):
+            student_name = str(cached_d["utente"].get("name") or "").strip()[:80]
+    reason = str(data.get("reason") or "").strip()[:300]
+    duration = str(data.get("duration") or "forever").strip().lower()
+
+    duration_seconds = {
+        "1h": 3600,
+        "24h": 86400,
+        "7d": 7 * 86400,
+        "30d": 30 * 86400,
+        "forever": None,
+    }
+    if duration not in duration_seconds:
+        duration = "forever"
+
+    sec = duration_seconds[duration]
+    until_ts = int(time.time() + sec) if sec else None
+
+    rec = fs_ban_user(user_hash, student_name=student_name or "Studente", reason=reason, until=until_ts)
+    if not rec:
+        return jsonify({"success": False, "error": "Errore salvataggio ban sul database."}), 500
+
+    # Espelli subito eventuali sessioni/cache in memoria per quello studente
+    for u_key in list(GLOBAL_CACHE.keys()):
+        if hashlib.sha256(str(u_key).encode()).hexdigest()[:20] == user_hash:
+            GLOBAL_CACHE.pop(u_key, None)
+            GLOBAL_API.pop(u_key, None)
+
+    return jsonify({"success": True, "ban": rec})
+
+
+@app.route("/api/admin/db/unban", methods=["POST"])
+def admin_db_unban():
+    if not _is_authenticated_admin_owner():
+        return "", 404
+
+    data = request.get_json(silent=True) or {}
+    user_hash = str(data.get("user_hash") or "").strip()
+    if not user_hash:
+        return jsonify({"success": False, "error": "user_hash mancante."}), 400
+
+    if not fs_unban_user(user_hash):
+        return jsonify({"success": False, "error": "Errore rimozione ban dal database."}), 500
+    return jsonify({"success": True, "user_hash": user_hash})
 
 
 def _get_session_student_name(user: str, user_hash: str) -> str:
@@ -1451,6 +1603,18 @@ def login():
         return jsonify({"success": False, "message": "Credenziali mancanti"}), 400
 
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
+    if not is_admin_owner_hash(user_hash):
+        ban_rec = fs_get_active_ban(user_hash)
+        if ban_rec:
+            session.clear()
+            msg = _format_ban_error_message(ban_rec)
+            return jsonify({
+                "success": False,
+                "banned": True,
+                "ban": ban_rec,
+                "message": msg,
+            }), 403
+
     client_has_v3_cache = bool(
         data.get("has_local_cache")
         and int(data.get("client_schema_version") or 0) >= CACHE_SCHEMA_VERSION
@@ -1732,6 +1896,8 @@ def cron_check_updates():
 
         for username, password in users_to_check:
             user_hash = hashlib.sha256(username.encode()).hexdigest()[:20]
+            if not is_admin_owner_hash(user_hash) and fs_get_active_ban(user_hash):
+                continue
             try:
                 api = MastercomAPI(username, password)
                 if not api.login():
