@@ -618,25 +618,173 @@ $('toggle-pwd').addEventListener('click', () => {
     }
 })();
 
-function _evictBannedClientSession(msg) {
-    try { logoutOneSignal(); } catch (e) {}
-    const keysToRemove = ['edu-creds', 'edu-data-cache', 'edu-data-ts', 'edu-notify-prefs', 'edu-last-user'];
-    for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k.startsWith('edu-cache-u:') || k.startsWith('edu-cache-h:') || k.startsWith('edu-auth-sig:'))) {
-            keysToRemove.push(k);
+let _banCountdownTimer = null;
+let _banPollTimer = null;
+let _banCheckInFlight = false;
+
+function _stopBanTimers() {
+    if (_banCountdownTimer) { clearInterval(_banCountdownTimer); _banCountdownTimer = null; }
+    if (_banPollTimer) { clearInterval(_banPollTimer); _banPollTimer = null; }
+}
+
+function _formatBanRemaining(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    if (d > 0) return `${d}g ${pad(h)}h ${pad(m)}m ${pad(r)}s`;
+    if (h > 0) return `${pad(h)}h ${pad(m)}m ${pad(r)}s`;
+    return `${pad(m)}m ${pad(r)}s`;
+}
+
+async function verifyBanLiftAndEnterApp(showManualFeedback = false) {
+    if (_banCheckInFlight) return;
+    _banCheckInFlight = true;
+    const chkBtn = $('ban-check-now-btn');
+    const chkTxt = $('ban-check-now-txt');
+    if (chkBtn) chkBtn.disabled = true;
+    if (chkTxt) chkTxt.textContent = 'Controllo in corso...';
+
+    try {
+        const res = await fetch('/api/ban/status?refresh=1');
+        if (res.status === 401) {
+            _stopBanTimers();
+            switchScreen('login-screen');
+            return;
         }
-    }
-    keysToRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    try { sessionStorage.removeItem('edu-session-creds'); } catch (e) {}
-    State.data = null;
-    try { $('edu-account-popup')?.close(); } catch (e) {}
-    switchScreen('login-screen');
-    const errEl = $('login-error');
-    if (errEl) {
-        errEl.textContent = msg || 'Accesso a EduTrack sospeso.';
+        if (res.ok) {
+            const data = await res.json();
+            if (!data.banned) {
+                _stopBanTimers();
+                showToast('🔓 Sospensione terminata! Accesso ripristinato.', 'success');
+                switchScreen('sync-screen');
+                runSync(true, false);
+                return;
+            }
+            if (data.ban) {
+                _renderBanScreenContent(data.ban);
+            }
+            if (showManualFeedback) {
+                showToast('La sospensione è ancora attiva.', 'info');
+            }
+        }
+    } catch (e) {
+        if (showManualFeedback) {
+            showToast('Controlla la connessione e riprova.', 'error');
+        }
+    } finally {
+        _banCheckInFlight = false;
+        if (chkBtn) chkBtn.disabled = false;
+        if (chkTxt) chkTxt.textContent = 'Verifica Sblocco';
     }
 }
+
+function _renderBanScreenContent(banInfo) {
+    const b = (banInfo && typeof banInfo === 'object') ? banInfo : {};
+    const untilSec = b.until ? Number(b.until) : null;
+    const isTemp = Boolean(untilSec && isFinite(untilSec));
+    const stuName = String(b.student_name || '').trim();
+
+    const pillEl = $('ban-screen-pill');
+    const titleEl = $('ban-screen-title');
+    const subEl = $('ban-screen-sub');
+    const reasonWrap = $('ban-screen-reason-wrap');
+    const reasonEl = $('ban-screen-reason');
+    const timerLbl = $('ban-screen-timer-lbl');
+    const cdEl = $('ban-screen-countdown');
+    const untilEl = $('ban-screen-until-txt');
+
+    if (pillEl) {
+        pillEl.innerHTML = `<i class="fa-solid fa-ban" aria-hidden="true"></i> ${isTemp ? 'Sospensione Temporanea' : 'Accesso Sospeso'}`;
+    }
+    if (titleEl) {
+        titleEl.textContent = isTemp ? 'Accesso Temporaneamente Sospeso' : 'Account Sospeso';
+    }
+    if (subEl) {
+        subEl.textContent = stuName && stuName !== 'Studente'
+            ? `Ciao ${stuName}, il tuo accesso a EduTrack è momentaneamente sospeso.`
+            : 'Il tuo accesso a EduTrack è attualmente sospeso.';
+    }
+    if (reasonWrap && reasonEl) {
+        if (b.reason) {
+            reasonEl.textContent = b.reason;
+            reasonWrap.hidden = false;
+        } else {
+            reasonWrap.hidden = true;
+        }
+    }
+
+    if (_banCountdownTimer) { clearInterval(_banCountdownTimer); _banCountdownTimer = null; }
+
+    if (isTemp) {
+        if (timerLbl) timerLbl.textContent = 'Sblocco automatico tra';
+        const dtTxt = new Date(untilSec * 1000).toLocaleString('it-IT', {
+            day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        if (untilEl) untilEl.textContent = `Scade il ${dtTxt} — questa schermata scomparirà da sola.`;
+
+        const tick = () => {
+            const rem = Math.ceil(untilSec - Date.now() / 1000);
+            if (rem <= 0) {
+                if (cdEl) cdEl.textContent = '00m 00s';
+                clearInterval(_banCountdownTimer);
+                _banCountdownTimer = null;
+                verifyBanLiftAndEnterApp(false);
+                return;
+            }
+            if (cdEl) cdEl.textContent = _formatBanRemaining(rem);
+        };
+        tick();
+        _banCountdownTimer = setInterval(tick, 1000);
+    } else {
+        if (timerLbl) timerLbl.textContent = 'Durata sospensione';
+        if (cdEl) cdEl.textContent = 'A tempo indeterminato';
+        if (untilEl) untilEl.textContent = 'Questa schermata scomparirà automaticamente non appena verrai sbloccato.';
+    }
+}
+
+function showBanScreen(banInfo) {
+    // Rimuovi solo la cache dei dati scolastici per impedire la lettura offline mentre bannato,
+    // mantenendo però le credenziali/sessione per far scomparire il ban in automatico appena scade!
+    const dataKeys = ['edu-data-cache', 'edu-data-ts'];
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('edu-cache-u:') || k.startsWith('edu-cache-h:'))) {
+            dataKeys.push(k);
+        }
+    }
+    dataKeys.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    State.data = null;
+    try { $('edu-account-popup')?.close(); } catch (e) {}
+    const pushModal = $('push-prompt-modal');
+    if (pushModal) pushModal.style.display = 'none';
+
+    _renderBanScreenContent(banInfo);
+    switchScreen('ban-screen');
+
+    if (!_banPollTimer) {
+        _banPollTimer = setInterval(() => {
+            if ($('ban-screen')?.classList.contains('is-active')) {
+                verifyBanLiftAndEnterApp(false);
+            } else {
+                _stopBanTimers();
+            }
+        }, 12000);
+    }
+}
+
+$('ban-check-now-btn')?.addEventListener('click', () => verifyBanLiftAndEnterApp(true));
+$('ban-logout-btn')?.addEventListener('click', () => {
+    _stopBanTimers();
+    doLogout();
+});
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && $('ban-screen')?.classList.contains('is-active')) {
+        verifyBanLiftAndEnterApp(false);
+    }
+});
 
 (function _installBanFetchInterceptor() {
     const _origFetch = window.fetch ? window.fetch.bind(window) : null;
@@ -648,7 +796,7 @@ function _evictBannedClientSession(msg) {
             if (urlStr.includes('/api/') && !urlStr.includes('/api/admin/')) {
                 res.clone().json().then(body => {
                     if (body && body.banned) {
-                        _evictBannedClientSession(body.message || body.error);
+                        showBanScreen(body.ban || {});
                     }
                 }).catch(() => {});
             }
@@ -710,7 +858,7 @@ $('login-form').addEventListener('submit', async e => {
                 });
                 const bgData = await bgRes.json();
                 if (bgRes.status === 403 || bgData?.banned) {
-                    _evictBannedClientSession(bgData?.message || bgData?.error);
+                    showBanScreen(bgData?.ban || {});
                     return;
                 }
                 if (bgData && bgData.success) {
@@ -756,15 +904,7 @@ $('login-form').addEventListener('submit', async e => {
         });
         const data = await res.json();
 
-        if (res.status === 403 || data.banned) {
-            _evictBannedClientSession(data.message || data.error);
-            ctaTxt.hidden  = false;
-            ctaLoad.hidden = true;
-            btn.disabled   = false;
-            return;
-        }
-
-        if (data.success) {
+        if (data.success || data.banned || res.status === 403) {
             localStorage.setItem('edu-auth-sig:' + normU, currentSig);
             localStorage.setItem('edu-last-user', normU);
             try { sessionStorage.setItem('edu-session-creds', JSON.stringify({ u: username, p: password })); } catch (e) {}
@@ -783,6 +923,11 @@ $('login-form').addEventListener('submit', async e => {
             ctaTxt.hidden  = false;
             ctaLoad.hidden = true;
             btn.disabled   = false;
+
+            if (data.banned || res.status === 403) {
+                showBanScreen(data.ban || {});
+                return;
+            }
             
             const existingCache = localCached || getLocalUserCache(username, data.user_hash);
             const merged = mergeStudentData(existingCache, data.data);
@@ -1068,6 +1213,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
                 const banBody = await res.json().catch(() => ({}));
                 const banErr = new Error(banBody.message || banBody.error || 'Accesso sospeso.');
                 banErr.isBanned = true;
+                banErr.ban = banBody.ban || {};
                 throw banErr;
             }
             if (res.status === 401) {
@@ -1087,6 +1233,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
                     if (loginRes.status === 403 || loginData.banned) {
                         const banErr = new Error(loginData.message || loginData.error || 'Accesso sospeso.');
                         banErr.isBanned = true;
+                        banErr.ban = loginData.ban || {};
                         throw banErr;
                     }
                     if (loginData.success) {
@@ -1156,7 +1303,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
         if (showUI && ticker) clearInterval(ticker);
         console.error('Sync error:', err);
         if (err.isBanned) {
-            _evictBannedClientSession(err.message);
+            showBanScreen(err.ban || {});
         } else if (err.message === 'Unauthorized') {
             switchScreen('login-screen');
         } else if (showUI) {

@@ -1148,6 +1148,165 @@ dialog.edu-popup-dialog[open] {
     cursor: not-allowed;
 }
 
+/* ── Schermata Dedicata Studente Bannato (#ban-screen) ── */
+#ban-screen {
+    background: radial-gradient(circle at 50% 18%, rgba(239, 68, 68, 0.14), transparent 55%), var(--c-bg);
+    padding: max(20px, env(safe-area-inset-top, 20px)) 16px max(20px, env(safe-area-inset-bottom, 20px));
+    overflow-y: auto;
+}
+
+.ban-screen-card {
+    inline-size: min(450px, 100%);
+    background: var(--c-surface);
+    border: 1px solid rgba(239, 68, 68, 0.32);
+    border-radius: 24px;
+    padding: 30px 24px 24px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+}
+
+.ban-screen-icon {
+    inline-size: 70px;
+    block-size: 70px;
+    margin: 0 auto 14px;
+    border-radius: 20px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #ef4444;
+    font-size: 1.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 26px rgba(239, 68, 68, 0.18);
+}
+
+.ban-screen-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.ban-screen-title {
+    margin: 12px 0 6px;
+    font-size: 1.42rem;
+    font-weight: 900;
+    color: var(--c-text);
+    letter-spacing: -0.02em;
+}
+
+.ban-screen-sub {
+    margin: 0 0 18px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--c-muted);
+}
+
+.ban-screen-box {
+    background: var(--c-surface-2);
+    border: 1px solid var(--c-border);
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    text-align: left;
+}
+
+.ban-screen-timer-box {
+    text-align: center;
+}
+
+.ban-screen-box-lbl {
+    font-size: 0.71rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--c-muted);
+    margin-bottom: 5px;
+}
+
+.ban-screen-reason-txt {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--c-text);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.ban-screen-countdown {
+    font-size: 1.65rem;
+    font-weight: 900;
+    color: #f87171;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    margin: 4px 0;
+}
+
+.ban-screen-until {
+    font-size: 0.8rem;
+    color: var(--c-muted);
+    line-height: 1.4;
+}
+
+.ban-screen-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.ban-btn-check {
+    inline-size: 100%;
+    min-block-size: 46px;
+    border-radius: 12px;
+    border: 1px solid var(--c-border);
+    background: var(--c-surface-2);
+    color: var(--c-text);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: border-color 0.18s, background 0.18s;
+}
+.ban-btn-check:hover {
+    border-color: var(--c-primary);
+}
+.ban-btn-check:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.ban-btn-logout {
+    inline-size: 100%;
+    min-block-size: 42px;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
+    color: var(--c-muted);
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+.ban-btn-logout:hover {
+    color: #ef4444;
+}
+
+
 
 
 

@@ -256,6 +256,41 @@
     </div>
 </div>
 
+<div id="ban-screen" class="screen">
+    <div class="ban-screen-card">
+        <div class="ban-screen-icon" aria-hidden="true">
+            <i class="fa-solid fa-user-lock"></i>
+        </div>
+        <span class="ban-screen-pill" id="ban-screen-pill">
+            <i class="fa-solid fa-ban" aria-hidden="true"></i> Accesso Sospeso
+        </span>
+        <h2 class="ban-screen-title" id="ban-screen-title">Account Sospeso</h2>
+        <p class="ban-screen-sub" id="ban-screen-sub">Il tuo accesso a EduTrack è attualmente bloccato.</p>
+
+        <div class="ban-screen-box" id="ban-screen-reason-wrap" hidden>
+            <div class="ban-screen-box-lbl">Motivo della sospensione</div>
+            <div class="ban-screen-reason-txt" id="ban-screen-reason"></div>
+        </div>
+
+        <div class="ban-screen-box ban-screen-timer-box" id="ban-screen-timer-wrap">
+            <div class="ban-screen-box-lbl" id="ban-screen-timer-lbl">Tempo rimanente allo sblocco</div>
+            <div class="ban-screen-countdown" id="ban-screen-countdown">—</div>
+            <div class="ban-screen-until" id="ban-screen-until-txt">La schermata scomparirà automaticamente alla scadenza.</div>
+        </div>
+
+        <div class="ban-screen-actions">
+            <button type="button" class="ban-btn-check" id="ban-check-now-btn">
+                <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+                <span id="ban-check-now-txt">Verifica Sblocco</span>
+            </button>
+            <button type="button" class="ban-btn-logout" id="ban-logout-btn">
+                <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+                <span>Esci dall'account</span>
+            </button>
+        </div>
+    </div>
+</div>
+
 <div id="app-screen" class="screen app-shell">
 
     

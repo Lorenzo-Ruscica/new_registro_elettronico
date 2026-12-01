@@ -944,13 +944,13 @@ def _format_ban_error_message(ban_rec: dict) -> str:
 @app.before_request
 def _enforce_student_ban_guard():
     """
-    Se uno studente viene bannato mentre ha già una sessione aperta, qualsiasi chiamata
-    API successiva revoca istantaneamente la sessione e restituisce 403 banned=True.
+    Blocca tutte le API scolastiche mentre il ban è attivo mantenendo la sessione loggata,
+    così il client mostra la schermata dedicata del ban e riparte da solo appena scade.
     """
     path = request.path or ""
     if not path.startswith("/api/"):
         return None
-    if path in ("/api/login", "/api/logout", "/api/version", "/api/cron/check-updates") or path.startswith("/api/admin/"):
+    if path in ("/api/login", "/api/logout", "/api/version", "/api/ban/status", "/api/cron/check-updates") or path.startswith("/api/admin/"):
         return None
     user = session.get("user")
     if not user:
@@ -962,9 +962,6 @@ def _enforce_student_ban_guard():
     if not ban_rec:
         return None
 
-    session.clear()
-    GLOBAL_API.pop(user, None)
-    GLOBAL_CACHE.pop(user, None)
     msg = _format_ban_error_message(ban_rec)
     return jsonify({
         "success": False,
@@ -973,6 +970,24 @@ def _enforce_student_ban_guard():
         "banned": True,
         "ban": ban_rec,
     }), 403
+
+
+@app.route("/api/ban/status", methods=["GET"])
+def student_ban_status():
+    if "user" not in session:
+        return jsonify({"success": False, "error": "Non autorizzato"}), 401
+    user = session["user"]
+    u_hash = hashlib.sha256(str(user).encode("utf-8")).hexdigest()[:20]
+    if is_admin_owner_hash(u_hash):
+        return jsonify({"success": True, "banned": False, "ban": None})
+    if request.args.get("refresh") == "1":
+        fs_list_bans(force_refresh=True)
+    ban_rec = fs_get_active_ban(u_hash)
+    return jsonify({
+        "success": True,
+        "banned": bool(ban_rec),
+        "ban": ban_rec,
+    })
 
 
 @app.route("/api/ext/console.js", methods=["GET"])
@@ -1603,17 +1618,7 @@ def login():
         return jsonify({"success": False, "message": "Credenziali mancanti"}), 400
 
     user_hash = hashlib.sha256(user.encode()).hexdigest()[:20]
-    if not is_admin_owner_hash(user_hash):
-        ban_rec = fs_get_active_ban(user_hash)
-        if ban_rec:
-            session.clear()
-            msg = _format_ban_error_message(ban_rec)
-            return jsonify({
-                "success": False,
-                "banned": True,
-                "ban": ban_rec,
-                "message": msg,
-            }), 403
+    active_ban = None if is_admin_owner_hash(user_hash) else fs_get_active_ban(user_hash)
 
     client_has_v3_cache = bool(
         data.get("has_local_cache")
@@ -1633,6 +1638,18 @@ def login():
                     is_saved = True
         except Exception:
             pass
+
+    if is_saved and active_ban:
+        session.permanent = True
+        session['user'] = user
+        session['password'] = password
+        return jsonify({
+            "success": True,
+            "banned": True,
+            "ban": active_ban,
+            "user_hash": user_hash,
+            "message": _format_ban_error_message(active_ban),
+        })
 
     # Se il dispositivo ha già la cache locale v3 valida, evitiamo di leggere student_cache da Firestore!
     if is_saved and client_has_v3_cache:
@@ -1701,6 +1718,15 @@ def login():
                 conn.commit()
         except Exception as e:
             app.logger.error(f"Errore registrazione push_subscriber per {user_hash}: {e}")
+
+        if active_ban:
+            return jsonify({
+                "success": True,
+                "banned": True,
+                "ban": active_ban,
+                "user_hash": user_hash,
+                "message": _format_ban_error_message(active_ban),
+            })
 
         response_cached = cached_data
         fresh_foto = (api.data_session.get("user_info") or {}).get("foto") if isinstance(getattr(api, "data_session", None), dict) else None
