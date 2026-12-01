@@ -5,7 +5,9 @@ import requests
 import time
 import json
 import re
+import math
 import random
+import secrets
 import string
 import sqlite3
 import hashlib
@@ -39,8 +41,14 @@ from firebase_store import (
     fs_list_subscribers,
     fs_get_notify_prefs,
     fs_save_notify_prefs,
+    fs_get_user_share_profile,
     fs_save_share_code,
     fs_get_share_code,
+    fs_get_share_code_doc,
+    fs_revoke_share_code,
+    fs_update_share_privacy,
+    fs_record_battle_history,
+    fs_clear_battle_history,
     fs_upsert_leaderboard,
     fs_get_leaderboard,
     fs_delete_leaderboard,
@@ -1988,237 +1996,701 @@ def logout():
     session.clear()
     return jsonify({"success": True})
 
-def compute_student_stats(cached):
-    if not cached:
+# Rate limit in-memory per prevenire brute-force sui codici sfida a 6 caratteri
+_SHARE_RATE_LIMIT: dict[str, list[float]] = {}
+
+
+def _check_share_rate_limit(bucket_key: str, max_hits: int = 18, window_sec: float = 60.0) -> bool:
+    now = time.time()
+    hits = [t for t in _SHARE_RATE_LIMIT.get(bucket_key, []) if (now - t) < window_sec]
+    if len(hits) >= max_hits:
+        _SHARE_RATE_LIMIT[bucket_key] = hits
+        return False
+    hits.append(now)
+    _SHARE_RATE_LIMIT[bucket_key] = hits
+    return True
+
+
+def _parse_voto_server(raw_val) -> float | None:
+    if raw_val is None:
         return None
-    user_info = cached.get("utente", {})
-    name = user_info.get("name", "Studente")
-    foto = user_info.get("foto", "")
-    
-    voti = cached.get("voti", [])
-    assenze = cached.get("assenze", [])
-    
+    if isinstance(raw_val, (int, float)):
+        v = float(raw_val)
+        return v if 1.0 <= v <= 10.5 else None
+    s = str(raw_val).strip().replace(",", ".")
+    if not s:
+        return None
+    low = s.lower()
+    named = {
+        "ottimo": 9.5, "distinto": 8.5, "buono": 7.5,
+        "discreto": 6.5, "sufficiente": 6.0, "insufficiente": 5.0, "gravemente insufficiente": 4.0,
+    }
+    if low in named:
+        return named[low]
+    if "½" in s:
+        base = re.sub(r"[^0-9.]", "", s.replace("½", ""))
+        return (float(base) + 0.5) if base else None
+    if s.endswith("+"):
+        base = re.sub(r"[^0-9.]", "", s[:-1])
+        return (float(base) + 0.25) if base else None
+    if s.endswith("-"):
+        base = re.sub(r"[^0-9.]", "", s[:-1])
+        return (float(base) - 0.25) if base else None
+    m = re.search(r"\d+(?:\.\d+)?", s)
+    if not m:
+        return None
+    v = float(m.group(0))
+    return v if 1.0 <= v <= 10.5 else None
+
+
+def _parse_date_it_server(raw_date) -> datetime | None:
+    if not raw_date:
+        return None
+    s = str(raw_date).strip()
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(s[:10], fmt)
+        except Exception:
+            continue
+    return None
+
+
+def _in_school_period(dt: datetime | None, period: str) -> bool:
+    if period not in ("q1", "q2") or dt is None:
+        return True
+    m = dt.month
+    if period == "q1":
+        return m >= 9 or m <= 1
+    return 2 <= m <= 8
+
+
+def compute_student_stats(cached: dict, period: str = "all", hide_assenze: bool = False) -> dict | None:
+    if not cached or not isinstance(cached, dict):
+        return None
+    user_info = cached.get("utente") or {}
+    name = str(user_info.get("name") or "Studente").strip() or "Studente"
+    foto = user_info.get("foto") or (cached.get("badge") or {}).get("foto") or ""
+
+    voti = cached.get("voti") or []
+    assenze = cached.get("assenze") or []
+
     ritardi_count = 0
     assenze_count = 0
     for a in assenze:
+        if not isinstance(a, dict):
+            continue
+        dt_a = _parse_date_it_server(a.get("data"))
+        if not _in_school_period(dt_a, period):
+            continue
         tipo = str(a.get("tipo", "")).upper()
-        motivo = str(a.get("motivo", "")).lower()
-        if "R" in tipo or "ritardo" in motivo:
+        motivo = str(a.get("motivo", "") or a.get("descrizione", "")).lower()
+        if "R" in tipo or "RITARD" in tipo or "INGRESSO" in tipo or "ritardo" in motivo:
+            ritardi_count += 1
+        elif "USCIT" in tipo:
             ritardi_count += 1
         else:
             assenze_count += 1
 
-    materie = {}
-    all_voti = []
+    materie_weighted: dict[str, list[tuple[float, float]]] = {}
+    all_weighted: list[tuple[float, float]] = []
+    raw_nums: list[float] = []
+    recent_weighted: list[tuple[float, float]] = []
     distribuzione_voti = {"insufficienti": 0, "discreti": 0, "ottimi": 0}
+    top_voto = {"valore": 0.0, "display": "—", "materia": "N/D"}
+
+    now_dt = datetime.now()
+    cutoff_30d = now_dt - timedelta(days=35)
 
     for v in voti:
+        if not isinstance(v, dict) or v.get("peso_zero"):
+            continue
+        dt_v = _parse_date_it_server(v.get("data"))
+        if not _in_school_period(dt_v, period):
+            continue
+        n = _parse_voto_server(v.get("voto"))
+        if n is None:
+            continue
         try:
-            val = str(v.get("voto", "")).replace(",", ".")
-            if not val or v.get("peso_zero"):
-                continue
-            n = float(re.sub(r'[^0-9.]', '', val)) if any(c.isdigit() for c in val) else None
-            if n is not None:
-                mat = v.get("materia", "Sconosciuta").strip()
-                if mat not in materie:
-                    materie[mat] = []
-                materie[mat].append(n)
-                all_voti.append(n)
-                if n < 6.0:
-                    distribuzione_voti["insufficienti"] += 1
-                elif n < 8.0:
-                    distribuzione_voti["discreti"] += 1
-                else:
-                    distribuzione_voti["ottimi"] += 1
+            peso = float(v.get("peso")) if v.get("peso") is not None else 1.0
         except Exception:
+            peso = 1.0
+        if peso <= 0:
             continue
 
-    medie_materie = {mat: round(sum(vals)/len(vals), 2) for mat, vals in materie.items() if vals}
-    media_globale = round(sum(all_voti)/len(all_voti), 2) if all_voti else 0.0
+        mat = str(v.get("materia") or "Sconosciuta").strip() or "Sconosciuta"
+        materie_weighted.setdefault(mat, []).append((n, peso))
+        all_weighted.append((n, peso))
+        raw_nums.append(n)
+
+        if dt_v and dt_v >= cutoff_30d:
+            recent_weighted.append((n, peso))
+
+        if n > top_voto["valore"]:
+            top_voto = {"valore": round(n, 2), "display": str(v.get("voto") or n), "materia": mat}
+
+        if n < 6.0:
+            distribuzione_voti["insufficienti"] += 1
+        elif n < 8.0:
+            distribuzione_voti["discreti"] += 1
+        else:
+            distribuzione_voti["ottimi"] += 1
+
+    medie_materie = {}
+    voti_per_materia = {}
+    for mat, pairs in materie_weighted.items():
+        sw = sum(val * w for val, w in pairs)
+        tw = sum(w for _, w in pairs)
+        if tw > 0:
+            medie_materie[mat] = round(sw / tw, 2)
+            voti_per_materia[mat] = len(pairs)
+
+    sum_weighted = sum(val * w for val, w in all_weighted)
+    sum_weights = sum(w for _, w in all_weighted)
+    media_globale = round(sum_weighted / sum_weights, 2) if sum_weights > 0 else 0.0
+
+    rec_sw = sum(val * w for val, w in recent_weighted)
+    rec_tw = sum(w for _, w in recent_weighted)
+    media_recente = round(rec_sw / rec_tw, 2) if rec_tw > 0 else media_globale
+
+    # Indice di costanza (0-100%): basato sulla deviazione standard dei voti
+    costanza_pct = 100
+    if len(raw_nums) >= 2:
+        mean_raw = sum(raw_nums) / len(raw_nums)
+        variance = sum((x - mean_raw) ** 2 for x in raw_nums) / len(raw_nums)
+        std_dev = math.sqrt(variance)
+        costanza_pct = int(max(35, min(99, round(100 - std_dev * 22))))
+
+    materie_sufficienti = sum(1 for m_val in medie_materie.values() if m_val >= 6.0)
+    totale_materie = len(medie_materie)
 
     miglior_materia = {"materia": "N/D", "media": 0.0}
-    peggior_materia = {"materia": "N/D", "media": 10.0}
+    peggior_materia = {"materia": "N/D", "media": 0.0}
     if medie_materie:
         best_mat = max(medie_materie.items(), key=lambda x: x[1])
         worst_mat = min(medie_materie.items(), key=lambda x: x[1])
         miglior_materia = {"materia": best_mat[0], "media": best_mat[1]}
         peggior_materia = {"materia": worst_mat[0], "media": worst_mat[1]}
-    else:
-        peggior_materia["media"] = 0.0
 
     return {
         "name": name,
         "foto": foto,
         "media_globale": media_globale,
+        "media_recente": media_recente,
         "medie_materie": medie_materie,
-        "voti_count": len(all_voti),
-        "assenze_count": assenze_count,
-        "ritardi_count": ritardi_count,
+        "voti_per_materia": voti_per_materia,
+        "voti_count": len(raw_nums),
+        "assenze_hidden": bool(hide_assenze),
+        "assenze_count": None if hide_assenze else assenze_count,
+        "ritardi_count": None if hide_assenze else ritardi_count,
         "distribuzione_voti": distribuzione_voti,
         "miglior_materia": miglior_materia,
-        "peggior_materia": peggior_materia
+        "peggior_materia": peggior_materia,
+        "top_voto": top_voto,
+        "costanza_pct": costanza_pct,
+        "materie_sufficienti": materie_sufficienti,
+        "totale_materie": totale_materie,
+        "_sum_weighted": round(sum_weighted, 4),
+        "_sum_weights": round(sum_weights, 4),
     }
+
+
+def _strip_internal_stats(stats_obj: dict) -> dict:
+    if not isinstance(stats_obj, dict):
+        return {}
+    return {
+        k: v for k, v in stats_obj.items()
+        if not k.startswith("_") and k not in ("username", "user_hash")
+    }
+
+
+def _ensure_authenticated_student_snapshot() -> tuple[str | None, str | None, dict | None]:
+    """Recupera in modo sicuro lo snapshot reale dello studente autenticato dalla sessione/Firebase."""
+    user = session.get("user")
+    if not user:
+        return None, None, None
+    u_hash = hash_user(user)
+    cached, _ = get_user_cached_or_db_data(user)
+    if not cached and session.get("password"):
+        try:
+            api = MastercomAPI(user, session["password"])
+            if api.login():
+                fresh = fetch_data_sequential(api)
+                merged = merge_student_data(None, fresh)
+                now = time.time()
+                merged["timestamp"] = now
+                merged["last_sync"] = now
+                save_user_data(u_hash, merged, prev_data=None)
+                GLOBAL_CACHE[user] = merged
+                cached = merged
+        except Exception as exc:
+            app.logger.warning(f"Sync fallback in share module fallito: {exc}")
+    return user, u_hash, cached
+
+
+@app.route('/api/share/me', methods=['GET'])
+def get_my_share_status():
+    user = session.get('user')
+    if not user:
+        return jsonify({"success": False, "error": "Autenticazione richiesta"}), 401
+    u_hash = hash_user(user)
+
+    profile = fs_get_user_share_profile(u_hash)
+    if profile is not None:
+        return jsonify({
+            "success": True,
+            "active_code": profile.get("active_code"),
+            "expires_at": profile.get("expires_at"),
+            "hide_assenze": bool(profile.get("hide_assenze", False)),
+            "battle_history": profile.get("battle_history") or [],
+            "firebase_backed": True,
+        })
+
+    # Fallback SQLite locale per sviluppo offline senza credenziali Firebase
+    active_code = None
+    try:
+        with get_db() as conn:
+            row = conn.execute("SELECT code FROM share_codes WHERE user_hash = ?", (u_hash,)).fetchone()
+            if row:
+                active_code = row[0]
+    except Exception:
+        pass
+    return jsonify({
+        "success": True,
+        "active_code": active_code,
+        "expires_at": None,
+        "hide_assenze": False,
+        "battle_history": [],
+        "firebase_backed": is_firebase_enabled(),
+    })
 
 
 @app.route('/api/share/generate', methods=['POST'])
 def generate_share_code():
-    req_data = request.get_json(silent=True) or {}
-    user = session.get('user')
-    
-    cached = None
-    if user:
-        cached, _ = get_user_cached_or_db_data(user)
-    
-    if not cached and 'client_data' in req_data:
-        cached = req_data['client_data']
-        if not user:
-            user = cached.get('utente', {}).get('name', 'user_' + ''.join(random.choices(string.digits, k=6)))
+    user, u_hash, cached = _ensure_authenticated_student_snapshot()
+    if not user or not u_hash:
+        return jsonify({"success": False, "error": "Devi aver effettuato l'accesso per generare un codice sfida."}), 401
+
+    if not _check_share_rate_limit(f"gen:{u_hash}", max_hits=10, window_sec=60.0):
+        return jsonify({"success": False, "error": "Troppi codici generati di recente. Attendi qualche secondo."}), 429
 
     if not cached:
-        return jsonify({"error": "Dati non disponibili, effettua prima la sincronizzazione"}), 400
+        return jsonify({"success": False, "error": "Dati del registro non ancora sincronizzati. Aggiorna prima la pagina."}), 400
 
-    u_hash = hash_user(user) if user else "anon"
-    stats = compute_student_stats(cached)
-    if not stats:
-        return jsonify({"error": "Errore nel calcolo delle statistiche"}), 400
-    stats["username"] = user
+    req_data = request.get_json(silent=True) or {}
+    hide_assenze = bool(req_data.get("hide_assenze", False))
+    try:
+        ttl_hours = int(req_data.get("ttl_hours", 168))
+    except Exception:
+        ttl_hours = 168
+    if ttl_hours not in (0, 24, 168, 720):
+        ttl_hours = 168
+    expires_at = (time.time() + ttl_hours * 3600) if ttl_hours > 0 else None
 
-    # Genera codice alfanumerico univoco a 6 caratteri leggibili
-    chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    new_code = ''.join(random.choice(chars) for _ in range(6))
+    stats_all = compute_student_stats(cached, period="all", hide_assenze=hide_assenze)
+    if not stats_all:
+        return jsonify({"success": False, "error": "Errore nel calcolo delle statistiche dal registro."}), 400
 
-    fs_save_share_code(new_code, u_hash, stats)
+    # Pre-calcola anche Q1 e Q2 come snapshot di emergenza (senza PII!)
+    stored_bundle = _strip_internal_stats(stats_all)
+    stored_bundle["by_period"] = {
+        "all": _strip_internal_stats(stats_all),
+        "q1": _strip_internal_stats(compute_student_stats(cached, period="q1", hide_assenze=hide_assenze) or {}),
+        "q2": _strip_internal_stats(compute_student_stats(cached, period="q2", hide_assenze=hide_assenze) or {}),
+    }
+
+    # CSPRNG crittografico con verifica collisione su Firestore
+    alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+    new_code = ''.join(secrets.choice(alphabet) for _ in range(6))
+    for _ in range(5):
+        existing = fs_get_share_code_doc(new_code)
+        if not existing or existing.get("user_hash") == u_hash:
+            break
+        new_code = ''.join(secrets.choice(alphabet) for _ in range(6))
+
+    saved_fb = fs_save_share_code(
+        new_code,
+        u_hash,
+        stored_bundle,
+        expires_at=expires_at,
+        hide_assenze=hide_assenze,
+    )
+
     try:
         with get_db() as conn:
             conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
             conn.execute(
                 "INSERT INTO share_codes (code, user_hash, data_json, created_at) VALUES (?, ?, ?, ?)",
-                (new_code, u_hash, json.dumps(stats, ensure_ascii=False), time.time())
+                (new_code, u_hash, json.dumps({
+                    "user_hash": u_hash,
+                    "hide_assenze": hide_assenze,
+                    "expires_at": expires_at,
+                    "stats": stored_bundle,
+                }, ensure_ascii=False), time.time())
             )
             conn.commit()
     except Exception as e:
-        app.logger.error(f"Errore salvataggio share_code: {e}")
+        if not saved_fb:
+            app.logger.error(f"Errore salvataggio fallback share_code: {e}")
 
-    SHARE_DB[new_code] = stats
-    return jsonify({"success": True, "code": new_code, "data": stats})
+    SHARE_DB[new_code] = {
+        "user_hash": u_hash,
+        "hide_assenze": hide_assenze,
+        "expires_at": expires_at,
+        "stats": stored_bundle,
+    }
+
+    return jsonify({
+        "success": True,
+        "code": new_code,
+        "expires_at": expires_at,
+        "hide_assenze": hide_assenze,
+    })
+
+
+@app.route('/api/share/revoke', methods=['POST'])
+def revoke_share_code():
+    user = session.get('user')
+    if not user:
+        return jsonify({"success": False, "error": "Non autorizzato"}), 401
+    u_hash = hash_user(user)
+    old_code = fs_revoke_share_code(u_hash)
+    if old_code:
+        SHARE_DB.pop(old_code, None)
+    try:
+        with get_db() as conn:
+            rows = conn.execute("SELECT code FROM share_codes WHERE user_hash = ?", (u_hash,)).fetchall()
+            for r in rows:
+                SHARE_DB.pop(r[0], None)
+            conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
+            conn.commit()
+    except Exception:
+        pass
+    return jsonify({"success": True})
+
+
+@app.route('/api/share/settings', methods=['POST'])
+def update_share_settings():
+    user = session.get('user')
+    if not user:
+        return jsonify({"success": False, "error": "Non autorizzato"}), 401
+    u_hash = hash_user(user)
+    req_data = request.get_json(silent=True) or {}
+    hide_assenze = bool(req_data.get("hide_assenze", False))
+    fs_update_share_privacy(u_hash, hide_assenze)
+    for doc in SHARE_DB.values():
+        if isinstance(doc, dict) and doc.get("user_hash") == u_hash:
+            doc["hide_assenze"] = hide_assenze
+    return jsonify({"success": True, "hide_assenze": hide_assenze})
+
+
+@app.route('/api/share/history', methods=['DELETE'])
+def clear_share_history():
+    user = session.get('user')
+    if not user:
+        return jsonify({"success": False, "error": "Non autorizzato"}), 401
+    u_hash = hash_user(user)
+    fs_clear_battle_history(u_hash)
+    return jsonify({"success": True, "battle_history": []})
+
+
+def _resolve_share_doc(code: str) -> dict | None:
+    doc = fs_get_share_code_doc(code)
+    if doc:
+        return doc
+
+    mem = SHARE_DB.get(code)
+    if isinstance(mem, dict):
+        exp = mem.get("expires_at")
+        if exp and time.time() > float(exp):
+            SHARE_DB.pop(code, None)
+            return None
+        if "stats" in mem:
+            return mem
+        return {"code": code, "user_hash": "", "hide_assenze": False, "stats": mem}
+
+    try:
+        with get_db() as conn:
+            row = conn.execute("SELECT user_hash, data_json FROM share_codes WHERE code = ?", (code,)).fetchone()
+            if row:
+                parsed = json.loads(row[1])
+                if isinstance(parsed, dict) and "stats" in parsed:
+                    exp = parsed.get("expires_at")
+                    if exp and time.time() > float(exp):
+                        return None
+                    return {
+                        "code": code,
+                        "user_hash": parsed.get("user_hash") or row[0],
+                        "hide_assenze": bool(parsed.get("hide_assenze", False)),
+                        "expires_at": exp,
+                        "stats": parsed["stats"],
+                    }
+                return {"code": code, "user_hash": row[0], "hide_assenze": False, "stats": parsed}
+    except Exception as exc:
+        app.logger.warning(f"Errore fallback SQLite share_code: {exc}")
+    return None
+
+
+def _compute_sorpasso_info(my_stats: dict, friend_stats: dict, friend_name: str) -> dict:
+    sw = float(my_stats.get("_sum_weighted") or 0.0)
+    tw = float(my_stats.get("_sum_weights") or 0.0)
+    my_avg = float(my_stats.get("media_globale") or 0.0)
+    fr_avg = float(friend_stats.get("media_globale") or 0.0)
+
+    if tw <= 0 or friend_stats.get("voti_count", 0) == 0:
+        return {"stato": "neutro", "messaggio": "Servono voti registrati in entrambi i profili per calcolare il sorpasso."}
+
+    if my_avg < fr_avg:
+        target = fr_avg + 0.01
+        for k in range(1, 6):
+            needed_each = (target * (tw + k) - sw) / k
+            if needed_each <= 10.0:
+                voto_cons = max(6.0, round(math.ceil(needed_each * 4) / 4, 2))
+                if k == 1:
+                    msg = f"Ti basta un {voto_cons:.2f} al prossimo voto per superare {friend_name}!"
+                else:
+                    msg = f"Ti servono {k} voti da almeno {voto_cons:.2f} per sorpassare {friend_name}."
+                return {"stato": "inseguimento", "voti_necessari": k, "voto_target": voto_cons, "messaggio": msg}
+        return {
+            "stato": "inseguimento_lungo",
+            "messaggio": f"Distacco ampio: punta a una serie di voti ≥ 8.50 per riavvicinarti a {friend_name}.",
+        }
+
+    if my_avg > fr_avg:
+        min_safe = fr_avg * (tw + 1) - sw
+        if min_safe < 2.0:
+            return {
+                "stato": "difesa_solida",
+                "messaggio": f"Vantaggio blindato: resteresti davanti a {friend_name} anche con un voto basso alla prossima verifica!",
+            }
+        safe_floor = min(10.0, round(math.ceil(min_safe * 4) / 4, 2))
+        return {
+            "stato": "difesa",
+            "voto_minimo_difesa": safe_floor,
+            "messaggio": f"Margine di vantaggio: mantieni il 1° posto prendendo almeno {safe_floor:.2f} al prossimo voto.",
+        }
+
+    return {"stato": "pareggio", "messaggio": f"Siete al centesimo! Qualsiasi voto sopra {my_avg:.2f} ti porta in testa."}
 
 
 @app.route('/api/share/compare/<code>', methods=['GET', 'POST'])
 def compare_share_code(code):
-    req_data = request.get_json(silent=True) or {}
-    user = session.get('user')
-    code = code.strip().upper()
+    user, my_hash, my_cached = _ensure_authenticated_student_snapshot()
+    if not user or not my_hash:
+        return jsonify({"success": False, "error": "Effettua l'accesso per avviare una sfida."}), 401
 
+    if not _check_share_rate_limit(f"cmp:{my_hash}", max_hits=20, window_sec=60.0):
+        return jsonify({"success": False, "error": "Troppi tentativi ravvicinati. Attendi qualche secondo."}), 429
+
+    clean_code = re.sub(r"[^A-Z0-9]", "", (code or "").strip().upper())
+    if len(clean_code) < 4 or len(clean_code) > 8:
+        return jsonify({"success": False, "error": "Formato codice non valido (inserisci il codice a 6 caratteri)."}), 400
+
+    req_data = request.get_json(silent=True) or {}
+    period = str(req_data.get("period") or request.args.get("period") or "all").lower()
+    if period not in ("all", "q1", "q2"):
+        period = "all"
+
+    share_doc = _resolve_share_doc(clean_code)
+    if not share_doc:
+        return jsonify({"success": False, "error": "Codice sfida inesistente, revocato o scaduto."}), 404
+
+    if not my_cached:
+        return jsonify({"success": False, "error": "Dati personali non disponibili. Sincronizza prima il registro."}), 400
+
+    owner_hash = str(share_doc.get("user_hash") or "")
+    friend_hide_assenze = bool(share_doc.get("hide_assenze", False))
+    is_self = bool(owner_hash and owner_hash == my_hash)
+
+    # Carica sempre i dati più aggiornati dell'avversario direttamente da Firebase student_cache!
     friend_stats = None
-    if code in SHARE_DB:
-        friend_stats = SHARE_DB[code]
-    else:
-        friend_stats = fs_get_share_code(code)
-        if friend_stats:
-            SHARE_DB[code] = friend_stats
-        else:
-            try:
-                with get_db() as conn:
-                    row = conn.execute("SELECT data_json FROM share_codes WHERE code = ?", (code,)).fetchone()
-                    if row:
-                        friend_stats = json.loads(row[0])
-                        SHARE_DB[code] = friend_stats
-            except Exception as e:
-                app.logger.error(f"Errore lettura share_code: {e}")
+    live_synced = False
+    if owner_hash:
+        friend_cached, _ = get_cached_user_data(owner_hash)
+        if friend_cached:
+            friend_stats = compute_student_stats(friend_cached, period=period, hide_assenze=friend_hide_assenze)
+            live_synced = True
 
     if not friend_stats:
-        return jsonify({"success": False, "error": "Codice non trovato o scaduto."})
+        bundle = share_doc.get("stats") or {}
+        by_p = bundle.get("by_period") if isinstance(bundle, dict) else None
+        if isinstance(by_p, dict) and isinstance(by_p.get(period), dict) and by_p[period].get("name"):
+            friend_stats = dict(by_p[period])
+        elif isinstance(bundle, dict):
+            friend_stats = dict(bundle)
+        if friend_stats and friend_hide_assenze:
+            friend_stats["assenze_hidden"] = True
+            friend_stats["assenze_count"] = None
+            friend_stats["ritardi_count"] = None
 
-    cached = None
-    if user:
-        cached, _ = get_user_cached_or_db_data(user)
-    
-    if not cached and 'client_data' in req_data:
-        cached = req_data['client_data']
-        if not user:
-            user = cached.get('utente', {}).get('name', 'Tu')
+    my_stats_raw = compute_student_stats(my_cached, period=period, hide_assenze=False)
+    if not my_stats_raw or not friend_stats:
+        return jsonify({"success": False, "error": "Impossibile elaborare le statistiche del confronto."}), 400
 
-    if not cached:
-        return jsonify({"success": False, "error": "Dati personali non disponibili. Effettua una sincronizzazione."})
-
-    my_stats = compute_student_stats(cached)
-    if not my_stats:
-        return jsonify({"success": False, "error": "Errore nel calcolo dei dati personali."})
-
-    is_self = (friend_stats.get("username") == user)
-
-    # Costruzione array materie unificate con calcolo Delta
-    my_m = my_stats.get("medie_materie", {})
-    fr_m = friend_stats.get("medie_materie", {})
-    all_subjects = sorted(list(set(list(my_m.keys()) + list(fr_m.keys()))))
+    my_m = my_stats_raw.get("medie_materie") or {}
+    fr_m = friend_stats.get("medie_materie") or {}
+    my_cnt_map = my_stats_raw.get("voti_per_materia") or {}
+    fr_cnt_map = friend_stats.get("voti_per_materia") or {}
+    all_subjects = sorted(set(list(my_m.keys()) + list(fr_m.keys())))
 
     materie_confronto = []
     max_pos_delta = -999.0
+    min_neg_delta = 999.0
     materia_dominante = None
+    materia_critica = None
+    vinte = 0
+    perse = 0
+    pareggiate = 0
 
     for sub in all_subjects:
         val_io = my_m.get(sub)
         val_amico = fr_m.get(sub)
         delta = None
-        vincitore = "pari"
+        vincitore = "solo_uno"
 
         if val_io is not None and val_amico is not None:
             delta = round(val_io - val_amico, 2)
             if delta > 0:
                 vincitore = "io"
+                vinte += 1
                 if delta > max_pos_delta:
                     max_pos_delta = delta
                     materia_dominante = {
                         "materia": sub,
                         "delta": delta,
                         "mia_media": val_io,
-                        "amico_media": val_amico
+                        "amico_media": val_amico,
                     }
             elif delta < 0:
                 vincitore = "amico"
+                perse += 1
+                if delta < min_neg_delta:
+                    min_neg_delta = delta
+                    materia_critica = {
+                        "materia": sub,
+                        "delta": delta,
+                        "mia_media": val_io,
+                        "amico_media": val_amico,
+                    }
             else:
                 vincitore = "pari"
+                pareggiate += 1
 
         materie_confronto.append({
             "materia": sub,
             "mia_media": val_io,
             "amico_media": val_amico,
+            "mio_voti": my_cnt_map.get(sub, 0),
+            "amico_voti": fr_cnt_map.get(sub, 0),
             "delta": delta,
-            "vincitore": vincitore
+            "vincitore": vincitore,
         })
 
-    # Calcolo Verdetto
-    delta_globale = round(my_stats["media_globale"] - friend_stats["media_globale"], 2)
+    delta_globale = round(float(my_stats_raw["media_globale"]) - float(friend_stats.get("media_globale") or 0.0), 2)
+    friend_name = friend_stats.get("name", "Amico")
     if delta_globale > 0:
         verdetto = {
             "tipo": "vantaggio",
             "delta": delta_globale,
             "testo": f"In Vantaggio di +{delta_globale:.2f}",
-            "descrizione": f"La tua media ({my_stats['media_globale']:.2f}) supera quella di {friend_stats['name']} ({friend_stats['media_globale']:.2f})!"
+            "descrizione": f"La tua media ({my_stats_raw['media_globale']:.2f}) supera quella di {friend_name} ({friend_stats.get('media_globale', 0.0):.2f})!",
         }
     elif delta_globale < 0:
         verdetto = {
             "tipo": "svantaggio",
             "delta": delta_globale,
             "testo": f"In Svantaggio di {delta_globale:.2f}",
-            "descrizione": f"{friend_stats['name']} ha una media superiore ({friend_stats['media_globale']:.2f} vs {my_stats['media_globale']:.2f}). Sfida aperta per il recupero!"
+            "descrizione": f"{friend_name} conduce ({friend_stats.get('media_globale', 0.0):.2f} vs {my_stats_raw['media_globale']:.2f}). Guarda sotto cosa ti serve per il sorpasso!",
         }
     else:
         verdetto = {
             "tipo": "pareggio",
             "delta": 0.0,
             "testo": "Pareggio Perfetto",
-            "descrizione": f"Media identica ({my_stats['media_globale']:.2f})! Siete perfettamente allineati."
+            "descrizione": f"Media identica ({my_stats_raw['media_globale']:.2f})! Siete allineati al centesimo.",
         }
+
+    my_top = my_stats_raw.get("top_voto") or {"valore": 0.0, "display": "—", "materia": "—"}
+    fr_top = friend_stats.get("top_voto") or {"valore": 0.0, "display": "—", "materia": "—"}
+
+    highlights = [
+        {
+            "id": "picco",
+            "titolo": "Picco Massimo",
+            "icona": "fa-bullseye",
+            "mio_val": f"{my_top.get('display', '—')}",
+            "mio_sub": my_top.get("materia", "—"),
+            "amico_val": f"{fr_top.get('display', '—')}",
+            "amico_sub": fr_top.get("materia", "—"),
+            "vincitore": "io" if float(my_top.get("valore", 0)) > float(fr_top.get("valore", 0)) else ("amico" if float(fr_top.get("valore", 0)) > float(my_top.get("valore", 0)) else "pari"),
+        },
+        {
+            "id": "forma",
+            "titolo": "Forma Ultimi 30g",
+            "icona": "fa-fire-flame-curved",
+            "mio_val": f"{float(my_stats_raw.get('media_recente', 0)):.2f}",
+            "mio_sub": "Media recente",
+            "amico_val": f"{float(friend_stats.get('media_recente', friend_stats.get('media_globale', 0))):.2f}",
+            "amico_sub": "Media recente",
+            "vincitore": "io" if float(my_stats_raw.get("media_recente", 0)) > float(friend_stats.get("media_recente", 0)) else ("amico" if float(friend_stats.get("media_recente", 0)) > float(my_stats_raw.get("media_recente", 0)) else "pari"),
+        },
+        {
+            "id": "difesa",
+            "titolo": "Materie ≥ 6.00",
+            "icona": "fa-shield-halved",
+            "mio_val": f"{my_stats_raw.get('materie_sufficienti', 0)}/{my_stats_raw.get('totale_materie', 0)}",
+            "mio_sub": "Sufficienti",
+            "amico_val": f"{friend_stats.get('materie_sufficienti', 0)}/{friend_stats.get('totale_materie', len(fr_m))}",
+            "amico_sub": "Sufficienti",
+            "vincitore": "io" if my_stats_raw.get("materie_sufficienti", 0) > friend_stats.get("materie_sufficienti", 0) else ("amico" if friend_stats.get("materie_sufficienti", 0) > my_stats_raw.get("materie_sufficienti", 0) else "pari"),
+        },
+        {
+            "id": "costanza",
+            "titolo": "Indice Costanza",
+            "icona": "fa-scale-balanced",
+            "mio_val": f"{my_stats_raw.get('costanza_pct', 100)}%",
+            "mio_sub": "Regolarità voti",
+            "amico_val": f"{friend_stats.get('costanza_pct', 100)}%",
+            "amico_sub": "Regolarità voti",
+            "vincitore": "io" if my_stats_raw.get("costanza_pct", 0) > friend_stats.get("costanza_pct", 0) else ("amico" if friend_stats.get("costanza_pct", 0) > my_stats_raw.get("costanza_pct", 0) else "pari"),
+        },
+    ]
+
+    sorpasso = _compute_sorpasso_info(my_stats_raw, friend_stats, friend_name)
+
+    history = None
+    if not is_self and period == "all" and req_data.get("record_history", True) is not False:
+        history = fs_record_battle_history(my_hash, {
+            "code": clean_code,
+            "friend_name": friend_name,
+            "friend_foto": friend_stats.get("foto") or "",
+            "my_media": my_stats_raw["media_globale"],
+            "friend_media": float(friend_stats.get("media_globale") or 0.0),
+            "esito": verdetto["tipo"],
+            "delta": delta_globale,
+            "ts": int(time.time()),
+        })
 
     return jsonify({
         "success": True,
+        "code": clean_code,
+        "period": period,
+        "live_synced": live_synced,
         "is_self": is_self,
-        "me": my_stats,
-        "friend": friend_stats,
+        "me": _strip_internal_stats(my_stats_raw),
+        "friend": _strip_internal_stats(friend_stats),
+        "tabellino": {
+            "vinte": vinte,
+            "pareggiate": pareggiate,
+            "perse": perse,
+            "totale_comuni": vinte + pareggiate + perse,
+        },
         "materie_confronto": materie_confronto,
         "materia_dominante": materia_dominante,
-        "verdetto": verdetto
+        "materia_critica": materia_critica,
+        "highlights": highlights,
+        "sorpasso": sorpasso,
+        "verdetto": verdetto,
+        "battle_history": history,
     })
 
 @app.route('/api/notizia/<notizia_id>')

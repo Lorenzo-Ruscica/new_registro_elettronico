@@ -32,6 +32,8 @@ _cache_client_id = None
 _LAST_SAVED_HASH: dict[str, str] = {}
 _SUBSCRIBER_CACHE: dict[str, dict] = {}
 _NOTIFY_PREFS_CACHE: dict[str, dict] = {}
+_SHARE_CODE_CACHE: dict[str, tuple[float, dict]] = {}
+_USER_SHARE_META_CACHE: dict[str, dict] = {}
 _ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
 
 
@@ -43,6 +45,8 @@ def _ensure_ram_caches_bound(db) -> None:
         _LAST_SAVED_HASH.clear()
         _SUBSCRIBER_CACHE.clear()
         _NOTIFY_PREFS_CACHE.clear()
+        _SHARE_CODE_CACHE.clear()
+        _USER_SHARE_META_CACHE.clear()
         _ADMIN_LIST_CACHE["ts"] = 0.0
         _ADMIN_LIST_CACHE["items"] = []
         _cache_client_id = cid
@@ -454,67 +458,276 @@ def fs_save_notify_prefs(user_hash: str, prefs: dict) -> bool:
 # separata sent_notifications e centinaia di letture/scritture extra.
 
 
-# ── Utilizzo AI Giornaliero (ai_usage/{user_hash}_{YYYY-MM-DD}) ──────────────
+# ── Share Codes & Profilo Confronto 1v1 (share_codes/{code}, user_prefs/{user_hash}) ─
 
-def fs_get_ai_usage(user_hash: str, usage_date: str) -> int | None:
+def fs_get_user_share_profile(user_hash: str) -> dict | None:
+    """
+    Recupera il codice sfida attivo, le opzioni privacy e la cronologia sfide
+    dello studente dal singolo documento user_prefs/{user_hash} (con cache RAM).
+    """
     db = get_firestore_client()
-    if not db or not user_hash or not usage_date:
+    if not db or not user_hash:
         return None
-    try:
-        snap = db.collection("ai_usage").document(f"{user_hash}_{usage_date}").get()
-        if snap.exists:
-            return int((snap.to_dict() or {}).get("count") or 0)
-        return 0
-    except Exception:
-        return None
+    _ensure_ram_caches_bound(db)
+
+    now = time.time()
+    meta = _USER_SHARE_META_CACHE.get(user_hash)
+    if meta is None:
+        try:
+            snap = db.collection("user_prefs").document(user_hash).get()
+            d = (snap.to_dict() or {}) if snap.exists else {}
+            meta = {
+                "active_code": (str(d.get("active_share_code") or "").strip().upper() or None),
+                "created_at": float(d.get("share_created_at") or 0.0),
+                "expires_at": float(d.get("share_expires_at") or 0.0) if d.get("share_expires_at") else None,
+                "hide_assenze": bool(d.get("share_hide_assenze", False)),
+                "battle_history": list(d.get("battle_history") or [])[:8],
+            }
+            _USER_SHARE_META_CACHE[user_hash] = meta
+        except Exception as exc:
+            logger.warning(f"[Firebase] Errore lettura user_prefs/{user_hash}: {exc}")
+            return None
+
+    # Verifica scadenza codice attivo
+    if meta.get("active_code") and meta.get("expires_at") and now > float(meta["expires_at"]):
+        old_c = meta["active_code"]
+        meta["active_code"] = None
+        meta["expires_at"] = None
+        _SHARE_CODE_CACHE.pop(old_c, None)
+        try:
+            batch = db.batch()
+            batch.delete(db.collection("share_codes").document(old_c))
+            batch.set(db.collection("user_prefs").document(user_hash), {
+                "active_share_code": None,
+                "share_expires_at": None,
+            }, merge=True)
+            batch.commit()
+        except Exception:
+            pass
+
+    return {
+        "active_code": meta.get("active_code"),
+        "created_at": meta.get("created_at"),
+        "expires_at": meta.get("expires_at"),
+        "hide_assenze": bool(meta.get("hide_assenze", False)),
+        "battle_history": [dict(x) for x in (meta.get("battle_history") or [])[:8]],
+    }
 
 
-def fs_increment_ai_usage(user_hash: str, usage_date: str) -> bool:
+def fs_save_share_code(
+    code: str,
+    user_hash: str,
+    stats: dict,
+    expires_at: float | None = None,
+    hide_assenze: bool = False,
+) -> bool:
+    """
+    Salva il nuovo codice sfida su share_codes/{code}, rimuovendo in modo atomico
+    l'eventuale codice precedente dello stesso studente così da evitare documenti orfani.
+    """
     db = get_firestore_client()
-    if not db or not user_hash or not usage_date:
+    if not db or not code or not user_hash or not isinstance(stats, dict):
         return False
+    _ensure_ram_caches_bound(db)
+
+    clean_code = code.strip().upper()
+    now = time.time()
+    prev_profile = fs_get_user_share_profile(user_hash) or {}
+    old_code = prev_profile.get("active_code")
+    history = prev_profile.get("battle_history") or []
+
+    doc_data = {
+        "code": clean_code,
+        "user_hash": user_hash,
+        "stats": stats,
+        "hide_assenze": bool(hide_assenze),
+        "created_at": now,
+        "expires_at": float(expires_at) if expires_at else None,
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    }
+
     try:
-        from google.cloud import firestore as gc_firestore
-        db.collection("ai_usage").document(f"{user_hash}_{usage_date}").set({
+        batch = db.batch()
+        if old_code and old_code != clean_code:
+            batch.delete(db.collection("share_codes").document(old_code))
+            _SHARE_CODE_CACHE.pop(old_code, None)
+
+        batch.set(db.collection("share_codes").document(clean_code), doc_data)
+        batch.set(db.collection("user_prefs").document(user_hash), {
             "user_hash": user_hash,
-            "usage_date": usage_date,
-            "count": gc_firestore.Increment(1),
+            "active_share_code": clean_code,
+            "share_created_at": now,
+            "share_expires_at": float(expires_at) if expires_at else None,
+            "share_hide_assenze": bool(hide_assenze),
             "updated_at": datetime.utcnow().isoformat() + "Z",
         }, merge=True)
+        batch.commit()
+
+        _SHARE_CODE_CACHE[clean_code] = (now, doc_data)
+        _USER_SHARE_META_CACHE[user_hash] = {
+            "active_code": clean_code,
+            "created_at": now,
+            "expires_at": float(expires_at) if expires_at else None,
+            "hide_assenze": bool(hide_assenze),
+            "battle_history": history[:8],
+        }
         return True
-    except Exception:
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore salvataggio share_codes/{clean_code}: {exc}")
         return False
 
 
-# ── Share Codes Confronto 1v1 (share_codes/{code}) ───────────────────────────
-
-def fs_save_share_code(code: str, user_hash: str, stats: dict) -> bool:
-    db = get_firestore_client()
-    if not db or not code or not isinstance(stats, dict):
-        return False
-    try:
-        db.collection("share_codes").document(code.upper()).set({
-            "code": code.upper(),
-            "user_hash": user_hash,
-            "stats": stats,
-            "created_at": time.time(),
-        })
-        return True
-    except Exception:
-        return False
-
-
-def fs_get_share_code(code: str) -> dict | None:
+def fs_get_share_code_doc(code: str) -> dict | None:
+    """
+    Restituisce il documento completo share_codes/{code} verificando eventuale scadenza.
+    """
     db = get_firestore_client()
     if not db or not code:
         return None
+    _ensure_ram_caches_bound(db)
+
+    clean_code = code.strip().upper()
+    now = time.time()
+
+    cached_entry = _SHARE_CODE_CACHE.get(clean_code)
+    if cached_entry and (now - cached_entry[0]) < 120:
+        doc = cached_entry[1]
+        exp = doc.get("expires_at")
+        if exp and now > float(exp):
+            _SHARE_CODE_CACHE.pop(clean_code, None)
+            return None
+        return dict(doc)
+
     try:
-        snap = db.collection("share_codes").document(code.upper()).get()
-        if snap.exists:
-            return (snap.to_dict() or {}).get("stats")
+        snap = db.collection("share_codes").document(clean_code).get()
+        if not snap.exists:
+            return None
+        d = snap.to_dict() or {}
+        exp = d.get("expires_at")
+        if exp and now > float(exp):
+            try:
+                db.collection("share_codes").document(clean_code).delete()
+            except Exception:
+                pass
+            _SHARE_CODE_CACHE.pop(clean_code, None)
+            return None
+        _SHARE_CODE_CACHE[clean_code] = (now, d)
+        return dict(d)
+    except Exception as exc:
+        logger.warning(f"[Firebase] Errore lettura share_codes/{clean_code}: {exc}")
+        return None
+
+
+def fs_get_share_code(code: str) -> dict | None:
+    doc = fs_get_share_code_doc(code)
+    return doc.get("stats") if isinstance(doc, dict) else None
+
+
+def fs_revoke_share_code(user_hash: str) -> str | None:
+    """Revoca immediatamente il codice attivo dello studente."""
+    db = get_firestore_client()
+    if not db or not user_hash:
+        return None
+    _ensure_ram_caches_bound(db)
+
+    prof = fs_get_user_share_profile(user_hash) or {}
+    old_code = prof.get("active_code")
+    try:
+        batch = db.batch()
+        if old_code:
+            batch.delete(db.collection("share_codes").document(old_code))
+            _SHARE_CODE_CACHE.pop(old_code, None)
+        batch.set(db.collection("user_prefs").document(user_hash), {
+            "active_share_code": None,
+            "share_expires_at": None,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        batch.commit()
+        if user_hash in _USER_SHARE_META_CACHE:
+            _USER_SHARE_META_CACHE[user_hash]["active_code"] = None
+            _USER_SHARE_META_CACHE[user_hash]["expires_at"] = None
+        return old_code
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore revoca share_code per {user_hash}: {exc}")
+        return None
+
+
+def fs_update_share_privacy(user_hash: str, hide_assenze: bool) -> bool:
+    """Aggiorna l'impostazione Nascondi Assenze sul profilo e sul codice attivo."""
+    db = get_firestore_client()
+    if not db or not user_hash:
+        return False
+    _ensure_ram_caches_bound(db)
+
+    prof = fs_get_user_share_profile(user_hash) or {}
+    active_code = prof.get("active_code")
+    try:
+        batch = db.batch()
+        batch.set(db.collection("user_prefs").document(user_hash), {
+            "share_hide_assenze": bool(hide_assenze),
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        if active_code:
+            batch.set(db.collection("share_codes").document(active_code), {
+                "hide_assenze": bool(hide_assenze),
+                "updated_at": datetime.utcnow().isoformat() + "Z",
+            }, merge=True)
+            if active_code in _SHARE_CODE_CACHE:
+                ts, doc = _SHARE_CODE_CACHE[active_code]
+                doc = dict(doc)
+                doc["hide_assenze"] = bool(hide_assenze)
+                _SHARE_CODE_CACHE[active_code] = (ts, doc)
+        batch.commit()
+        if user_hash in _USER_SHARE_META_CACHE:
+            _USER_SHARE_META_CACHE[user_hash]["hide_assenze"] = bool(hide_assenze)
+        return True
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore aggiornamento privacy share per {user_hash}: {exc}")
+        return False
+
+
+def fs_record_battle_history(user_hash: str, entry: dict) -> list[dict]:
+    """Salva l'ultima sfida nella cronologia dello studente (max 8 voci deduplicate per codice/nome)."""
+    db = get_firestore_client()
+    if not db or not user_hash or not isinstance(entry, dict):
+        return []
+    _ensure_ram_caches_bound(db)
+
+    prof = fs_get_user_share_profile(user_hash) or {}
+    existing = prof.get("battle_history") or []
+    target_code = str(entry.get("code") or "").upper()
+    filtered = [x for x in existing if str(x.get("code") or "").upper() != target_code]
+    updated = [entry] + filtered
+    updated = updated[:8]
+
+    try:
+        db.collection("user_prefs").document(user_hash).set({
+            "user_hash": user_hash,
+            "battle_history": updated,
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        if user_hash in _USER_SHARE_META_CACHE:
+            _USER_SHARE_META_CACHE[user_hash]["battle_history"] = updated
+    except Exception as exc:
+        logger.warning(f"[Firebase] Errore salvataggio battle_history/{user_hash}: {exc}")
+    return updated
+
+
+def fs_clear_battle_history(user_hash: str) -> bool:
+    db = get_firestore_client()
+    if not db or not user_hash:
+        return False
+    _ensure_ram_caches_bound(db)
+    try:
+        db.collection("user_prefs").document(user_hash).set({
+            "battle_history": [],
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }, merge=True)
+        if user_hash in _USER_SHARE_META_CACHE:
+            _USER_SHARE_META_CACHE[user_hash]["battle_history"] = []
+        return True
     except Exception:
-        pass
-    return None
+        return False
 
 
 # ── Leaderboard & Consenso (leaderboard/{user_hash}, user_prefs/{user_hash}) ─

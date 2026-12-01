@@ -520,11 +520,11 @@
                     <div class="vs-hero-glow"></div>
                     <div class="vs-hero-content">
                         <div class="vs-hero-badge-row">
-                            <div class="vs-hero-badge"><i class="fa-solid fa-gamepad"></i> EduTrack Arena</div>
-                            <span class="vs-beta-pill"><i class="fa-solid fa-flask"></i> BETA</span>
+                            <div class="vs-hero-badge"><i class="fa-solid fa-gamepad" aria-hidden="true"></i> EduTrack Arena</div>
+                            <span class="vs-verified-pill"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Cloud Anti-Cheat</span>
                         </div>
                         <h1 class="vs-hero-title">Confronto Voti 1 vs 1</h1>
-                        <p class="vs-hero-desc">Sfida un compagno in uno scontro statistico in tempo reale: confronta medie, radar delle materie e punti di forza nel pieno rispetto della privacy. <span class="vs-beta-note">(Funzione attualmente in versione Beta)</span></p>
+                        <p class="vs-hero-desc">Sfida un compagno con dati verificati in tempo reale dal database: medie ponderate per quadrimestre, trofei head-to-head, calcolo sorpasso e controllo totale della privacy.</p>
                     </div>
                 </div>
 
@@ -534,24 +534,51 @@
                     <!-- CARD TUO CODICE & QR -->
                     <div class="vs-card vs-setup-card">
                         <div class="vs-card-header">
-                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-qrcode"></i></div>
+                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></div>
                             <div>
                                 <h3 class="vs-card-title">Il Tuo Codice Sfida</h3>
-                                <p class="vs-card-sub">Genera un codice o condividi il link diretto</p>
+                                <p class="vs-card-sub">Salvato sul tuo profilo cloud, revocabile in qualsiasi momento</p>
                             </div>
                         </div>
 
                         <div class="vs-card-body">
                             <div class="vs-code-box" id="my-share-code">------</div>
+                            <div class="vs-code-meta" id="vs-code-status">Nessun codice sfida attivo</div>
+
+                            <div class="vs-privacy-box">
+                                <div class="vs-privacy-row">
+                                    <label for="vs-ttl-select" class="vs-opt-label"><i class="fa-regular fa-clock" aria-hidden="true"></i> Scadenza codice</label>
+                                    <select id="vs-ttl-select" class="styled-select vs-mini-select">
+                                        <option value="168" selected>7 giorni</option>
+                                        <option value="24">24 ore</option>
+                                        <option value="720">30 giorni</option>
+                                        <option value="0">Senza scadenza</option>
+                                    </select>
+                                </div>
+                                <label class="vs-privacy-toggle" for="vs-hide-assenze">
+                                    <input type="checkbox" id="vs-hide-assenze">
+                                    <div>
+                                        <span class="vs-opt-title"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Nascondi Assenze e Ritardi</span>
+                                        <span class="vs-opt-help">Condivide solo medie e statistiche voti; le assenze appariranno come "Privato".</span>
+                                    </div>
+                                </label>
+                            </div>
+
                             <div class="vs-code-actions">
-                                <button class="vs-action-btn primary" id="btn-generate-code">
-                                    <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Genera Codice</span>
+                                <button type="button" class="vs-action-btn primary" id="btn-generate-code">
+                                    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span>Genera Codice</span>
                                 </button>
-                                <button class="vs-action-btn secondary" id="btn-copy-code" style="display: none;">
-                                    <i class="fa-solid fa-copy"></i> <span id="copy-code-text">Copia</span>
+                                <span class="vs-copy-wrap">
+                                    <button type="button" class="vs-action-btn secondary" id="btn-copy-code" style="display: none;">
+                                        <i class="fa-solid fa-copy" id="copy-code-ico" aria-hidden="true"></i> <span id="copy-code-text">Copia</span>
+                                    </button>
+                                    <span id="vs-copy-live" class="vs-copy-live" role="status"></span>
+                                </span>
+                                <button type="button" class="vs-action-btn share" id="btn-share-link" style="display: none;">
+                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> <span>Condividi</span>
                                 </button>
-                                <button class="vs-action-btn share" id="btn-share-link" style="display: none;">
-                                    <i class="fa-solid fa-share-nodes"></i> <span>Condividi</span>
+                                <button type="button" class="vs-action-btn danger" id="btn-revoke-code" style="display: none;" title="Disattiva subito questo codice">
+                                    <i class="fa-solid fa-ban" aria-hidden="true"></i> <span>Disattiva</span>
                                 </button>
                             </div>
                         </div>
@@ -561,29 +588,38 @@
                             <div class="vs-qr-frame">
                                 <div id="qrcode-box"></div>
                             </div>
-                            <p class="vs-qr-hint"><i class="fa-solid fa-camera"></i> Fai inquadrare questo QR con la fotocamera per iniziare la sfida al volo</p>
+                            <p class="vs-qr-hint"><i class="fa-solid fa-camera" aria-hidden="true"></i> Fai inquadrare questo QR con la fotocamera per iniziare la sfida al volo</p>
                         </div>
                     </div>
 
                     <!-- CARD INSERISCI CODICE AMICO -->
                     <div class="vs-card vs-setup-card">
                         <div class="vs-card-header">
-                            <div class="vs-card-icon vs-icon-purple"><i class="fa-solid fa-bolt"></i></div>
+                            <div class="vs-card-icon vs-icon-purple"><i class="fa-solid fa-bolt" aria-hidden="true"></i></div>
                             <div>
                                 <h3 class="vs-card-title">Accetta la Sfida</h3>
-                                <p class="vs-card-sub">Inserisci il codice di 6 cifre del tuo amico</p>
+                                <p class="vs-card-sub">Inserisci il codice di 6 caratteri del tuo compagno</p>
                             </div>
                         </div>
 
                         <div class="vs-card-body">
                             <div class="field-wrap vs-input-wrap">
-                                <i class="fa-solid fa-hashtag field-ico"></i>
-                                <input type="text" id="friend-code-input" class="field-input vs-code-input" placeholder="ES: K9X2B7" maxlength="8" autocomplete="off">
+                                <i class="fa-solid fa-hashtag field-ico" aria-hidden="true"></i>
+                                <input type="text" id="friend-code-input" class="field-input vs-code-input" aria-label="Codice sfida amico" placeholder="ES: K9X2B7" maxlength="8" autocomplete="off">
                             </div>
-                            <button class="btn-cta vs-battle-btn" id="btn-compare-code">
-                                <i class="fa-solid fa-play"></i> <span>Avvia Sfida VS</span>
+                            <button type="button" class="btn-cta vs-battle-btn" id="btn-compare-code">
+                                <i class="fa-solid fa-play" aria-hidden="true"></i> <span>Avvia Sfida VS</span>
                             </button>
                             <p id="compare-error" class="vs-error-msg" style="display: none;"></p>
+
+                            <!-- SFIDE RECENTI (CRONOLOGIA CLOUD + RIVINCITA 1-CLICK) -->
+                            <div id="vs-history-section" class="vs-history-section" style="display: none;">
+                                <div class="vs-history-head">
+                                    <span><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Sfide Recenti</span>
+                                    <button type="button" class="vs-history-clear" id="btn-clear-vs-history">Svuota</button>
+                                </div>
+                                <div id="vs-history-list" class="vs-history-list"></div>
+                            </div>
                         </div>
                     </div>
 
@@ -592,10 +628,21 @@
                 <!-- BATTLE ARENA (SCONTRO HEAD-TO-HEAD) -->
                 <div id="battle-arena" class="vs-arena-wrap" style="display: none;">
 
-                    <!-- ARENA TOP BAR -->
+                    <!-- ARENA TOP BAR + FILTRO PERIODO LIVE -->
                     <div class="vs-arena-top">
-                        <div class="vs-arena-tag"><i class="fa-solid fa-trophy"></i> Scontro Head-to-Head</div>
-                        <button class="btn-pill" id="btn-new-battle" onclick="resetBattle()"><i class="fa-solid fa-rotate-left"></i> Nuova Sfida</button>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <div class="vs-arena-tag"><i class="fa-solid fa-trophy" aria-hidden="true"></i> Scontro Head-to-Head</div>
+                            <span class="vs-live-sync-pill" id="vs-live-sync-pill"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Dati Verificati</span>
+                        </div>
+                        <div class="vs-arena-controls">
+                            <div class="chip-row vs-period-chips" style="margin:0;">
+                                <button type="button" class="chip active" data-vs-period="all">Tutto l'anno</button>
+                                <button type="button" class="chip" data-vs-period="q1">1° Quad.</button>
+                                <button type="button" class="chip" data-vs-period="q2">2° Quad.</button>
+                            </div>
+                            <button type="button" class="btn-pill" id="btn-refresh-battle" title="Ricalcola con gli ultimi voti dal database"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Aggiorna</button>
+                            <button type="button" class="btn-pill" id="btn-new-battle" onclick="resetBattle()"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Nuova Sfida</button>
+                        </div>
                     </div>
 
                     <!-- FIGHTERS HEADER: ME VS FRIEND -->
@@ -633,14 +680,29 @@
                         </div>
                     </div>
 
-                    <!-- VERDETTO BANNER -->
+                    <!-- VERDETTO BANNER + CALCOLATORE SORPASSO/DIFESA -->
                     <div class="vs-verdict-card" id="vs-verdict-box">
                         <div class="vs-verdict-badge" id="vs-verdict-badge">In Vantaggio</div>
                         <p class="vs-verdict-desc" id="vs-verdict-desc">Analisi completata</p>
+                        <div class="vs-sorpasso-pill" id="vs-sorpasso-box" style="display: none;"></div>
                         <div class="vs-verdict-actions">
-                            <button class="vs-cert-btn" id="btn-verdict-cert" onclick="downloadBattleCertificate()">
-                                <i class="fa-solid fa-award"></i> <span>Scarica Attestato (.png)</span>
+                            <button type="button" class="vs-cert-btn" id="btn-verdict-cert" onclick="downloadBattleCertificate()">
+                                <i class="fa-solid fa-award" aria-hidden="true"></i> <span>Scarica Attestato (.png)</span>
                             </button>
+                        </div>
+                    </div>
+
+                    <!-- BARRA TIRO ALLA FUNE MATERIE (TABELLINO SCONTRO DIRETTO) -->
+                    <div class="vs-card vs-tug-card" id="vs-tug-card">
+                        <div class="vs-tug-top">
+                            <span class="vs-tug-side me"><strong id="vs-tug-wins">0</strong> Materie Vinte</span>
+                            <span class="vs-tug-tie"><strong id="vs-tug-ties">0</strong> Pari</span>
+                            <span class="vs-tug-side fr"><strong id="vs-tug-losses">0</strong> Perse</span>
+                        </div>
+                        <div class="vs-tug-track" role="img" aria-label="Bilancio materie vinte, pareggiate e perse">
+                            <div class="vs-tug-seg me" id="vs-tug-bar-me" style="width: 50%;"></div>
+                            <div class="vs-tug-seg tie" id="vs-tug-bar-tie" style="width: 0%;"></div>
+                            <div class="vs-tug-seg fr" id="vs-tug-bar-fr" style="width: 50%;"></div>
                         </div>
                     </div>
 
@@ -694,10 +756,22 @@
                         </div>
                     </div>
 
+                    <!-- TROFEI & MATCH HIGHLIGHTS -->
+                    <div class="vs-card">
+                        <div class="vs-card-header">
+                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-medal" aria-hidden="true"></i></div>
+                            <div>
+                                <h3 class="vs-card-title">Trofei &amp; Match Highlights</h3>
+                                <p class="vs-card-sub">Confronto su picco massimo, stato di forma recente, solidità e costanza</p>
+                            </div>
+                        </div>
+                        <div class="vs-highlights-grid" id="vs-highlights-grid"></div>
+                    </div>
+
                     <!-- RADAR CHART COMPARATIVO -->
                     <div class="vs-card vs-chart-card">
                         <div class="vs-card-header">
-                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-chart-pie"></i></div>
+                            <div class="vs-card-icon vs-icon-blue"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i></div>
                             <div>
                                 <h3 class="vs-card-title">Radar di Confronto Medie</h3>
                                 <p class="vs-card-sub">Sovrapposizione delle prestazioni per tutte le materie in comune</p>
@@ -710,11 +784,19 @@
 
                     <!-- BREAKDOWN MATERIA PER MATERIA -->
                     <div class="vs-card vs-breakdown-card">
-                        <div class="vs-card-header">
-                            <div class="vs-card-icon vs-icon-purple"><i class="fa-solid fa-layer-group"></i></div>
-                            <div>
-                                <h3 class="vs-card-title">Scontro Diretto Materia per Materia</h3>
-                                <p class="vs-card-sub">Delta di scarto e barre comparative in tempo reale</p>
+                        <div class="vs-card-header" style="justify-content:space-between; flex-wrap:wrap; gap:12px;">
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <div class="vs-card-icon vs-icon-purple"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></div>
+                                <div>
+                                    <h3 class="vs-card-title">Scontro Diretto Materia per Materia</h3>
+                                    <p class="vs-card-sub">Delta di scarto, numero voti e barre comparative in tempo reale</p>
+                                </div>
+                            </div>
+                            <div class="chip-row vs-subj-filters" style="margin:0;">
+                                <button type="button" class="chip active" data-vs-filter="all">Tutte</button>
+                                <button type="button" class="chip" data-vs-filter="common">In Comune</button>
+                                <button type="button" class="chip" data-vs-filter="win">Vinte da Te</button>
+                                <button type="button" class="chip" data-vs-filter="lose">Da Recuperare</button>
                             </div>
                         </div>
                         <div class="vs-subject-list" id="vs-subject-rows">

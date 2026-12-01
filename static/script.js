@@ -326,6 +326,9 @@ function navigateTo(view) {
     closeMobileSidebar();
 
     if (State.data) renderChartIfNeeded(view);
+    if (view === 'confronta' && typeof syncMyShareStatus === 'function') {
+        syncMyShareStatus();
+    }
 
     
     target.querySelectorAll('[class*="anim-fade-up"]').forEach(el => {
@@ -4694,6 +4697,11 @@ _renderSimVoti();
 
 let vsRadarChartInstance = null;
 let currentVsBattleData = null;
+let currentVsCode = '';
+let currentVsPeriod = 'all';
+let currentVsSubjFilter = 'all';
+let _vsCopyTimer = null;
+let _vsLastCopyMsg = '';
 
 function animateCounterValue(element, start, end, duration, decimals = 0) {
     if (!element) return;
@@ -4716,83 +4724,253 @@ function animateCounterValue(element, start, end, duration, decimals = 0) {
     requestAnimationFrame(update);
 }
 
+function _renderVsQrCode(code) {
+    const qrcodeBox = $('qrcode-box');
+    const qrWrapper = $('vs-qr-wrapper');
+    if (!qrcodeBox || !qrWrapper) return;
+    if (!code) {
+        qrcodeBox.innerHTML = '';
+        qrWrapper.style.display = 'none';
+        return;
+    }
+    const shareUrl = `${window.location.origin}/?compare=${encodeURIComponent(code)}`;
+    try {
+        qrcodeBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+            new QRCode(qrcodeBox, {
+                text: shareUrl,
+                width: 140,
+                height: 140,
+                colorDark: '#0f172a',
+                colorLight: '#ffffff',
+                correctLevel: (typeof QRCode.CorrectLevel !== 'undefined') ? QRCode.CorrectLevel.M : 0
+            });
+        }
+        qrWrapper.style.display = qrcodeBox.children.length ? 'block' : 'none';
+    } catch (qrErr) {
+        console.warn('QR Code render error', qrErr);
+        qrWrapper.style.display = 'none';
+    }
+}
+
+function _applyActiveShareCodeUI(code, expiresAt, hideAssenze) {
+    const codeBox = $('my-share-code');
+    const statusEl = $('vs-code-status');
+    const btnGen = $('btn-generate-code');
+    const btnCopy = $('btn-copy-code');
+    const btnShare = $('btn-share-link');
+    const btnRevoke = $('btn-revoke-code');
+    const hideChk = $('vs-hide-assenze');
+
+    if (hideChk && typeof hideAssenze === 'boolean') {
+        hideChk.checked = hideAssenze;
+    }
+
+    if (code) {
+        if (codeBox) codeBox.textContent = code;
+        if (btnCopy) btnCopy.style.display = 'inline-flex';
+        if (btnShare) btnShare.style.display = 'inline-flex';
+        if (btnRevoke) btnRevoke.style.display = 'inline-flex';
+        if (btnGen) btnGen.innerHTML = '<i class="fa-solid fa-rotate" aria-hidden="true"></i> <span>Rigenera</span>';
+        if (statusEl) {
+            statusEl.classList.add('is-active');
+            if (expiresAt) {
+                const expDate = new Date(expiresAt * 1000).toLocaleDateString('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+                statusEl.textContent = `✓ Codice attivo nel cloud • Scade: ${expDate}`;
+            } else {
+                statusEl.textContent = '✓ Codice attivo nel cloud • Senza scadenza';
+            }
+        }
+        _renderVsQrCode(code);
+    } else {
+        if (codeBox) codeBox.textContent = '------';
+        if (btnCopy) btnCopy.style.display = 'none';
+        if (btnShare) btnShare.style.display = 'none';
+        if (btnRevoke) btnRevoke.style.display = 'none';
+        if (btnGen) btnGen.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span>Genera Codice</span>';
+        if (statusEl) {
+            statusEl.classList.remove('is-active');
+            statusEl.textContent = 'Nessun codice sfida attivo';
+        }
+        _renderVsQrCode(null);
+    }
+}
+
+function renderVsHistory(historyList) {
+    const sec = $('vs-history-section');
+    const list = $('vs-history-list');
+    if (!sec || !list) return;
+
+    const items = Array.isArray(historyList) ? historyList : [];
+    if (!items.length) {
+        sec.style.display = 'none';
+        list.innerHTML = '';
+        return;
+    }
+
+    sec.style.display = 'block';
+    list.innerHTML = items.map(it => {
+        const esitoCls = it.esito === 'vantaggio' ? 'win' : (it.esito === 'svantaggio' ? 'lose' : 'tie');
+        const deltaNum = Number(it.delta || 0);
+        const deltaStr = deltaNum > 0 ? `+${deltaNum.toFixed(2)}` : deltaNum.toFixed(2);
+        const myM = Number(it.my_media || 0).toFixed(2);
+        const frM = Number(it.friend_media || 0).toFixed(2);
+        const whenStr = it.ts ? new Date(it.ts * 1000).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' }) : '';
+        return `
+            <div class="vs-hist-item">
+                <div class="vs-hist-info">
+                    <div class="vs-hist-name">${_escChartHtml(it.friend_name || 'Avversario')} <span class="vs-delta-pill ${esitoCls}" style="margin-left:6px;">${deltaStr}</span></div>
+                    <div class="vs-hist-sub">Tu ${myM} vs ${frM}${whenStr ? ' • ' + _escChartHtml(whenStr) : ''}</div>
+                </div>
+                <button type="button" class="vs-hist-rematch" data-rematch-code="${_escChartHtml(it.code || '')}">
+                    <i class="fa-solid fa-bolt" aria-hidden="true"></i> Rivincita
+                </button>
+            </div>`;
+    }).join('');
+
+    list.querySelectorAll('[data-rematch-code]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const c = btn.getAttribute('data-rematch-code');
+            if (c) {
+                const inp = $('friend-code-input');
+                if (inp) inp.value = c;
+                launchComparison(c, 'all');
+            }
+        });
+    });
+}
+
+async function syncMyShareStatus() {
+    try {
+        const res = await fetch('/api/share/me');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success) {
+            _applyActiveShareCodeUI(data.active_code || null, data.expires_at || null, data.hide_assenze);
+            renderVsHistory(data.battle_history || []);
+        }
+    } catch (e) {
+        console.warn('Impossibile sincronizzare stato Confronta Voti', e);
+    }
+}
+
+function _reportVsCopyFeedback(ok) {
+    const live = $('vs-copy-live');
+    const ico = $('copy-code-ico');
+    const txt = $('copy-code-text');
+    clearTimeout(_vsCopyTimer);
+
+    let msg = ok ? 'Copiato!' : 'Copia fallita';
+    if (msg === _vsLastCopyMsg) msg += '\u00A0';
+    _vsLastCopyMsg = msg;
+
+    if (ico) ico.className = ok ? 'fa-solid fa-check' : 'fa-solid fa-triangle-exclamation';
+    if (txt) txt.textContent = ok ? 'Copiato' : 'Errore';
+    if (live) {
+        live.textContent = '';
+        requestAnimationFrame(() => {
+            live.textContent = msg;
+            live.classList.add('is-shown');
+        });
+    }
+
+    _vsCopyTimer = setTimeout(() => {
+        if (ico) ico.className = 'fa-solid fa-copy';
+        if (txt) txt.textContent = 'Copia';
+        if (live) {
+            live.classList.remove('is-shown');
+            live.textContent = '';
+        }
+    }, 2000);
+}
+
 function initConfrontaModule() {
     const btnGen = $('btn-generate-code');
     const btnCopy = $('btn-copy-code');
     const btnShare = $('btn-share-link');
+    const btnRevoke = $('btn-revoke-code');
     const btnCompare = $('btn-compare-code');
     const friendInput = $('friend-code-input');
     const errEl = $('compare-error');
+    const hideChk = $('vs-hide-assenze');
+    const ttlSelect = $('vs-ttl-select');
+    const btnClearHist = $('btn-clear-vs-history');
+    const btnRefreshBattle = $('btn-refresh-battle');
 
     if (btnGen) {
         btnGen.addEventListener('click', async () => {
             btnGen.disabled = true;
-            btnGen.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Generazione...</span>';
+            btnGen.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Generazione...</span>';
             try {
+                const ttlHours = ttlSelect ? parseInt(ttlSelect.value, 10) : 168;
+                const hideAss = hideChk ? Boolean(hideChk.checked) : false;
                 const res = await fetch('/api/share/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ client_data: State.data || {} })
+                    body: JSON.stringify({ ttl_hours: ttlHours, hide_assenze: hideAss })
                 });
                 const data = await res.json();
                 if (data.success && data.code) {
-                    const code = data.code;
-                    $('my-share-code').textContent = code;
-                    if (btnCopy) btnCopy.style.display = 'inline-flex';
-                    if (btnShare) btnShare.style.display = 'inline-flex';
-
-                    // Generazione sicura QR Code con fallback
-                    try {
-                        const qrcodeBox = $('qrcode-box');
-                        const qrWrapper = $('vs-qr-wrapper');
-                        const shareUrl = `${window.location.origin}/?compare=${code}`;
-                        if (qrcodeBox) {
-                            qrcodeBox.innerHTML = '';
-                            if (typeof QRCode !== 'undefined') {
-                                new QRCode(qrcodeBox, {
-                                    text: shareUrl,
-                                    width: 140,
-                                    height: 140,
-                                    colorDark: '#0f172a',
-                                    colorLight: '#ffffff',
-                                    correctLevel: (typeof QRCode.CorrectLevel !== 'undefined') ? QRCode.CorrectLevel.M : 0
-                                });
-                            } else {
-                                qrcodeBox.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(shareUrl)}" width="140" height="140" alt="QR Code" style="display:block; border-radius:8px;">`;
-                            }
-                            if (qrWrapper) qrWrapper.style.display = 'block';
-                        }
-                    } catch (qrErr) {
-                        console.warn('QR Code render fallback', qrErr);
-                    }
-                    showToast('Codice sfida generato con successo!', 'info');
+                    _applyActiveShareCodeUI(data.code, data.expires_at, data.hide_assenze);
+                    showToast('Codice sfida salvato nel cloud!', 'success');
                 } else {
                     showToast(data.error || 'Errore durante la generazione del codice', 'error');
+                    _applyActiveShareCodeUI($('my-share-code')?.textContent !== '------' ? $('my-share-code')?.textContent : null);
                 }
             } catch (err) {
                 console.error(err);
                 showToast('Errore di connessione al server', 'error');
             } finally {
                 btnGen.disabled = false;
-                btnGen.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> <span>Nuovo Codice</span>';
+            }
+        });
+    }
+
+    if (hideChk) {
+        hideChk.addEventListener('change', async () => {
+            const curCode = $('my-share-code')?.textContent.trim();
+            if (!curCode || curCode === '------') return;
+            try {
+                const res = await fetch('/api/share/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ hide_assenze: Boolean(hideChk.checked) })
+                });
+                if (res.ok) {
+                    showToast(hideChk.checked ? 'Assenze nascoste nelle tue sfide.' : 'Assenze visibili nelle tue sfide.', 'info');
+                }
+            } catch (e) {}
+        });
+    }
+
+    if (btnRevoke) {
+        btnRevoke.addEventListener('click', async () => {
+            btnRevoke.disabled = true;
+            try {
+                const res = await fetch('/api/share/revoke', { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    _applyActiveShareCodeUI(null, null, hideChk?.checked);
+                    showToast('Codice sfida disattivato e rimosso dal database.', 'info');
+                }
+            } catch (e) {
+                showToast('Impossibile disattivare il codice al momento.', 'error');
+            } finally {
+                btnRevoke.disabled = false;
             }
         });
     }
 
     if (btnCopy) {
-        btnCopy.addEventListener('click', () => {
+        btnCopy.addEventListener('click', async () => {
             const code = $('my-share-code')?.textContent.trim();
             if (!code || code === '------') return;
-            navigator.clipboard.writeText(code).then(() => {
-                const copyText = $('copy-code-text');
-                if (copyText) copyText.textContent = 'Copiato! ✓';
-                showToast(`Codice ${code} copiato negli appunti!`, 'success');
-                setTimeout(() => {
-                    if (copyText) copyText.textContent = 'Copia';
-                }, 2000);
-            }).catch(() => {
-                showToast(`Codice: ${code}`, 'info');
-            });
+            try {
+                await navigator.clipboard.writeText(code);
+                _reportVsCopyFeedback(true);
+            } catch {
+                _reportVsCopyFeedback(false);
+            }
         });
     }
 
@@ -4800,7 +4978,7 @@ function initConfrontaModule() {
         btnShare.addEventListener('click', async () => {
             const code = $('my-share-code')?.textContent.trim();
             if (!code || code === '------') return;
-            const shareUrl = `${window.location.origin}/?compare=${code}`;
+            const shareUrl = `${window.location.origin}/?compare=${encodeURIComponent(code)}`;
             if (navigator.share) {
                 try {
                     await navigator.share({
@@ -4808,13 +4986,22 @@ function initConfrontaModule() {
                         text: `Sfida i miei voti su EduTrack! Codice: ${code}`,
                         url: shareUrl
                     });
-                } catch (e) {
-                    console.log('Share canceled or failed', e);
-                }
+                } catch (e) {}
             } else {
-                navigator.clipboard.writeText(shareUrl);
-                showToast('Link di condivisione copiato negli appunti!', 'info');
+                try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    showToast('Link di condivisione copiato negli appunti!', 'info');
+                } catch {}
             }
+        });
+    }
+
+    if (btnClearHist) {
+        btnClearHist.addEventListener('click', async () => {
+            try {
+                const res = await fetch('/api/share/history', { method: 'DELETE' });
+                if (res.ok) renderVsHistory([]);
+            } catch (e) {}
         });
     }
 
@@ -4823,12 +5010,12 @@ function initConfrontaModule() {
             const code = friendInput?.value.trim().toUpperCase();
             if (!code) {
                 if (errEl) {
-                    errEl.textContent = 'Inserisci il codice di 6 cifre del tuo amico.';
+                    errEl.textContent = 'Inserisci il codice di 6 caratteri del tuo compagno.';
                     errEl.style.display = 'block';
                 }
                 return;
             }
-            launchComparison(code);
+            launchComparison(code, 'all');
         });
     }
 
@@ -4843,31 +5030,66 @@ function initConfrontaModule() {
             if (errEl) errEl.style.display = 'none';
         });
     }
+
+    // Period chips inside Battle Arena
+    $$('[data-vs-period]').forEach(chip => {
+        chip.addEventListener('click', () => {
+            const p = chip.getAttribute('data-vs-period') || 'all';
+            if (!currentVsCode) return;
+            $$('[data-vs-period]').forEach(c => c.classList.toggle('active', c === chip));
+            launchComparison(currentVsCode, p, false);
+        });
+    });
+
+    if (btnRefreshBattle) {
+        btnRefreshBattle.addEventListener('click', () => {
+            if (currentVsCode) launchComparison(currentVsCode, currentVsPeriod, false);
+        });
+    }
+
+    // Subject filter chips inside Battle Arena
+    $$('[data-vs-filter]').forEach(chip => {
+        chip.addEventListener('click', () => {
+            currentVsSubjFilter = chip.getAttribute('data-vs-filter') || 'all';
+            $$('[data-vs-filter]').forEach(c => c.classList.toggle('active', c === chip));
+            if (currentVsBattleData) renderVsSubjectRows(currentVsBattleData);
+        });
+    });
 }
 
-async function launchComparison(code) {
+async function launchComparison(code, period = 'all', shouldRecordHistory = true) {
     const errEl = $('compare-error');
     const btnCompare = $('btn-compare-code');
+    const btnRefresh = $('btn-refresh-battle');
     if (errEl) errEl.style.display = 'none';
 
     if (btnCompare) {
         btnCompare.disabled = true;
-        btnCompare.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Ricerca...</span>';
+        btnCompare.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Verifica sul database...</span>';
     }
+    if (btnRefresh) btnRefresh.disabled = true;
 
     try {
         const res = await fetch(`/api/share/compare/${encodeURIComponent(code)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ client_data: State.data || {} })
+            body: JSON.stringify({ period, record_history: shouldRecordHistory })
         });
         const data = await res.json();
         if (data.success) {
+            currentVsCode = data.code || code;
+            currentVsPeriod = data.period || period;
+            $$('[data-vs-period]').forEach(c => c.classList.toggle('active', c.getAttribute('data-vs-period') === currentVsPeriod));
+            if (Array.isArray(data.battle_history)) {
+                renderVsHistory(data.battle_history);
+            }
             renderVsBattle(data);
         } else {
             if (errEl) {
                 errEl.textContent = data.error || 'Codice non trovato o scaduto.';
                 errEl.style.display = 'block';
+            } else {
+                showToast(data.error || 'Codice non trovato o scaduto.', 'error');
             }
         }
     } catch (err) {
@@ -4879,8 +5101,9 @@ async function launchComparison(code) {
     } finally {
         if (btnCompare) {
             btnCompare.disabled = false;
-            btnCompare.innerHTML = '<i class="fa-solid fa-play"></i> <span>Avvia Sfida VS</span>';
+            btnCompare.innerHTML = '<i class="fa-solid fa-play" aria-hidden="true"></i> <span>Avvia Sfida VS</span>';
         }
+        if (btnRefresh) btnRefresh.disabled = false;
     }
 }
 
@@ -4892,33 +5115,49 @@ function renderVsBattle(data) {
     if (setupInputs) setupInputs.style.display = 'none';
     if (battleArena) battleArena.style.display = 'flex';
 
+    const syncPill = $('vs-live-sync-pill');
+    if (syncPill) {
+        syncPill.innerHTML = data.live_synced
+            ? '<i class="fa-solid fa-bolt" aria-hidden="true"></i> Live da Cloud Firestore'
+            : '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> Dati Verificati';
+    }
+
     // 1. Header Fighters: Me vs Friend
     const myName = data.me.name || 'Tu';
     const frName = data.friend.name || 'Amico';
     $('vs-my-name').textContent = myName;
     $('vs-fr-name').textContent = frName;
 
-    // Avatar
     renderAvatarEl($('vs-my-av'), data.me.foto, myName.charAt(0).toUpperCase() || 'T', false);
     renderAvatarEl($('vs-fr-av'), data.friend.foto, frName.charAt(0).toUpperCase() || 'A', false);
 
-    // Grades Counter Animation
-    animateCounterValue($('vs-my-media'), 0, data.me.media_globale, 1200, 2);
-    animateCounterValue($('vs-fr-media'), 0, data.friend.media_globale, 1200, 2);
+    animateCounterValue($('vs-my-media'), 0, data.me.media_globale, 900, 2);
+    animateCounterValue($('vs-fr-media'), 0, data.friend.media_globale, 900, 2);
 
-    // 2. Verdetto Banner
+    // 2. Verdetto Banner + Sorpasso Calculator
     const verdictBox = $('vs-verdict-box');
     const verdictBadge = $('vs-verdict-badge');
     const verdictDesc = $('vs-verdict-desc');
+    const sorpassoBox = $('vs-sorpasso-box');
     if (verdictBox && data.verdetto) {
         verdictBox.className = `vs-verdict-card ${data.verdetto.tipo}`;
         if (verdictBadge) verdictBadge.textContent = data.verdetto.testo;
         if (verdictDesc) verdictDesc.textContent = data.verdetto.descrizione;
 
-        if (data.verdetto.tipo === 'vantaggio' && typeof confetti === 'function') {
+        if (sorpassoBox) {
+            if (data.sorpasso && data.sorpasso.messaggio && !data.is_self) {
+                const sIco = data.verdetto.tipo === 'svantaggio' ? 'fa-rocket' : (data.verdetto.tipo === 'vantaggio' ? 'fa-shield-halved' : 'fa-scale-balanced');
+                sorpassoBox.style.display = 'block';
+                sorpassoBox.innerHTML = `<i class="fa-solid ${sIco}" style="color:var(--c-primary);margin-right:6px;" aria-hidden="true"></i>${_escChartHtml(data.sorpasso.messaggio)}`;
+            } else {
+                sorpassoBox.style.display = 'none';
+            }
+        }
+
+        if (data.verdetto.tipo === 'vantaggio' && data.period === 'all' && typeof confetti === 'function') {
             try {
                 confetti({
-                    particleCount: 75,
+                    particleCount: 65,
                     spread: 65,
                     origin: { y: 0.6 },
                     colors: ['#2563eb', '#10b981', '#a855f7', '#fbbf24']
@@ -4927,12 +5166,24 @@ function renderVsBattle(data) {
         }
     }
 
-    // 3. 4 Mini Stat Cards
-    animateCounterValue($('vs-my-count'), 0, data.me.voti_count, 800);
-    animateCounterValue($('vs-fr-count'), 0, data.friend.voti_count, 800);
+    // 2b. Tug-of-war Tabellino Materie
+    const tab = data.tabellino || { vinte: 0, pareggiate: 0, perse: 0, totale_comuni: 0 };
+    if ($('vs-tug-wins')) $('vs-tug-wins').textContent = tab.vinte;
+    if ($('vs-tug-ties')) $('vs-tug-ties').textContent = tab.pareggiate;
+    if ($('vs-tug-losses')) $('vs-tug-losses').textContent = tab.perse;
+    const totTug = Math.max(1, tab.totale_comuni);
+    if ($('vs-tug-bar-me')) $('vs-tug-bar-me').style.width = `${tab.totale_comuni ? (tab.vinte / totTug) * 100 : 50}%`;
+    if ($('vs-tug-bar-tie')) $('vs-tug-bar-tie').style.width = `${tab.totale_comuni ? (tab.pareggiate / totTug) * 100 : 0}%`;
+    if ($('vs-tug-bar-fr')) $('vs-tug-bar-fr').style.width = `${tab.totale_comuni ? (tab.perse / totTug) * 100 : 50}%`;
 
-    const myAssenzeStr = `${data.me.assenze_count} ass.${data.me.ritardi_count ? ' + ' + data.me.ritardi_count + ' rit.' : ''}`;
-    const frAssenzeStr = `${data.friend.assenze_count} ass.${data.friend.ritardi_count ? ' + ' + data.friend.ritardi_count + ' rit.' : ''}`;
+    // 3. 4 Mini Stat Cards (respecting friend.assenze_hidden!)
+    animateCounterValue($('vs-my-count'), 0, data.me.voti_count, 700);
+    animateCounterValue($('vs-fr-count'), 0, data.friend.voti_count, 700);
+
+    const myAssenzeStr = `${data.me.assenze_count ?? 0} ass.${data.me.ritardi_count ? ' + ' + data.me.ritardi_count + ' rit.' : ''}`;
+    const frAssenzeStr = data.friend.assenze_hidden
+        ? 'Privato 🔒'
+        : `${data.friend.assenze_count ?? 0} ass.${data.friend.ritardi_count ? ' + ' + data.friend.ritardi_count + ' rit.' : ''}`;
     $('vs-my-assenze').textContent = myAssenzeStr;
     $('vs-fr-assenze').textContent = frAssenzeStr;
 
@@ -4947,8 +5198,38 @@ function renderVsBattle(data) {
 
     const myOttimi = data.me.distribuzione_voti ? data.me.distribuzione_voti.ottimi : 0;
     const frOttimi = data.friend.distribuzione_voti ? data.friend.distribuzione_voti.ottimi : 0;
-    animateCounterValue($('vs-my-ottimi'), 0, myOttimi, 800);
-    animateCounterValue($('vs-fr-ottimi'), 0, frOttimi, 800);
+    animateCounterValue($('vs-my-ottimi'), 0, myOttimi, 700);
+    animateCounterValue($('vs-fr-ottimi'), 0, frOttimi, 700);
+
+    // 3b. Trofei & Match Highlights
+    const hlGrid = $('vs-highlights-grid');
+    if (hlGrid) {
+        const hls = Array.isArray(data.highlights) ? data.highlights : [];
+        const frShort = truncate(frName, 10);
+        hlGrid.innerHTML = hls.map(h => {
+            const cardCls = h.vincitore === 'io' ? 'win-me' : (h.vincitore === 'amico' ? 'win-fr' : '');
+            const crownCls = h.vincitore === 'io' ? 'me' : (h.vincitore === 'amico' ? 'fr' : 'tie');
+            const crownTxt = h.vincitore === 'io' ? '👑 Tu' : (h.vincitore === 'amico' ? `👑 ${frShort}` : 'Pari');
+            return `
+                <div class="vs-hl-card ${cardCls}">
+                    <div class="vs-hl-head">
+                        <span><i class="fa-solid ${_escChartHtml(h.icona || 'fa-medal')}" aria-hidden="true"></i> ${_escChartHtml(h.titolo)}</span>
+                        <span class="vs-hl-crown ${crownCls}">${_escChartHtml(crownTxt)}</span>
+                    </div>
+                    <div class="vs-hl-scores">
+                        <div class="vs-hl-col me">
+                            <span class="vs-hl-big">${_escChartHtml(h.mio_val)}</span>
+                            <span class="vs-hl-sub" title="${_escChartHtml(h.mio_sub)}">${_escChartHtml(h.mio_sub)}</span>
+                        </div>
+                        <div class="vs-stat-vs">vs</div>
+                        <div class="vs-hl-col fr">
+                            <span class="vs-hl-big">${_escChartHtml(h.amico_val)}</span>
+                            <span class="vs-hl-sub" title="${_escChartHtml(h.amico_sub)}">${_escChartHtml(h.amico_sub)}</span>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+    }
 
     // 4. Radar Chart
     renderVsRadarChart(data);
@@ -5018,9 +5299,16 @@ function renderVsSubjectRows(data) {
     if (!list) return;
     list.innerHTML = '';
 
-    const items = data.materie_confronto || [];
+    const rawItems = data.materie_confronto || [];
+    const items = rawItems.filter(it => {
+        if (currentVsSubjFilter === 'common') return it.mia_media !== null && it.mia_media !== undefined && it.amico_media !== null && it.amico_media !== undefined;
+        if (currentVsSubjFilter === 'win') return it.vincitore === 'io';
+        if (currentVsSubjFilter === 'lose') return it.vincitore === 'amico';
+        return true;
+    });
+
     if (items.length === 0) {
-        list.innerHTML = '<p style="text-align:center; color:var(--c-muted); padding:20px;">Nessuna materia in comune trovata.</p>';
+        list.innerHTML = '<p style="text-align:center; color:var(--c-muted); padding:20px;">Nessuna materia corrispondente al filtro selezionato.</p>';
         return;
     }
 
@@ -5037,31 +5325,34 @@ function renderVsSubjectRows(data) {
         let deltaPillHtml = '';
         if (item.delta !== null && item.delta !== undefined) {
             if (item.delta > 0) {
-                deltaPillHtml = `<span class="vs-delta-pill win"><i class="fa-solid fa-caret-up"></i> +${item.delta.toFixed(2)}</span>`;
+                deltaPillHtml = `<span class="vs-delta-pill win"><i class="fa-solid fa-caret-up" aria-hidden="true"></i> +${item.delta.toFixed(2)}</span>`;
             } else if (item.delta < 0) {
-                deltaPillHtml = `<span class="vs-delta-pill lose"><i class="fa-solid fa-caret-down"></i> ${item.delta.toFixed(2)}</span>`;
+                deltaPillHtml = `<span class="vs-delta-pill lose"><i class="fa-solid fa-caret-down" aria-hidden="true"></i> ${item.delta.toFixed(2)}</span>`;
             } else {
                 deltaPillHtml = `<span class="vs-delta-pill tie">= 0.00</span>`;
             }
         } else {
-            deltaPillHtml = `<span class="vs-delta-pill tie">N/D</span>`;
+            deltaPillHtml = `<span class="vs-delta-pill tie">Solo 1 profilo</span>`;
         }
+
+        const myCnt = item.mio_voti ? ` (${item.mio_voti}v)` : '';
+        const frCnt = item.amico_voti ? ` (${item.amico_voti}v)` : '';
 
         row.innerHTML = `
             <div class="vs-subj-header">
-                <h4 class="vs-subj-title">${item.materia}</h4>
+                <h4 class="vs-subj-title">${_escChartHtml(item.materia)}</h4>
                 ${deltaPillHtml}
             </div>
             <div class="vs-subj-bars">
                 <div class="vs-bar-track">
-                    <span class="vs-bar-label">Tu</span>
+                    <span class="vs-bar-label" title="Tu${myCnt}">Tu</span>
                     <div class="vs-bar-bg">
                         <div class="vs-bar-fill me" style="width: ${myPct}%;"></div>
                     </div>
                     <span class="vs-bar-score">${myVal !== null ? myVal.toFixed(2) : '-'}</span>
                 </div>
                 <div class="vs-bar-track">
-                    <span class="vs-bar-label">${truncate(data.friend.name || 'Amico', 6)}</span>
+                    <span class="vs-bar-label" title="${_escChartHtml(data.friend.name || 'Amico')}${frCnt}">${_escChartHtml(truncate(data.friend.name || 'Amico', 6))}</span>
                     <div class="vs-bar-bg">
                         <div class="vs-bar-fill fr" style="width: ${frPct}%;"></div>
                     </div>
@@ -5081,6 +5372,12 @@ window.resetBattle = function() {
 
     vsRadarChartInstance = null;
     currentVsBattleData = null;
+    currentVsCode = '';
+    currentVsPeriod = 'all';
+    currentVsSubjFilter = 'all';
+    $$('[data-vs-period]').forEach(c => c.classList.toggle('active', c.getAttribute('data-vs-period') === 'all'));
+    $$('[data-vs-filter]').forEach(c => c.classList.toggle('active', c.getAttribute('data-vs-filter') === 'all'));
+
     const vsHost = $('vsRadarChart');
     if (vsHost) vsHost.innerHTML = '';
 
@@ -5088,6 +5385,7 @@ window.resetBattle = function() {
     if (setupInputs) setupInputs.style.display = 'grid';
     if (friendInput) friendInput.value = '';
     if (errEl) errEl.style.display = 'none';
+    syncMyShareStatus();
 };
 
 function checkCompareDeepLink() {
