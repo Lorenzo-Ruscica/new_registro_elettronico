@@ -45,6 +45,27 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}?v={{ build_id }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}?v={{ build_id }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}?v={{ build_id }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/christmas.css') }}?v={{ build_id }}-xmas4">
+    <script>
+      (function () {
+        var d = new Date();
+        var ov = null;
+        try {
+          var qp = new URLSearchParams(window.location.search).get('xmas');
+          if (qp === '1' || qp === 'true') ov = true;
+          else if (qp === '0' || qp === 'false') ov = false;
+        } catch (e) {}
+        var inWindow = ov !== null ? ov : (d.getMonth() === 11 && d.getDate() >= 8 && d.getDate() <= 31);
+        var disabled = false;
+        if (ov !== true) {
+          try { disabled = localStorage.getItem('edu-xmas-disabled') === '1'; } catch (e) {}
+        }
+        if (inWindow) {
+          document.documentElement.dataset.xmasWindow = '1';
+          if (!disabled) document.documentElement.dataset.season = 'christmas';
+        }
+      })();
+    </script>
     
     
     <script>
@@ -54,6 +75,8 @@
 </head>
 <body>
 
+<canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
+
 <div id="login-screen" class="screen is-active">
 
     <div class="login-bg">
@@ -61,11 +84,36 @@
         <div class="login-orb orb-2"></div>
     </div>
     <div class="login-card">
+        <div class="xmas-garland xmas-only" aria-hidden="true">
+            <svg viewBox="0 0 420 22" preserveAspectRatio="none">
+                <path class="xmas-garland-wire" d="M0,3 Q52,16 105,4 T210,4 T315,4 T420,3" />
+                <circle class="xmas-bulb xmas-bulb--red" cx="32" cy="11" r="3.4" />
+                <circle class="xmas-bulb xmas-bulb--gold" cx="76" cy="12" r="3.2" />
+                <circle class="xmas-bulb xmas-bulb--green" cx="128" cy="10" r="3.3" />
+                <circle class="xmas-bulb xmas-bulb--ice" cx="176" cy="12" r="3.1" />
+                <circle class="xmas-bulb xmas-bulb--red" cx="236" cy="11" r="3.4" />
+                <circle class="xmas-bulb xmas-bulb--gold" cx="288" cy="12" r="3.2" />
+                <circle class="xmas-bulb xmas-bulb--green" cx="342" cy="10" r="3.3" />
+                <circle class="xmas-bulb xmas-bulb--ice" cx="390" cy="11" r="3.1" />
+            </svg>
+        </div>
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
+            <svg class="xmas-santa-hat xmas-only" width="34" height="30" viewBox="0 0 40 34" aria-hidden="true">
+                <path d="M5,24 C8,10 19,3 33,10 C28,11 26,16 27,23 Z" fill="#dc2626"/>
+                <path d="M7,22 C12,11 20,6 30,10" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+                <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
+                <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+            </svg>
         </div>
         <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.11.0 Stable</span></h2>
         <p class="login-sub">Il tuo registro elettronico personale</p>
+        <div style="text-align: center;">
+            <span class="xmas-login-pill xmas-only-inline">
+                <i class="fa-solid fa-snowflake" aria-hidden="true"></i>
+                <span id="xmas-login-pill-txt">Edizione Natalizia</span>
+            </span>
+        </div>
 
         <form id="login-form" autocomplete="off">
             <div class="field-group">
@@ -297,7 +345,14 @@
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-top">
             <div class="sb-brand" id="sb-brand">
-                <span class="sb-logo"><i class="fa-solid fa-graduation-cap"></i></span>
+                <span class="sb-logo">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                    <svg class="xmas-santa-hat xmas-only" width="24" height="21" viewBox="0 0 40 34" aria-hidden="true">
+                        <path d="M5,24 C8,10 19,3 33,10 C28,11 26,16 27,23 Z" fill="#dc2626"/>
+                        <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
+                        <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+                    </svg>
+                </span>
                 <span class="sb-name">EduTrack</span>
             </div>
 
@@ -399,6 +454,25 @@
 
         
         <header class="topbar">
+            <div class="xmas-garland xmas-only" aria-hidden="true">
+                <svg viewBox="0 0 1200 18" preserveAspectRatio="none">
+                    <path class="xmas-garland-wire" d="M0,2 Q75,13 150,3 T300,3 T450,3 T600,3 T750,3 T900,3 T1050,3 T1200,2" />
+                    <circle class="xmas-bulb xmas-bulb--red" cx="55" cy="9" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--gold" cx="125" cy="10" r="2.8" />
+                    <circle class="xmas-bulb xmas-bulb--green" cx="215" cy="9" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--ice" cx="295" cy="9" r="2.8" />
+                    <circle class="xmas-bulb xmas-bulb--red" cx="385" cy="10" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--gold" cx="465" cy="9" r="2.8" />
+                    <circle class="xmas-bulb xmas-bulb--green" cx="555" cy="10" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--ice" cx="635" cy="9" r="2.8" />
+                    <circle class="xmas-bulb xmas-bulb--red" cx="725" cy="10" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--gold" cx="815" cy="9" r="2.8" />
+                    <circle class="xmas-bulb xmas-bulb--green" cx="905" cy="10" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--ice" cx="995" cy="9" r="2.8" />
+                    <circle class="xmas-bulb xmas-bulb--red" cx="1085" cy="10" r="3" />
+                    <circle class="xmas-bulb xmas-bulb--gold" cx="1155" cy="9" r="2.8" />
+                </svg>
+            </div>
             <div class="tb-left">
                 <button class="tb-menu-btn" id="mobile-menu-btn"><i class="fa-solid fa-bars"></i></button>
                 <span class="tb-title" id="tb-page-title">Dashboard</span>
@@ -413,8 +487,20 @@
                 <button class="tb-feedback-btn" id="tb-feedback-btn" onclick="openFeedbackModal()" title="Invia Feedback"><i class="fa-solid fa-comment-dots"></i></button>
                 <button class="tb-notify-btn" id="open-notify-modal-btn" title="Impostazioni Notifiche Push"><i class="fa-solid fa-bell"></i><span class="tb-notify-dot" id="notify-indicator-dot"></span></button>
                 <button class="tb-sync-btn" id="manual-sync-btn" title="Sincronizza registro"><i class="fa-solid fa-arrows-rotate"></i></button>
+                <span class="xmas-date-chip xmas-only-inline">
+                    <i class="fa-solid fa-snowflake" aria-hidden="true"></i>
+                    <span id="xmas-date-chip-txt">Edizione Natalizia</span>
+                </span>
                 <span class="tb-date" id="current-date"></span>
-                <div class="tb-avatar" id="tb-avatar-mobile">S</div>
+                <div class="xmas-avatar-wrap xmas-avatar-wrap--tb" style="position: relative; display: inline-flex; flex-shrink: 0; overflow: visible;">
+                    <div class="tb-avatar" id="tb-avatar-mobile">S</div>
+                    <svg class="xmas-santa-hat xmas-avatar-hat" width="24" height="20" viewBox="0 0 40 34" aria-hidden="true">
+                        <path d="M5,24 C8,10 19,3 33,10 C28,11 26,16 27,23 Z" fill="#dc2626"/>
+                        <path d="M7,22 C12,11 20,6 30,10" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+                        <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
+                        <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+                    </svg>
+                </div>
             </div>
         </header>
 
@@ -2042,6 +2128,23 @@
                             </div>
                         </div>
 
+                        <!-- Tema Natalizio Stagionale (visibile automaticamente dall'8 al 31 dicembre) -->
+                        <div class="settings-group xmas-settings-card" id="xmas-settings-group" style="padding: 20px; border-radius: 16px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <div style="flex:1">
+                                    <h4 class="settings-title" style="margin-bottom: 4px; font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
+                                        <i class="fa-solid fa-snowflake" style="color: #eab308;" aria-hidden="true"></i>
+                                        Stile Natalizio (8 – 31 Dicembre)
+                                    </h4>
+                                    <p style="color:var(--c-muted); font-size:0.85rem; font-weight:600; line-height:1.4;">Lucine natalizie, decorazioni e neve leggera attive automaticamente nel periodo natalizio rispettando il tuo tema.</p>
+                                </div>
+                                <label class="switch-ui" style="margin-left: 16px;" for="xmas-theme-toggle">
+                                    <input type="checkbox" id="xmas-theme-toggle" checked>
+                                    <span class="slider-ui"></span>
+                                </label>
+                            </div>
+                        </div>
+
                         <!-- Gruppo Notifiche Push -->
                         <div class="settings-group" style="background: var(--c-surface-2); padding: 20px; border-radius: 16px; border: 1px solid var(--c-border);">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
@@ -2347,7 +2450,15 @@
     <div class="more-menu" id="more-menu">
         <div class="more-menu-header" style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--c-border);">
             <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
-                <div class="tb-avatar" style="width: 40px; height: 40px; font-size: 1rem; cursor: default; flex-shrink: 0;" id="mm-avatar">S</div>
+                <div class="xmas-avatar-wrap xmas-avatar-wrap--mm" style="position: relative; display: inline-flex; flex-shrink: 0; overflow: visible;">
+                    <div class="tb-avatar" style="width: 40px; height: 40px; font-size: 1rem; cursor: default; flex-shrink: 0;" id="mm-avatar">S</div>
+                    <svg class="xmas-santa-hat xmas-avatar-hat" width="27" height="23" viewBox="0 0 40 34" aria-hidden="true">
+                        <path d="M5,24 C8,10 19,3 33,10 C28,11 26,16 27,23 Z" fill="#dc2626"/>
+                        <path d="M7,22 C12,11 20,6 30,10" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+                        <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
+                        <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+                    </svg>
+                </div>
                 <div style="min-width: 0;">
                     <h3 style="font-size: 1.05rem; margin: 0; font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="mm-username">Studente</h3>
                     <small style="color: var(--c-muted); font-size: 0.76rem; font-weight: 600;">EduTrack Agnelli</small>
@@ -3245,7 +3356,8 @@
 
 <dialog id="edu-account-popup" class="edu-popup-dialog" aria-labelledby="edu-popup-title"></dialog>
 
-<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}-xmas4"></script>
+<script src="{{ url_for('static', filename='christmas.js') }}?v={{ build_id }}-xmas4"></script>
 <script>
 // ── Gestione Intelligente Aggiornamenti (Solo su nuovo push/build) ──────────
 (function initVersionManager() {

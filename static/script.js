@@ -216,7 +216,7 @@ function applyAccentColor(color) {
     State.accentColor = color;
     document.documentElement.style.setProperty('--c-primary', color);
     document.documentElement.style.setProperty('--c-primary-g', color);
-    document.documentElement.style.setProperty('--c-primary-l', color + '22'); 
+    document.documentElement.style.setProperty('--c-primary-l', color + '22');
     localStorage.setItem('edu-accent', color);
 
     
