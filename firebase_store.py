@@ -25,6 +25,8 @@ CACHE_SCHEMA_VERSION = 3
 
 DEFAULT_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "edutrack-agnelli-1127")
 MAX_INLINE_BYTES = 850_000  # Sicurezza ben sotto il limite di 1,048,576 byte di Firestore
+_FOTO_REF_SENTINEL = "__ref_utente_foto__"
+_PUSH_CATEGORY_KEYS = ("voti", "compiti", "argomenti", "agenda", "notizie", "assenze", "note")
 
 _firestore_client = None
 _init_attempted = False
@@ -32,6 +34,7 @@ _cache_client_id = None
 _LAST_SAVED_HASH: dict[str, str] = {}
 _SUBSCRIBER_CACHE: dict[str, dict] = {}
 _NOTIFY_PREFS_CACHE: dict[str, dict] = {}
+_NOTIFY_PREFS_ALL_CACHE: dict = {"ts": 0.0, "loaded": False}
 _SHARE_CODE_CACHE: dict[str, tuple[float, dict]] = {}
 _USER_SHARE_META_CACHE: dict[str, dict] = {}
 _POPUPS_CONFIG_CACHE: dict = {"ts": 0.0, "items": None}
@@ -40,6 +43,9 @@ _LOCAL_POPUPS_FALLBACK: dict = {"items": [], "seen": {}, "responses": {}}
 _BANS_CONFIG_CACHE: dict = {"ts": 0.0, "map": None}
 _LOCAL_BANS_FALLBACK: dict[str, dict] = {}
 _ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
+_LEADERBOARD_CACHE: dict = {"ts": 0.0, "raw_items": None}
+_CALENDAR_USER_TO_TOKEN: dict[str, str] = {}
+_CALENDAR_TOKEN_TO_USER: dict[str, str] = {}
 
 
 def _ensure_ram_caches_bound(db) -> None:
@@ -50,6 +56,8 @@ def _ensure_ram_caches_bound(db) -> None:
         _LAST_SAVED_HASH.clear()
         _SUBSCRIBER_CACHE.clear()
         _NOTIFY_PREFS_CACHE.clear()
+        _NOTIFY_PREFS_ALL_CACHE["ts"] = 0.0
+        _NOTIFY_PREFS_ALL_CACHE["loaded"] = False
         _SHARE_CODE_CACHE.clear()
         _USER_SHARE_META_CACHE.clear()
         _POPUPS_CONFIG_CACHE["ts"] = 0.0
@@ -59,7 +67,24 @@ def _ensure_ram_caches_bound(db) -> None:
         _BANS_CONFIG_CACHE["map"] = None
         _ADMIN_LIST_CACHE["ts"] = 0.0
         _ADMIN_LIST_CACHE["items"] = []
+        _LEADERBOARD_CACHE["ts"] = 0.0
+        _LEADERBOARD_CACHE["raw_items"] = None
+        _CALENDAR_USER_TO_TOKEN.clear()
+        _CALENDAR_TOKEN_TO_USER.clear()
         _cache_client_id = cid
+
+
+def _compact_foto_for_hash(obj: dict | None) -> dict:
+    """Evita di serializzare centinaia di KB di Data URI Base64 dentro json.dumps(sort_keys=True)."""
+    if not isinstance(obj, dict) or not obj:
+        return {}
+    foto = obj.get("foto")
+    if isinstance(foto, str) and len(foto) > 256:
+        out = dict(obj)
+        digest = hashlib.blake2b(foto.encode("utf-8"), digest_size=16).hexdigest()
+        out["foto"] = f"__b64__:{len(foto)}:{digest}"
+        return out
+    return obj
 
 
 def compute_student_content_hash(data_dict: dict) -> str:
@@ -70,9 +95,15 @@ def compute_student_content_hash(data_dict: dict) -> str:
     """
     if not isinstance(data_dict, dict):
         return ""
+    utente_obj = data_dict.get("utente") if isinstance(data_dict.get("utente"), dict) else {}
+    badge_obj = data_dict.get("badge") if isinstance(data_dict.get("badge"), dict) else {}
+    if badge_obj.get("foto") == _FOTO_REF_SENTINEL and utente_obj.get("foto"):
+        badge_obj = dict(badge_obj)
+        badge_obj["foto"] = utente_obj.get("foto")
+
     canonical = {
         "schema_version": int(data_dict.get("schema_version") or CACHE_SCHEMA_VERSION),
-        "utente": data_dict.get("utente") or {},
+        "utente": _compact_foto_for_hash(utente_obj),
         "voti": data_dict.get("voti") or [],
         "agenda": data_dict.get("agenda") or [],
         "argomenti": data_dict.get("argomenti") or [],
@@ -81,11 +112,29 @@ def compute_student_content_hash(data_dict: dict) -> str:
         "notizie": data_dict.get("notizie") or [],
         "orario": data_dict.get("orario") or [],
         "corsi": data_dict.get("corsi") or [],
-        "badge": data_dict.get("badge") or {},
+        "badge": _compact_foto_for_hash(badge_obj),
         "_sent_keys": sorted(set(data_dict.get("_sent_keys") or [])),
     }
     raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def has_firebase_credentials_configured() -> bool:
+    """Controllo istantaneo (zero import gRPC/firebase_admin) per sapere se Firebase è configurato."""
+    if (
+        os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
+        or os.environ.get("FIREBASE_CREDENTIALS_JSON")
+        or os.environ.get("FIRESTORE_EMULATOR_HOST")
+    ):
+        return True
+    local_dir = os.path.dirname(os.path.abspath(__file__))
+    for candidate in (
+        os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""),
+        os.path.join(local_dir, "firebase-service-account.json"),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return True
+    return False
 
 
 def _load_service_account_dict() -> dict | None:
@@ -218,6 +267,12 @@ def fs_get_student_cache(user_hash: str):
             if not isinstance(data_dict, dict):
                 return None, 0
 
+        # Ripristina trasparentemente badge.foto se deduplicata rispetto a utente.foto
+        utente_d = data_dict.get("utente")
+        badge_d = data_dict.get("badge")
+        if isinstance(badge_d, dict) and badge_d.get("foto") == _FOTO_REF_SENTINEL:
+            badge_d["foto"] = utente_d.get("foto") if isinstance(utente_d, dict) else None
+
         data_dict["schema_version"] = CACHE_SCHEMA_VERSION
         stored_hash = str(meta.get("content_hash") or "") or compute_student_content_hash(data_dict)
         data_dict["_content_hash"] = stored_hash
@@ -228,10 +283,16 @@ def fs_get_student_cache(user_hash: str):
         return None, 0
 
 
-def fs_save_student_cache(user_hash: str, data_dict: dict, prev_data: dict | None = None) -> bool:
+def fs_save_student_cache(
+    user_hash: str,
+    data_dict: dict,
+    prev_data: dict | None = None,
+    content_hash: str | None = None,
+) -> bool:
     """
     Salva in modo atomico lo snapshot completo ed autorevole dello studente su Firestore,
     ma esegue la scrittura SOLO se il contenuto reale (content_hash) è cambiato.
+    Deduplica inoltre badge.foto quando identica a utente.foto (dimezzando il payload Base64).
     """
     db = get_firestore_client()
     if not db or not user_hash or not isinstance(data_dict, dict):
@@ -243,7 +304,7 @@ def fs_save_student_cache(user_hash: str, data_dict: dict, prev_data: dict | Non
         data_dict["last_sync"] = now
         data_dict["timestamp"] = now
 
-        new_hash = compute_student_content_hash(data_dict)
+        new_hash = content_hash or compute_student_content_hash(data_dict)
         prev_hash = _LAST_SAVED_HASH.get(user_hash, "")
         if (
             not prev_hash
@@ -259,12 +320,25 @@ def fs_save_student_cache(user_hash: str, data_dict: dict, prev_data: dict | Non
             return True
 
         payload = {k: v for k, v in data_dict.items() if k != "_content_hash"}
+        utente_p = payload.get("utente")
+        badge_p = payload.get("badge")
+        if (
+            isinstance(utente_p, dict)
+            and isinstance(badge_p, dict)
+            and utente_p.get("foto")
+            and badge_p.get("foto") == utente_p.get("foto")
+        ):
+            badge_compact = dict(badge_p)
+            badge_compact["foto"] = _FOTO_REF_SENTINEL
+            payload["badge"] = badge_compact
+
         raw_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        compressed = zlib.compress(raw_bytes, level=6)
+        # level=3 è ~3x più veloce in Active CPU rispetto a level=6 su JSON+Base64 con <3% differenza dimensione
+        compressed = zlib.compress(raw_bytes, level=3)
 
         student_name = ""
-        if isinstance(payload.get("utente"), dict):
-            student_name = str(payload["utente"].get("name") or "")
+        if isinstance(utente_p, dict):
+            student_name = str(utente_p.get("name") or "")
 
         doc_ref = db.collection("student_cache").document(user_hash)
         if len(compressed) <= MAX_INLINE_BYTES:
@@ -305,6 +379,39 @@ def fs_save_student_cache(user_hash: str, data_dict: dict, prev_data: dict | Non
     except Exception as exc:
         logger.error(f"[Firebase] Errore salvataggio student_cache/{user_hash}: {exc}")
         return False
+
+
+def fs_get_student_sync_timestamps() -> dict[str, float]:
+    """
+    Legge in 1 sola query leggera (field projection senza scaricare payload_zlib!)
+    i timestamp last_sync degli studenti con schema_version valida, per evitare
+    nel cron di risincronizzare account appena aggiornati.
+    """
+    db = get_firestore_client()
+    if not db:
+        return {}
+    _ensure_ram_caches_bound(db)
+    now = time.time()
+    if _ADMIN_LIST_CACHE["items"] and (now - _ADMIN_LIST_CACHE["ts"]) < 60:
+        return {
+            str(it["user_hash"]): float(it.get("last_sync") or 0.0)
+            for it in _ADMIN_LIST_CACHE["items"]
+            if int(it.get("schema_version") or 0) >= CACHE_SCHEMA_VERSION and it.get("user_hash")
+        }
+    try:
+        col = db.collection("student_cache")
+        fields = ["user_hash", "last_sync", "schema_version"]
+        query = col.select(fields) if hasattr(col, "select") else col
+        out: dict[str, float] = {}
+        for doc in query.stream():
+            d = doc.to_dict() or {}
+            if int(d.get("schema_version") or 0) >= CACHE_SCHEMA_VERSION:
+                uh = str(d.get("user_hash") or doc.id)
+                out[uh] = float(d.get("last_sync") or 0.0)
+        return out
+    except Exception as exc:
+        logger.warning(f"[Firebase] Errore lettura timestamp student_cache: {exc}")
+        return {}
 
 
 def fs_list_student_summaries(force_refresh: bool = False) -> list[dict]:
@@ -461,6 +568,62 @@ def fs_save_notify_prefs(user_hash: str, prefs: dict) -> bool:
     except Exception as exc:
         logger.error(f"[Firebase] Errore salvataggio user_notify_prefs/{user_hash}: {exc}")
         return False
+
+
+def fs_get_all_notify_prefs_map(force_refresh: bool = False) -> dict[str, dict]:
+    """
+    Carica in 1 sola query leggera tutte le preferenze notifiche da user_notify_prefs
+    (con cache RAM di 120s), evitando N letture singole durante il cron e permettendo
+    di filtrare subito chi ha disattivato o rifiutato le notifiche push.
+    """
+    db = get_firestore_client()
+    if not db:
+        return {}
+    _ensure_ram_caches_bound(db)
+    now = time.time()
+    if (
+        not force_refresh
+        and _NOTIFY_PREFS_ALL_CACHE["loaded"]
+        and (now - _NOTIFY_PREFS_ALL_CACHE["ts"]) < 120
+    ):
+        return {k: dict(v) for k, v in _NOTIFY_PREFS_CACHE.items() if v}
+
+    try:
+        out: dict[str, dict] = {}
+        for doc in db.collection("user_notify_prefs").stream():
+            d = doc.to_dict() or {}
+            prefs = d.get("prefs")
+            if isinstance(prefs, dict):
+                uh = str(d.get("user_hash") or doc.id)
+                clean = dict(prefs)
+                _NOTIFY_PREFS_CACHE[uh] = clean
+                out[uh] = dict(clean)
+        _NOTIFY_PREFS_ALL_CACHE["ts"] = now
+        _NOTIFY_PREFS_ALL_CACHE["loaded"] = True
+        return out
+    except Exception as exc:
+        logger.warning(f"[Firebase] Errore lettura batch user_notify_prefs: {exc}")
+        return {k: dict(v) for k, v in _NOTIFY_PREFS_CACHE.items() if v}
+
+
+def is_push_enabled_for_prefs(prefs: dict | None) -> bool:
+    """
+    Determina se uno studente deve essere controllato dal job delle notifiche push:
+    - Se non ha mai salvato preferenze (None / {}), solo gli utenti legacy potrebbero averle,
+      ma se ha chiuso/rifiutato il prompt (prompt_dismissed=True senza prompt_accepted=True),
+      oppure ha disattivato l'interruttore generale (all=False) o tutte le categorie,
+      lo saltiamo PRIMA di effettuare qualsiasi login o scraping su Mastercom.
+    """
+    if not isinstance(prefs, dict) or not prefs:
+        return True
+    if prefs.get("all") is False:
+        return False
+    if prefs.get("prompt_dismissed") is True and not prefs.get("prompt_accepted"):
+        return False
+    if any(k in prefs for k in _PUSH_CATEGORY_KEYS):
+        if not any(bool(prefs.get(k, True)) for k in _PUSH_CATEGORY_KEYS):
+            return False
+    return True
 
 
 # Nota: le chiavi delle notifiche già inviate (_sent_keys) sono incluse direttamente
@@ -746,6 +909,7 @@ def fs_upsert_leaderboard(user_hash: str, display_name: str, media: float) -> bo
     db = get_firestore_client()
     if not db or not user_hash:
         return False
+    _ensure_ram_caches_bound(db)
     try:
         db.collection("leaderboard").document(user_hash).set({
             "user_hash": user_hash,
@@ -753,6 +917,8 @@ def fs_upsert_leaderboard(user_hash: str, display_name: str, media: float) -> bo
             "media": float(media),
             "submitted_at": datetime.utcnow().isoformat() + "Z",
         })
+        _LEADERBOARD_CACHE["ts"] = 0.0
+        _LEADERBOARD_CACHE["raw_items"] = None
         return True
     except Exception:
         return False
@@ -762,18 +928,26 @@ def fs_get_leaderboard(user_hash: str) -> tuple[list[dict], dict | None] | None:
     db = get_firestore_client()
     if not db:
         return None
+    _ensure_ram_caches_bound(db)
     try:
-        docs = list(db.collection("leaderboard").stream())
-        raw_items = []
-        for doc in docs:
-            d = doc.to_dict() or {}
-            if "media" in d:
-                raw_items.append({
-                    "user_hash": doc.id,
-                    "name": d.get("display_name", "Studente"),
-                    "media": float(d["media"]),
-                })
-        raw_items.sort(key=lambda x: x["media"], reverse=True)
+        now = time.time()
+        if _LEADERBOARD_CACHE["raw_items"] is not None and (now - _LEADERBOARD_CACHE["ts"]) < 60:
+            raw_items = _LEADERBOARD_CACHE["raw_items"]
+        else:
+            docs = list(db.collection("leaderboard").stream())
+            raw_items = []
+            for doc in docs:
+                d = doc.to_dict() or {}
+                if "media" in d:
+                    raw_items.append({
+                        "user_hash": doc.id,
+                        "name": d.get("display_name", "Studente"),
+                        "media": float(d["media"]),
+                    })
+            raw_items.sort(key=lambda x: x["media"], reverse=True)
+            _LEADERBOARD_CACHE["ts"] = now
+            _LEADERBOARD_CACHE["raw_items"] = raw_items
+
         entries = []
         my_pos = None
         prev_media = None
@@ -794,8 +968,11 @@ def fs_delete_leaderboard(user_hash: str) -> bool:
     db = get_firestore_client()
     if not db or not user_hash:
         return False
+    _ensure_ram_caches_bound(db)
     try:
         db.collection("leaderboard").document(user_hash).delete()
+        _LEADERBOARD_CACHE["ts"] = 0.0
+        _LEADERBOARD_CACHE["raw_items"] = None
         return True
     except Exception:
         return False
@@ -835,10 +1012,17 @@ def fs_get_calendar_token(user_hash: str) -> str | None:
     db = get_firestore_client()
     if not db or not user_hash:
         return None
+    _ensure_ram_caches_bound(db)
+    if user_hash in _CALENDAR_USER_TO_TOKEN:
+        return _CALENDAR_USER_TO_TOKEN[user_hash]
     try:
         snap = db.collection("calendar_tokens").document(user_hash).get()
         if snap.exists:
-            return (snap.to_dict() or {}).get("feed_token")
+            tok = (snap.to_dict() or {}).get("feed_token")
+            if tok:
+                _CALENDAR_USER_TO_TOKEN[user_hash] = str(tok)
+                _CALENDAR_TOKEN_TO_USER[str(tok)] = user_hash
+                return str(tok)
     except Exception:
         pass
     return None
@@ -848,12 +1032,18 @@ def fs_save_calendar_token(user_hash: str, feed_token: str) -> bool:
     db = get_firestore_client()
     if not db or not user_hash or not feed_token:
         return False
+    _ensure_ram_caches_bound(db)
     try:
+        old_tok = _CALENDAR_USER_TO_TOKEN.get(user_hash)
         db.collection("calendar_tokens").document(user_hash).set({
             "user_hash": user_hash,
             "feed_token": feed_token,
             "created_at": datetime.utcnow().isoformat() + "Z",
         })
+        if old_tok and old_tok != feed_token:
+            _CALENDAR_TOKEN_TO_USER.pop(old_tok, None)
+        _CALENDAR_USER_TO_TOKEN[user_hash] = feed_token
+        _CALENDAR_TOKEN_TO_USER[feed_token] = user_hash
         return True
     except Exception:
         return False
@@ -863,6 +1053,9 @@ def fs_find_user_by_calendar_token(token: str) -> str | None:
     db = get_firestore_client()
     if not db or not token:
         return None
+    _ensure_ram_caches_bound(db)
+    if token in _CALENDAR_TOKEN_TO_USER:
+        return _CALENDAR_TOKEN_TO_USER[token]
     try:
         from google.cloud.firestore_v1.base_query import FieldFilter
         docs = list(
@@ -872,7 +1065,10 @@ def fs_find_user_by_calendar_token(token: str) -> str | None:
             .stream()
         )
         if docs:
-            return docs[0].id
+            uh = docs[0].id
+            _CALENDAR_TOKEN_TO_USER[token] = uh
+            _CALENDAR_USER_TO_TOKEN[uh] = token
+            return uh
     except Exception:
         pass
     return None
@@ -883,7 +1079,7 @@ def fs_find_user_by_calendar_token(token: str) -> str | None:
 def fs_list_popups(force_refresh: bool = False) -> list[dict]:
     """
     Legge la lista dei pop-up/sondaggi dal singolo documento leggero app_config/popups
-    con cache in RAM di 45s per azzerare letture superflue su Firebase.
+    con cache in RAM di 180s per azzerare letture superflue su Firebase.
     """
     db = get_firestore_client()
     if not db:
@@ -891,7 +1087,7 @@ def fs_list_popups(force_refresh: bool = False) -> list[dict]:
     _ensure_ram_caches_bound(db)
 
     now = time.time()
-    if not force_refresh and _POPUPS_CONFIG_CACHE["items"] is not None and (now - _POPUPS_CONFIG_CACHE["ts"]) < 45:
+    if not force_refresh and _POPUPS_CONFIG_CACHE["items"] is not None and (now - _POPUPS_CONFIG_CACHE["ts"]) < 180:
         return [dict(x) for x in _POPUPS_CONFIG_CACHE["items"]]
 
     try:
@@ -1157,7 +1353,7 @@ def fs_list_bans(force_refresh: bool = False) -> dict[str, dict]:
         return {k: dict(v) for k, v in cleaned.items()}
 
     _ensure_ram_caches_bound(db)
-    if not force_refresh and _BANS_CONFIG_CACHE["map"] is not None and (now - _BANS_CONFIG_CACHE["ts"]) < 25:
+    if not force_refresh and _BANS_CONFIG_CACHE["map"] is not None and (now - _BANS_CONFIG_CACHE["ts"]) < 120:
         return _filter_active_bans(_BANS_CONFIG_CACHE["map"], now)
 
     try:

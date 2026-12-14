@@ -23,21 +23,46 @@ const STATIC_ASSETS = [
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css'
 ];
 
-// ── Recupera la versione corrente dal server ─────────────────────────────────
+// Cache in-memory del nome cache attivo nel Service Worker per NON interrogare
+// /api/version su ogni singolo file CSS/JS/icona (prima generava ~20 chiamate API a caricamento!)
+let _resolvedCacheName = null;
+let _resolvingCachePromise = null;
+
+// ── Recupera la versione corrente dal server (CDN-cached su Vercel, invalidata a ogni deploy) ─
 async function fetchCurrentVersion() {
   try {
-    const res = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    const res = await fetch(VERSION_URL);
+    if (!res.ok) return null;
     const data = await res.json();
-    return data.build_id || data.version || 'dev';
+    const ver = data.build_id || data.version || 'dev';
+    _resolvedCacheName = CACHE_PREFIX + ver;
+    return ver;
   } catch {
     return null; // rete assente — non aggiornare
   }
 }
 
-// ── Ottieni la cache attiva (se esiste) ─────────────────────────────────────
+// ── Ottieni rapidamente il nome della cache attiva (0 chiamate di rete durante i fetch asset!) ─
 async function getActiveCacheName() {
-  const keys = await caches.keys();
-  return keys.find(k => k.startsWith(CACHE_PREFIX)) || null;
+  if (_resolvedCacheName) return _resolvedCacheName;
+  if (_resolvingCachePromise) return _resolvingCachePromise;
+  _resolvingCachePromise = (async () => {
+    try {
+      const keys = await caches.keys();
+      const existing = keys.find(k => k.startsWith(CACHE_PREFIX));
+      if (existing) {
+        _resolvedCacheName = existing;
+        return existing;
+      }
+      const ver = await fetchCurrentVersion();
+      const fallback = CACHE_PREFIX + (ver || 'dev');
+      _resolvedCacheName = fallback;
+      return fallback;
+    } finally {
+      _resolvingCachePromise = null;
+    }
+  })();
+  return _resolvingCachePromise;
 }
 
 // ── INSTALL: apri cache con versione corrente e pre-carica gli asset ─────────
@@ -45,6 +70,7 @@ self.addEventListener('install', event => {
   event.waitUntil(
     fetchCurrentVersion().then(async version => {
       const cacheName = CACHE_PREFIX + (version || 'dev');
+      _resolvedCacheName = cacheName;
       const cache = await caches.open(cacheName);
       try {
         await cache.addAll(STATIC_ASSETS);
@@ -61,6 +87,7 @@ self.addEventListener('activate', event => {
     (async () => {
       const version   = await fetchCurrentVersion();
       const cacheName = CACHE_PREFIX + (version || 'dev');
+      _resolvedCacheName = cacheName;
 
       const keys = await caches.keys();
       await Promise.all(
@@ -86,20 +113,17 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
 
-  // 1. API e version endpoint → sempre rete (no cache)
-  if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js') {
+  // 1. API e version endpoint → sempre rete (no cache SW)
+  if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js' || url.pathname === '/OneSignalSDKWorker.js') {
     return;
   }
 
   // 2. Pagina HTML principale → Network-first con fallback cache
-  //    Così l'utente vede sempre l'HTML aggiornato dopo un push
   if (url.pathname === '/' || url.pathname === '/index.html') {
     event.respondWith(
       fetch(req)
         .then(async networkRes => {
-          // Salva nella cache corretta
-          const version   = await fetchCurrentVersion();
-          const cacheName = CACHE_PREFIX + (version || 'dev');
+          const cacheName = await getActiveCacheName();
           const cache     = await caches.open(cacheName);
           cache.put(req, networkRes.clone());
           return networkRes;
@@ -109,27 +133,24 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 3. Asset statici (CSS, JS, font, icone) → Stale-while-revalidate
-  //    Risposta immediata dalla cache + aggiornamento in background
+  // 3. Asset statici (CSS, JS, font, icone) → Cache-first se già in cache per la build corrente
   event.respondWith(
     (async () => {
-      const version   = await fetchCurrentVersion();
-      const cacheName = CACHE_PREFIX + (version || 'dev');
+      const cacheName = await getActiveCacheName();
       const cache     = await caches.open(cacheName);
-
-      const cached = await cache.match(req);
-
-      const networkFetch = fetch(req)
-        .then(networkRes => {
-          if (networkRes && networkRes.status === 200) {
-            cache.put(req, networkRes.clone());
-          }
-          return networkRes;
-        })
-        .catch(async () => cached || cache.match(url.pathname));
-
-      // Usa la cache subito se corrisponde esattamente alla build corrente (?v=...), altrimenti scarica la nuova build
-      return cached || networkFetch;
+      const cached    = await cache.match(req);
+      if (cached) {
+        return cached;
+      }
+      try {
+        const networkRes = await fetch(req);
+        if (networkRes && networkRes.status === 200) {
+          cache.put(req, networkRes.clone());
+        }
+        return networkRes;
+      } catch {
+        return (await cache.match(url.pathname)) || Response.error();
+      }
     })()
   );
 });

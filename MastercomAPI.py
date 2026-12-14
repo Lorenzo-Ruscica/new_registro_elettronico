@@ -7,6 +7,21 @@ import urllib.parse
 import base64
 import html
 
+try:
+    import lxml  # noqa: F401
+    _BS_PARSER = "lxml"
+except ImportError:
+    _BS_PARSER = "html.parser"
+
+
+def _parse_html(raw_html: str) -> BeautifulSoup:
+    txt = raw_html or ""
+    head = txt[:512].lstrip().lower()
+    if head.startswith("<tr") and "<table" not in head:
+        txt = f"<table>{txt}</table>"
+    return BeautifulSoup(txt, _BS_PARSER)
+
+
 class MastercomAPI:
     def __init__(self, user, password):
         self.url = "https://agnelli-to.registroelettronico.com/mastercom/index.php"
@@ -102,11 +117,14 @@ class MastercomAPI:
 
     ### LOGIN ###
 
-    def login(self):
+    def login(self, fetch_photo=True):
         self.session.cookies.clear()
         self.data_session = {}
 
-        self.session.get(self.url)
+        try:
+            self.session.get(self.url, timeout=15)
+        except Exception:
+            return False
 
         now_dt = time.localtime()
         y1 = now_dt.tm_year if now_dt.tm_mon >= 8 else now_dt.tm_year - 1
@@ -120,9 +138,12 @@ class MastercomAPI:
             "login_ts": str(int(time.time())),
             "form_login": "true"
         }
-        res = self.session.post(self.url, data=payload)
+        try:
+            res = self.session.post(self.url, data=payload, timeout=15)
+        except Exception:
+            return False
         res.encoding = 'utf-8'
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         
         try:
             self.data_session = {
@@ -140,9 +161,10 @@ class MastercomAPI:
                         name_txt = name_txt[5:].strip()
                     user_info["name"] = name_txt
                     
-                raw_foto = self._extract_photo_url(soup, res.text)
-                if raw_foto:
-                    user_info["foto"] = self._fetch_photo_as_data_uri(raw_foto)
+                if fetch_photo:
+                    raw_foto = self._extract_photo_url(soup, res.text)
+                    if raw_foto:
+                        user_info["foto"] = self._fetch_photo_as_data_uri(raw_foto)
             except Exception:
                 pass
                 
@@ -182,8 +204,8 @@ class MastercomAPI:
         
         # Gestione race condition e sessioni invalidate
         if not res.ok or not res.text or 'sincronizzazione' in text_lower or 'form_login' in text_lower:
-            # Token invalidato o scaduto. Ritentiamo una volta con nuovo login
-            if self.login():
+            # Token invalidato o scaduto. Ritentiamo una volta con nuovo login (senza riscaricare foto S3)
+            if self.login(fetch_photo=False):
                 files['current_user'] = (None, self.data_session["current_user"])
                 files['current_key'] = (None, self.data_session["current_key"])
                 files['db_key'] = (None, self.data_session.get("db_key", ""))
@@ -205,7 +227,7 @@ class MastercomAPI:
         res = self._safe_request('voti')
         if not res: return None
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         righe = soup.find_all('tr', attrs={'data-tipo': 'voto'})
         
         risultati = []
@@ -295,7 +317,7 @@ class MastercomAPI:
         res = self._safe_request('assenze')
         if not res: return None
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         righe = soup.find_all('tr', attrs={'data-giustificata': True})
         
         risultati = []
@@ -321,7 +343,7 @@ class MastercomAPI:
         res = self._safe_request('agenda')
         if not res: return None
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         righe = soup.find_all('tr', class_='border-bottom')
         risultati = []
 
@@ -355,7 +377,7 @@ class MastercomAPI:
         res = self._safe_request('argomenti-compiti')
         if not res: return None
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         righe = soup.find_all('tr', class_='border-bottom')
         risultati = []
         data_corrente = ""
@@ -425,7 +447,7 @@ class MastercomAPI:
         res = self._safe_request('messenger', extra_files=extra)
         if not res: return None
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         notizie = []
         
         tabella = soup.find('table', id='tabella_messaggi')
@@ -532,7 +554,7 @@ class MastercomAPI:
             else:
                 return {"error": "Sessione scolastica scaduta", "html": "", "allegati": []}
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
 
         # --- Rileva se il server ha risposto con la lista invece del tread ---
         # Questo succede se id_tread è mancante o errato.
@@ -705,7 +727,7 @@ class MastercomAPI:
         if "Nessuna nota disciplinare trovata" in res.text:
             return []
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         note_set = set()
         # Cerchiamo solo le card "foglia" (che non contengono altre card all'interno)
         # per evitare che il testo venga duplicato prendendo sia il genitore che il figlio.
@@ -739,7 +761,7 @@ class MastercomAPI:
         res = self._safe_request('corsi')
         if not res: return None
 
-        soup = BeautifulSoup(res.text, 'html.parser')
+        soup = _parse_html(res.text)
         
         corsi = []
         rows = soup.select('table.table.striped tr')
@@ -859,7 +881,7 @@ class MastercomAPI:
                 if not candidate_html:
                     continue
                 try:
-                    c_soup = BeautifulSoup(candidate_html, 'html.parser')
+                    c_soup = _parse_html(candidate_html)
                     raw_foto = self._extract_photo_url(c_soup, candidate_html)
                     if raw_foto:
                         user_info["foto"] = self._fetch_photo_as_data_uri(raw_foto)
