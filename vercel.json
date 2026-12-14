@@ -1,6 +1,12 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "regions": ["fra1"],
   "builds": [
+    {
+      "src": "static/**",
+      "use": "@vercel/static"
+    },
     {
       "src": "app.py",
       "use": "@vercel/python"
@@ -8,9 +14,54 @@
   ],
   "routes": [
     {
+      "src": "^/sw\\.js$",
+      "headers": {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Service-Worker-Allowed": "/",
+        "Cache-Control": "no-cache, no-store, must-revalidate"
+      },
+      "dest": "/static/sw.js"
+    },
+    {
+      "src": "^/OneSignalSDKWorker\\.js$",
+      "headers": {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Service-Worker-Allowed": "/",
+        "Cache-Control": "no-cache, no-store, must-revalidate"
+      },
+      "dest": "/static/OneSignalSDKWorker.js"
+    },
+    {
+      "src": "^/favicon\\.ico$",
+      "headers": {
+        "Cache-Control": "public, max-age=86400"
+      },
+      "dest": "/static/favicon.ico"
+    },
+    {
+      "src": "^/robots\\.txt$",
+      "headers": {
+        "Cache-Control": "public, max-age=86400"
+      },
+      "dest": "/static/robots.txt"
+    },
+    {
+      "src": "^/sitemap\\.xml$",
+      "headers": {
+        "Cache-Control": "public, max-age=86400"
+      },
+      "dest": "/static/sitemap.xml"
+    },
+    {
+      "src": "^/static/(.*)$",
+      "headers": {
+        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"
+      },
+      "dest": "/static/$1"
+    },
+    {
       "src": "/(.*)",
       "dest": "app.py"
     }
   ]
 }
-

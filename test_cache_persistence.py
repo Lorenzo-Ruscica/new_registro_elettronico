@@ -140,6 +140,63 @@ class TestDatabasePersistence(unittest.TestCase):
         self.assertTrue(res_json.get("success"))
         self.assertIn("code", res_json)
 
+    def test_cron_quiet_hours_and_prefilters(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from app import is_cron_quiet_hours, _needed_mastercom_sections_for_prefs
+        from firebase_store import is_push_enabled_for_prefs, compute_student_content_hash, _FOTO_REF_SENTINEL
+
+        rome = ZoneInfo("Europe/Rome")
+        # 03:15 di lunedì -> quiet hours attiva
+        quiet_night, reason_n = is_cron_quiet_hours(datetime(2026, 12, 14, 3, 15, tzinfo=rome))
+        self.assertTrue(quiet_night)
+        self.assertIn("night_quiet_hours", reason_n)
+
+        # 11:00 di domenica -> quiet hours attiva
+        quiet_sun, reason_s = is_cron_quiet_hours(datetime(2026, 12, 13, 11, 0, tzinfo=rome))
+        self.assertTrue(quiet_sun)
+        self.assertEqual(reason_s, "sunday_quiet_hours")
+
+        # 10:30 di lunedì -> fascia scolastica attiva
+        quiet_day, _ = is_cron_quiet_hours(datetime(2026, 12, 14, 10, 30, tzinfo=rome))
+        self.assertFalse(quiet_day)
+
+        # Filtro preferenze push prima dello scraping Mastercom
+        self.assertFalse(is_push_enabled_for_prefs({"all": False, "voti": True}))
+        self.assertFalse(is_push_enabled_for_prefs({"all": True, "prompt_dismissed": True, "prompt_accepted": False}))
+        self.assertTrue(is_push_enabled_for_prefs({"all": True, "prompt_dismissed": True, "prompt_accepted": True}))
+        self.assertFalse(is_push_enabled_for_prefs({
+            "all": True,
+            "voti": False, "compiti": False, "argomenti": False,
+            "agenda": False, "notizie": False, "assenze": False, "note": False,
+        }))
+
+        # Sezioni Mastercom selettive (mai orario/corsi/badge nel cron)
+        secs = _needed_mastercom_sections_for_prefs({
+            "all": True, "voti": True, "compiti": False, "argomenti": False,
+            "agenda": False, "notizie": True, "assenze": False, "note": False,
+        })
+        self.assertEqual(secs, {"voti", "notizie"})
+
+        # Hash deterministico invariante alla deduplicazione sentinel della foto Base64
+        fake_b64 = "data:image/jpeg;base64," + ("A" * 2048)
+        d_full = {"utente": {"name": "Test", "foto": fake_b64}, "badge": {"codice": "123", "foto": fake_b64}}
+        d_dedup = {"utente": {"name": "Test", "foto": fake_b64}, "badge": {"codice": "123", "foto": _FOTO_REF_SENTINEL}}
+        self.assertEqual(compute_student_content_hash(d_full), compute_student_content_hash(d_dedup))
+
+    def test_version_endpoint_cdn_cache_headers_and_lxml_parser(self):
+        from MastercomAPI import _parse_html
+
+        resp = self.client.get('/api/version')
+        self.assertEqual(resp.status_code, 200)
+        cc = resp.headers.get("Cache-Control", "")
+        self.assertIn("s-maxage=300", cc)
+
+        bare_rows = '<tr data-tipo="voto"><td><strong>8</strong></td><td><div class="bold">INFO</div><div>10/12/2026</div></td></tr>'
+        soup = _parse_html(bare_rows)
+        self.assertEqual(len(soup.find_all("tr", attrs={"data-tipo": "voto"})), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
+
