@@ -27,7 +27,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
     
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
@@ -44,7 +44,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}?v={{ build_id }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}?v={{ build_id }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}?v={{ build_id }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}?v={{ build_id }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}?v={{ build_id }}-wrp3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/christmas.css') }}?v={{ build_id }}-bday1">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/birthday.css') }}?v={{ build_id }}-bday1">
     <script>
@@ -471,8 +471,8 @@
 
                 
                 <span class="sb-section-label" style="margin-top:10px">App</span>
-                <a href="#" class="sb-link sb-link-wrapped" onclick="initRecap(); return false;" style="background: linear-gradient(135deg, rgba(124,58,237,0.15), rgba(168,85,247,0.1)); border: 1px solid rgba(168,85,247,0.25); color: #a855f7; border-radius: 10px; margin: 2px 4px;">
-                    <i class="fa-solid fa-film"></i><span>Anno Wrapped 🎉</span>
+                <a href="#" class="sb-link sb-link-wrapped" onclick="initRecap(); return false;" style="background: #101016; border: 1px solid rgba(200,255,46,0.35); color: #c8ff2e; border-radius: 10px; margin: 2px 4px; font-weight: 800;">
+                    <i class="fa-solid fa-play"></i><span>Anno Wrapped</span>
                 </a>
                 <a href="#" class="sb-link" data-view="personalizza">
                     <i class="fa-solid fa-palette"></i><span>Personalizza</span>
@@ -562,7 +562,7 @@
                     <input type="text" id="global-search" placeholder="Cerca…" autocomplete="off">
                     <button class="tb-clear-search" id="clear-search" hidden><i class="fa-solid fa-xmark"></i></button>
                 </div>
-                <button class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" style="display: none; background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 12px rgba(168,85,247,0.4);"><i class="fa-solid fa-film"></i></button>
+                <button type="button" class="tb-ai-btn" id="recap-btn-mobile" title="Il Tuo Anno Wrapped" aria-label="Apri Anno Wrapped" style="display: none; background: #101016; color: #c8ff2e; border: 1.5px solid #c8ff2e; border-radius: 10px; cursor: pointer;"><i class="fa-solid fa-play"></i></button>
                 <button class="tb-feedback-btn" id="tb-feedback-btn" onclick="openFeedbackModal()" title="Invia Feedback"><i class="fa-solid fa-comment-dots"></i></button>
                 <button class="tb-notify-btn" id="open-notify-modal-btn" title="Impostazioni Notifiche Push"><i class="fa-solid fa-bell"></i><span class="tb-notify-dot" id="notify-indicator-dot"></span></button>
                 <button class="tb-sync-btn" id="manual-sync-btn" title="Sincronizza registro"><i class="fa-solid fa-arrows-rotate"></i></button>
@@ -660,21 +660,21 @@
                 </div>
                 
                 
-                <div class="wrapped-banner-card" id="wrapped-banner" onclick="initRecap()">
-                    <div class="wrapped-banner-bg"></div>
-                    <div class="wrapped-banner-orbs">
-                        <div class="wb-orb wb-orb-1"></div>
-                        <div class="wb-orb wb-orb-2"></div>
+                <div class="wrapped-banner-card" id="wrapped-banner" onclick="initRecap()" role="button" tabindex="0" aria-label="Apri il tuo Anno Wrapped">
+                    <div class="wrapped-banner-art" aria-hidden="true">
+                        <svg viewBox="0 0 720 200" preserveAspectRatio="xMaxYMid slice">
+                            <rect width="720" height="200" fill="#101016"/>
+                            <circle cx="620" cy="100" r="150" fill="#1c3faa" opacity="0.55"/>
+                            <circle cx="660" cy="40" r="88" fill="#c8ff2e"/>
+                            <path d="M460,200 C500,110 570,90 720,130 L720,200 Z" fill="#ff4d3d" opacity="0.88"/>
+                            <circle cx="515" cy="52" r="24" fill="none" stroke="#c8ff2e" stroke-width="4" opacity="0.7"/>
+                        </svg>
                     </div>
                     <div class="wrapped-banner-content">
-                        <div class="wrapped-banner-label"><i class="fa-solid fa-film"></i> NUOVO</div>
-                        <h3 class="wrapped-banner-title">Il tuo Anno Wrapped 🎉</h3>
-                        <p class="wrapped-banner-sub">Scopri voti, assenze, materie e molto altro nel tuo riepilogo personale dell'anno.</p>
-                        <div class="wrapped-banner-cta">Scopri ora <i class="fa-solid fa-arrow-right"></i></div>
-                    </div>
-                    <div class="wrapped-banner-preview">
-                        <div class="wb-stat-pill"><i class="fa-solid fa-star"></i> <span id="wb-media-preview">—</span></div>
-                        <div class="wb-stat-pill"><i class="fa-solid fa-user-xmark"></i> <span id="wb-assenze-preview">—</span></div>
+                        <div class="wrapped-banner-label"><i class="fa-solid fa-play" aria-hidden="true"></i> EDUTRACK WRAPPED</div>
+                        <h3 class="wrapped-banner-title">Il tuo Anno Wrapped</h3>
+                        <p class="wrapped-banner-sub">Rivivi medie, record, top materie e il tuo archetipo dell'anno scolastico.</p>
+                        <div class="wrapped-banner-cta">Apri il riepilogo <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></div>
                     </div>
                 </div>
 
@@ -2644,223 +2644,518 @@
     </div>
 </div>
 
-<div id="recap-overlay" class="recap-overlay">
-    <div class="recap-close" id="recap-close"><i class="fa-solid fa-xmark"></i></div>
+<div id="recap-overlay" class="wrp-overlay" role="dialog" aria-modal="true" aria-label="EduTrack Anno Wrapped">
+    <button type="button" class="wrp-desktop-arrow wrp-desktop-prev" id="wrp-desktop-prev" aria-label="Slide precedente">
+        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="wrp-desktop-arrow wrp-desktop-next" id="wrp-desktop-next" aria-label="Slide successiva">
+        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+    </button>
 
-    
-    <div class="recap-progress" id="recap-progress-bar">
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-0"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-1"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-2"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-3"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-4"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-5"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-6"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-7"></div></div>
-        <div class="recap-bar"><div class="recap-fill" id="recap-bar-8"></div></div>
-    </div>
-
-    
-    <div class="recap-nav-prev" id="recap-nav-prev"></div>
-    <div class="recap-nav-next" id="recap-nav-next"></div>
-
-    
-    <div class="recap-slide active" id="recap-slide-0">
-        <div class="recap-bg-gradient s0-grad"></div>
-        <div class="recap-orbs"><div class="recap-orb ro1"></div><div class="recap-orb ro2"></div><div class="recap-orb ro3"></div></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-graduation-cap"></i> EduTrack</div>
-            <h1 class="recap-mega-title">Il tuo<br><span class="recap-gradient-text">Anno Wrapped</span></h1>
-            <p class="recap-subtitle-big">Scopri tutto quello che hai vissuto quest'anno scolastico, in un colpo solo.</p>
-            <div class="recap-tap-hint"><i class="fa-solid fa-hand-pointer"></i> Tocca per continuare</div>
+    <div class="wrp-stage" id="wrp-stage" data-hud="light">
+        <div class="wrp-loader" id="wrp-loader" aria-live="polite">
+            <div class="wrp-loader-ring"></div>
+            <div class="wrp-loader-txt">Preparo il tuo Wrapped…</div>
         </div>
-    </div>
 
-    
-    <div class="recap-slide" id="recap-slide-1">
-        <div class="recap-bg-gradient s1-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-star-half-stroke"></i> I tuoi voti</div>
-            <div class="recap-big-number animated-num" id="recap-tot-voti">0</div>
-            <h2 class="recap-slide-title">Voti ricevuti<br>quest'anno</h2>
-            <div class="recap-chip-row">
-                <div class="recap-chip green"><i class="fa-solid fa-arrow-trend-up"></i> <span id="recap-positivi">0</span> positivi</div>
-                <div class="recap-chip red"><i class="fa-solid fa-arrow-trend-down"></i> <span id="recap-negativi">0</span> negativi</div>
+        <div class="wrp-top-chrome">
+            <div class="wrp-progress" id="recap-progress-bar">
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-0"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-1"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-2"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-3"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-4"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-5"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-6"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-7"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-8"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-9"></div></div>
+                <div class="wrp-bar"><div class="wrp-fill" id="recap-bar-10"></div></div>
             </div>
-            <p class="recap-fun-phrase" id="recap-phrase-voti">Sei un vero studente!</p>
-        </div>
-    </div>
-
-    
-    <div class="recap-slide" id="recap-slide-2">
-        <div class="recap-bg-gradient s2-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-chart-line"></i> Media generale</div>
-            <div class="recap-media-circle">
-                <span class="recap-media-val" id="recap-media-glob">0.00</span>
-                <span class="recap-media-label">su 10</span>
-            </div>
-            <h2 class="recap-slide-title" id="recap-media-frase">Il tuo rendimento complessivo</h2>
-            <div class="recap-info-row">
-                <div class="recap-info-box"><span class="recap-info-val" id="recap-voto-max">—</span><span class="recap-info-lab">Voto più alto</span></div>
-                <div class="recap-info-box"><span class="recap-info-val" id="recap-voto-min">—</span><span class="recap-info-lab">Voto più basso</span></div>
-            </div>
-        </div>
-    </div>
-
-    
-    <div class="recap-slide" id="recap-slide-3">
-        <div class="recap-bg-gradient s3-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-trophy"></i> La tua materia forte</div>
-            <div class="recap-subject-icon">🏆</div>
-            <div class="recap-subject-name" id="recap-top-materia">—</div>
-            <div class="recap-subject-media"><span id="recap-top-media">—</span><small>di media</small></div>
-            <p class="recap-fun-phrase" id="recap-phrase-top">Eccellente in questa materia!</p>
-            <div class="recap-worst-box">Da migliorare: <strong id="recap-worst-materia">—</strong> (<span id="recap-worst-media">—</span>)</div>
-            <div class="recap-excl-note"><i class="fa-solid fa-circle-info"></i> Escluse Ed. Fisica e Civica</div>
-        </div>
-    </div>
-
-    
-    <div class="recap-slide" id="recap-slide-4">
-        <div class="recap-bg-gradient s4-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-user-xmark"></i> Le tue assenze</div>
-            <div class="recap-big-number animated-num orange" id="recap-tot-assenze">0</div>
-            <h2 class="recap-slide-title">Giorni di assenza</h2>
-            <div class="recap-chip-row">
-                <div class="recap-chip orange"><i class="fa-solid fa-clock-rotate-left"></i> <span id="recap-ritardi">0</span> ritardi</div>
-                <div class="recap-chip blue"><i class="fa-solid fa-right-from-bracket"></i> <span id="recap-uscite">0</span> uscite</div>
-            </div>
-            <div class="recap-ore-perse">Circa <strong id="recap-ore-perse">0</strong> ore di lezione mancate</div>
-            <p class="recap-fun-phrase" id="recap-phrase-assenze">Ogni lezione conta!</p>
-        </div>
-    </div>
-
-    
-    <div class="recap-slide" id="recap-slide-5">
-        <div class="recap-bg-gradient s5-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-book-open"></i> Argomenti e compiti</div>
-            <div class="recap-big-number animated-num purple" id="recap-tot-argomenti">0</div>
-            <h2 class="recap-slide-title">Argomenti trattati<br>in classe</h2>
-            <div class="recap-compiti-box">
-                <div class="recap-compiti-item"><i class="fa-solid fa-pen"></i><div><strong id="recap-tot-compiti">0</strong><small>compiti assegnati</small></div></div>
-                <div class="recap-compiti-item"><i class="fa-solid fa-book"></i><div><strong id="recap-tot-studio">0</strong><small>attività di studio</small></div></div>
-            </div>
-            <p class="recap-fun-phrase" id="recap-phrase-argomenti">Una mente sempre al lavoro!</p>
-        </div>
-    </div>
-
-    
-    <div class="recap-slide" id="recap-slide-6">
-        <div class="recap-bg-gradient s6-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-triangle-exclamation"></i> Note disciplinari</div>
-            <div class="recap-big-number animated-num red" id="recap-tot-note">0</div>
-            <h2 class="recap-slide-title" id="recap-note-title">Note ricevute quest'anno</h2>
-
-            <div id="recap-note-thermo" style="margin:14px auto 0;max-width:248px;width:100%;position:relative;height:238px;">
-                <div style="position:absolute;left:10px;top:17px;bottom:17px;width:4px;background:rgba(255,255,255,0.1);border-radius:4px;">
-                    <div id="recap-thermo-fill" style="position:absolute;bottom:0;left:0;right:0;height:0%;background:linear-gradient(0deg,#fca5a5,#ef4444,#dc2626);border-radius:4px;"></div>
+            <div class="wrp-hud">
+                <div class="wrp-brand-mark">
+                    <span class="wrp-brand-dot" aria-hidden="true"></span>
+                    <span>EDUTRACK WRAPPED <span id="wrp-brand-year">2026</span></span>
                 </div>
-                <div id="thermo-dot-7" style="position:absolute;left:6px;top:11px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div id="thermo-dot-6" style="position:absolute;left:6px;top:45px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div id="thermo-dot-5" style="position:absolute;left:6px;top:79px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div id="thermo-dot-4" style="position:absolute;left:6px;top:113px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div id="thermo-dot-3" style="position:absolute;left:6px;top:147px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div id="thermo-dot-2" style="position:absolute;left:6px;top:181px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div id="thermo-dot-1" style="position:absolute;left:6px;top:215px;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.08);border:2px solid rgba(255,255,255,0.12);transition:all 0.3s ease;box-sizing:border-box;"></div>
-                <div style="position:absolute;left:30px;top:0;right:0;display:flex;flex-direction:column;">
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-7" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">🏴‍☠️</span><div style="min-width:0;"><div id="thermo-name-7" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Fenomeno Immortale</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">26+ note</div></div></div>
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-6" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">⚡</span><div style="min-width:0;"><div id="thermo-name-6" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Monumento Scolastico</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">21–25 note</div></div></div>
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-5" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">💀</span><div style="min-width:0;"><div id="thermo-name-5" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Maestro del Caos</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">16–20 note</div></div></div>
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-4" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">🔥</span><div style="min-width:0;"><div id="thermo-name-4" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Leggenda del Corridoio</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">11–15 note</div></div></div>
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-3" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">😈</span><div style="min-width:0;"><div id="thermo-name-3" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Ribelle in Formazione</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">6–10 note</div></div></div>
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-2" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">🕊️</span><div style="min-width:0;"><div id="thermo-name-2" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Osservato Speciale</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">1–5 note</div></div></div>
-                    <div style="height:34px;display:flex;align-items:center;gap:6px;"><span id="thermo-icon-1" style="font-size:1rem;opacity:0.18;transition:all 0.3s;flex-shrink:0;">👻</span><div style="min-width:0;"><div id="thermo-name-1" style="font-size:0.75rem;font-weight:800;color:#fff;opacity:0.18;transition:opacity 0.3s;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Fantasma</div><div style="font-size:0.58rem;color:rgba(255,255,255,0.28);font-weight:600;">0 note</div></div></div>
+                <div class="wrp-hud-actions">
+                    <button type="button" class="wrp-hud-btn" id="recap-pause-btn" aria-label="Pausa o riprendi">
+                        <i class="fa-solid fa-pause" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="wrp-hud-btn" id="recap-close" aria-label="Chiudi Wrapped">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
-
-            <p class="recap-fun-phrase" id="recap-phrase-note">Il comportamento fa parte del percorso!</p>
         </div>
-    </div>
 
-    
-    <div class="recap-slide" id="recap-slide-7">
-        <div class="recap-bg-gradient s7-grad"></div>
-        <div class="recap-content-center">
-            <div class="recap-eyebrow"><i class="fa-solid fa-ranking-star"></i> Classifica materie</div>
-            <h2 class="recap-slide-title">Le tue top materie</h2>
-            <div class="recap-ranking-list" id="recap-ranking-materie"></div>
-        </div>
-    </div>
+        <div class="wrp-nav-zone wrp-nav-prev" id="recap-nav-prev" aria-hidden="true"></div>
+        <div class="wrp-nav-zone wrp-nav-next" id="recap-nav-next" aria-hidden="true"></div>
 
-    
-    <div class="recap-slide" id="recap-slide-8">
-        <div class="recap-bg-gradient s8-grad"></div>
-        <div class="recap-confetti" id="recap-confetti"></div>
-        <div class="recap-content-center">
-            <div class="recap-finale-icon" id="recap-finale-icon">🎉</div>
-            <h1 class="recap-mega-title" id="recap-finale-title">Ottimo lavoro!</h1>
-            <p class="recap-subtitle-big" id="recap-conclusione">La costanza è la chiave per il successo. Continua così!</p>
-            <div class="recap-finale-stats">
-                <div class="recap-fs-item"><span class="recap-fs-val" id="recap-fs-voti">0</span><span class="recap-fs-lab">Voti</span></div>
-                <div class="recap-fs-item"><span class="recap-fs-val" id="recap-fs-media">0.0</span><span class="recap-fs-lab">Media</span></div>
-                <div class="recap-fs-item"><span class="recap-fs-val" id="recap-fs-materie">0</span><span class="recap-fs-lab">Materie</span></div>
+        <!-- SLIDE 0: COVER -->
+        <div class="wrp-slide wrp-s0 active" id="recap-slide-0" data-hud="light" data-backdrop="#07070b">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#0e0e13"/>
+                    <path d="M-40,540 C100,470 220,620 480,490 L480,840 L-40,840 Z" fill="#1d4ed8"/>
+                    <path d="M-40,635 C120,575 260,700 480,595 L480,840 L-40,840 Z" fill="#0e0e13"/>
+                    <g transform="translate(365, 195)">
+                        <path class="wrp-spin-star" d="M0,-88 L17,-26 L76,-54 L29,-6 L88,18 L24,25 L52,82 L0,36 L-52,82 L-24,25 L-88,18 L-29,-6 L-76,-54 L-17,-26 Z" fill="#c8ff2e" opacity="0.92"/>
+                    </g>
+                    <circle cx="52" cy="495" r="76" fill="none" stroke="#c8ff2e" stroke-width="3" opacity="0.35"/>
+                </svg>
             </div>
-            <div class="recap-action-row">
-                <button id="recap-restart" class="recap-restart-btn"><i class="fa-solid fa-rotate-right"></i> Rivedi</button>
-                <button id="recap-share-btn" class="recap-share-btn"><i class="fa-solid fa-share-nodes"></i> Condividi</button>
+            <div class="wrp-inner">
+                <div class="wrp-cover-top">
+                    <div class="wrp-user-pill wrp-stagger">
+                        <div class="wrp-user-avatar" id="wrp-s0-avatar">S</div>
+                        <span class="wrp-user-name" id="wrp-s0-name">Studente</span>
+                    </div>
+                    <div class="wrp-cover-year-outline wrp-stagger" id="wrp-s0-year-outline">2026</div>
+                    <h1 class="wrp-mega wrp-stagger">Il tuo Anno<br><span class="wrp-cover-accent">Wrapped.</span></h1>
+                    <p class="wrp-lead wrp-stagger">Un anno di verifiche, rimonte, materie e traguardi. Tutto raccolto qui.</p>
+                </div>
+                <div class="wrp-cover-bottom wrp-stagger">
+                    <div class="wrp-cover-meta-row">
+                        <span class="wrp-year-tag" id="wrp-s0-school-year">2025/2026</span>
+                        <span class="wrp-tap-cue">Tocca per iniziare <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 1: I TUOI VOTI & SERIE -->
+        <div class="wrp-slide wrp-s1" id="recap-slide-1" data-hud="light" data-backdrop="#0f2363">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#1c3faa"/>
+                    <polygon points="0,0 440,0 440,190 0,95" fill="#15318a"/>
+                    <polygon points="0,660 440,565 440,820 0,820" fill="#10256b"/>
+                    <rect x="330" y="96" width="84" height="84" rx="18" transform="rotate(14 372 138)" fill="none" stroke="#ffe14d" stroke-width="3.5" opacity="0.5"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Il ritmo dell'anno</div>
+                <div class="wrp-hero-num wrp-stagger" id="recap-tot-voti">0</div>
+                <h2 class="wrp-headline wrp-stagger">Voti messi<br>a segno.</h2>
+                <div class="wrp-split-card wrp-stagger">
+                    <div class="wrp-split-head">
+                        <span class="wrp-split-pos" id="wrp-split-pos-lbl">0% sufficienti</span>
+                        <span class="wrp-split-neg" id="wrp-split-neg-lbl">0 insuff.</span>
+                    </div>
+                    <div class="wrp-split-track">
+                        <div class="wrp-split-fill" id="wrp-split-fill"></div>
+                    </div>
+                    <div class="wrp-split-foot">
+                        <span><strong id="recap-positivi">0</strong> positivi (≥ 6)</span>
+                        <span><strong id="recap-negativi">0</strong> negativi (&lt; 6)</span>
+                    </div>
+                </div>
+                <div class="wrp-tile-row wrp-stagger">
+                    <div class="wrp-tile">
+                        <span class="wrp-tile-val" id="wrp-streak-val">0</span>
+                        <span class="wrp-tile-lab">Serie max ≥ 6</span>
+                    </div>
+                    <div class="wrp-tile">
+                        <span class="wrp-tile-val" id="wrp-eccellenze-val">0</span>
+                        <span class="wrp-tile-lab">Voti ≥ 8</span>
+                    </div>
+                </div>
+                <p class="wrp-quip wrp-stagger" id="recap-phrase-voti">Un anno intenso di valutazioni.</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 2: MEDIA GENERALE & ANDAMENTO -->
+        <div class="wrp-slide wrp-s2" id="recap-slide-2" data-hud="light" data-backdrop="#051712">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#0a261f"/>
+                    <circle cx="400" cy="110" r="170" fill="#103d31"/>
+                    <circle cx="40" cy="760" r="190" fill="#071c16"/>
+                    <circle cx="400" cy="110" r="115" fill="none" stroke="#1ed760" stroke-width="2" opacity="0.28"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Media ponderata</div>
+                <div class="wrp-ring-row wrp-stagger">
+                    <div class="wrp-ring-wrap">
+                        <svg class="wrp-ring-svg" viewBox="0 0 140 140" aria-hidden="true">
+                            <circle class="wrp-ring-bg" cx="70" cy="70" r="60"/>
+                            <circle class="wrp-ring-fg" id="wrp-ring-fg" cx="70" cy="70" r="60"/>
+                        </svg>
+                        <div class="wrp-ring-center">
+                            <span class="wrp-ring-val" id="recap-media-glob">0.00</span>
+                            <span class="wrp-ring-sub">su 10</span>
+                        </div>
+                    </div>
+                    <div class="wrp-media-side">
+                        <h2 class="wrp-media-verdict" id="recap-media-frase">Il tuo rendimento</h2>
+                        <div class="wrp-delta-pill" id="wrp-q-delta" style="display:none;"></div>
+                    </div>
+                </div>
+
+                <div class="wrp-chart-box wrp-stagger">
+                    <div class="wrp-chart-label">
+                        <span>Andamento mensile</span>
+                        <span id="wrp-trend-range">Anno scolastico</span>
+                    </div>
+                    <div class="wrp-trend-svg-host" id="wrp-trend-chart"></div>
+                </div>
+
+                <div class="wrp-minmax-row wrp-stagger">
+                    <div class="wrp-minmax-card">
+                        <span class="wrp-minmax-tag">Picco massimo</span>
+                        <span class="wrp-minmax-val" id="recap-voto-max">—</span>
+                        <span class="wrp-minmax-sub" id="wrp-voto-max-sub">—</span>
+                    </div>
+                    <div class="wrp-minmax-card is-min">
+                        <span class="wrp-minmax-tag">Voto più basso</span>
+                        <span class="wrp-minmax-val" id="recap-voto-min">—</span>
+                        <span class="wrp-minmax-sub" id="wrp-voto-min-sub">—</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 3: IL MESE D'ORO (LIGHT EDITORIAL CREAM) -->
+        <div class="wrp-slide wrp-s3" id="recap-slide-3" data-hud="dark" data-backdrop="#dcd4c3">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#f8f3e8"/>
+                    <circle cx="385" cy="175" r="145" fill="#ede3cf"/>
+                    <rect x="-30" y="615" width="500" height="230" transform="rotate(-5 220 720)" fill="#efe6d4"/>
+                    <g fill="#d6cbb4" opacity="0.65">
+                        <circle cx="44" cy="140" r="4"/><circle cx="64" cy="140" r="4"/><circle cx="84" cy="140" r="4"/>
+                        <circle cx="44" cy="160" r="4"/><circle cx="64" cy="160" r="4"/><circle cx="84" cy="160" r="4"/>
+                        <circle cx="44" cy="180" r="4"/><circle cx="64" cy="180" r="4"/><circle cx="84" cy="180" r="4"/>
+                    </g>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-sun" aria-hidden="true"></i> Il tuo mese d'oro</div>
+                <h2 class="wrp-month-hero wrp-stagger" id="wrp-best-month">—</h2>
+                <div class="wrp-month-badge wrp-stagger" id="wrp-best-month-badge">Media <strong>—</strong></div>
+                <div class="wrp-cream-grid wrp-stagger">
+                    <div class="wrp-cream-card">
+                        <span class="wrp-cream-card-lab">Giorno più caldo</span>
+                        <span class="wrp-cream-card-val" id="wrp-busiest-day">—</span>
+                        <span class="wrp-cream-card-sub" id="wrp-busiest-day-sub">—</span>
+                    </div>
+                    <div class="wrp-cream-card">
+                        <span class="wrp-cream-card-lab">Costanza</span>
+                        <span class="wrp-cream-card-val" id="wrp-costanza-val">—</span>
+                        <span class="wrp-cream-card-sub">Regolarità dei voti</span>
+                    </div>
+                </div>
+                <p class="wrp-quip wrp-stagger" id="wrp-month-quip">Il mese in cui hai dato il meglio di te.</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 4: LA TUA MATERIA #1 -->
+        <div class="wrp-slide wrp-s4" id="recap-slide-4" data-hud="light" data-backdrop="#7f1d18">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#e63e34"/>
+                    <circle cx="350" cy="240" r="240" fill="none" stroke="#1c091e" stroke-width="26" opacity="0.18"/>
+                    <circle cx="350" cy="240" r="160" fill="none" stroke="#1c091e" stroke-width="20" opacity="0.22"/>
+                    <circle cx="350" cy="240" r="88" fill="#1c091e" opacity="0.2"/>
+                    <path d="M0,715 L440,655 L440,820 L0,820 Z" fill="#bf2d24"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-rank1-pill wrp-stagger"><i class="fa-solid fa-crown" aria-hidden="true"></i> Materia #1</div>
+                <h2 class="wrp-top-sub-name wrp-stagger" id="recap-top-materia">—</h2>
+                <div class="wrp-top-sub-score-row wrp-stagger">
+                    <span class="wrp-top-sub-score" id="recap-top-media">—</span>
+                    <div class="wrp-top-sub-meta">
+                        <span id="wrp-top-sub-cnt">— voti</span>
+                        <span id="wrp-top-sub-best">Picco: —</span>
+                    </div>
+                </div>
+                <p class="wrp-quip wrp-stagger" id="recap-phrase-top">Il tuo punto di forza quest'anno.</p>
+                <div class="wrp-worst-strip wrp-stagger" id="wrp-worst-strip">
+                    <div class="wrp-worst-left">
+                        <span class="wrp-worst-tag">Da tenere d'occhio</span>
+                        <span class="wrp-worst-name" id="recap-worst-materia">—</span>
+                    </div>
+                    <span class="wrp-worst-val" id="recap-worst-media">—</span>
+                </div>
+                <div class="wrp-footnote wrp-stagger" id="wrp-excl-note">
+                    <i class="fa-solid fa-circle-info" aria-hidden="true"></i> Escluse Ed. Fisica e Ed. Civica
+                </div>
+            </div>
+        </div>
+
+        <!-- SLIDE 5: TOP 5 MATERIE (SPOTIFY TOP 5 POSTER) -->
+        <div class="wrp-slide wrp-s5" id="recap-slide-5" data-hud="light" data-backdrop="#290f54">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#4c1d95"/>
+                    <path d="M-40,120 L480,0 L480,95 L-40,215 Z" fill="#5b21b6"/>
+                    <path d="M-40,680 L480,560 L480,820 L-40,820 Z" fill="#3b0764"/>
+                    <circle cx="388" cy="142" r="46" fill="#d4ff3e" opacity="0.18"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-ranking-star" aria-hidden="true"></i> Classifica</div>
+                <h2 class="wrp-headline wrp-stagger">La tua Top 5<br>Materie.</h2>
+                <div class="wrp-top5-list wrp-stagger" id="recap-ranking-materie"></div>
+            </div>
+        </div>
+
+        <!-- SLIDE 6: PRESENZA & ASSENZE -->
+        <div class="wrp-slide wrp-s6" id="recap-slide-6" data-hud="light" data-backdrop="#060e1a">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#0b182c"/>
+                    <path d="M0,0 L440,0 L440,260 C300,320 140,200 0,270 Z" fill="#102542"/>
+                    <circle cx="370" cy="690" r="140" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.22"/>
+                    <circle cx="370" cy="690" r="95" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.14"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-user-check" aria-hidden="true"></i> Frequenza scolastica</div>
+                <div class="wrp-hero-num wrp-stagger" id="wrp-presenza-pct">100%</div>
+                <h2 class="wrp-headline wrp-stagger">Di presenza<br>in classe.</h2>
+                <div class="wrp-att-bar-card wrp-stagger">
+                    <div class="wrp-att-track">
+                        <div class="wrp-att-fill" id="wrp-att-fill"></div>
+                        <div class="wrp-att-limit" title="Soglia minima 75%"></div>
+                    </div>
+                    <div class="wrp-att-legend">
+                        <span id="wrp-att-hours-lbl">0h perse su 1056h</span>
+                        <span>Min. 75%</span>
+                    </div>
+                </div>
+                <div class="wrp-att-grid wrp-stagger">
+                    <div class="wrp-att-tile">
+                        <strong id="recap-tot-assenze">0</strong>
+                        <span>Assenze</span>
+                    </div>
+                    <div class="wrp-att-tile">
+                        <strong id="recap-ritardi">0</strong>
+                        <span>Ritardi</span>
+                    </div>
+                    <div class="wrp-att-tile">
+                        <strong id="recap-uscite">0</strong>
+                        <span>Uscite</span>
+                    </div>
+                </div>
+                <p class="wrp-quip wrp-stagger" id="recap-phrase-assenze">Ogni ora in classe conta.</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 7: IMPEGNO & ARGOMENTI (SUNNY MARIGOLD LIGHT SLIDE) -->
+        <div class="wrp-slide wrp-s7" id="recap-slide-7" data-hud="dark" data-backdrop="#caa00b">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#facc15"/>
+                    <path d="M-20,610 Q110,545 220,610 T460,610 L460,840 L-20,840 Z" fill="#eab308"/>
+                    <path d="M-20,700 Q110,645 220,700 T460,700 L460,840 L-20,840 Z" fill="#ca8a04" opacity="0.45"/>
+                    <rect x="320" y="96" width="90" height="90" rx="22" fill="#121216" opacity="0.08"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-book-open" aria-hidden="true"></i> In classe &amp; a casa</div>
+                <div class="wrp-hero-num wrp-stagger" id="recap-tot-argomenti">0</div>
+                <h2 class="wrp-headline wrp-stagger">Argomenti<br>attraversati.</h2>
+                <div class="wrp-study-grid wrp-stagger">
+                    <div class="wrp-study-card">
+                        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                        <strong id="recap-tot-compiti">0</strong>
+                        <span>Compiti</span>
+                    </div>
+                    <div class="wrp-study-card">
+                        <i class="fa-solid fa-book" aria-hidden="true"></i>
+                        <strong id="recap-tot-studio">0</strong>
+                        <span>Lezioni</span>
+                    </div>
+                    <div class="wrp-study-card">
+                        <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+                        <strong id="wrp-tot-agenda">0</strong>
+                        <span>Agenda</span>
+                    </div>
+                </div>
+                <p class="wrp-quip wrp-stagger" id="recap-phrase-argomenti">Una mente sempre in movimento.</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 8: TERMOMETRO NOTE DISCIPLINARI -->
+        <div class="wrp-slide wrp-s8" id="recap-slide-8" data-hud="light" data-backdrop="#110407">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#1c080d"/>
+                    <polygon points="0,0 440,0 440,145 0,210" fill="#2b0b13"/>
+                    <circle cx="400" cy="740" r="145" fill="#7f1d1d" opacity="0.32"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-temperature-high" aria-hidden="true"></i> Termometro note</div>
+                <div class="wrp-note-head wrp-stagger">
+                    <div class="wrp-note-count-box">
+                        <span class="wrp-note-count" id="recap-tot-note">0</span>
+                    </div>
+                    <div class="wrp-note-badge">
+                        <span class="wrp-note-badge-ico" id="wrp-note-rank-ico">🌟</span>
+                        <div class="wrp-note-badge-txt">
+                            <strong id="wrp-note-rank-name">Meraviglioso</strong>
+                            <small id="wrp-note-rank-range">0 note</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="wrp-thermo-card wrp-stagger" id="recap-note-thermo">
+                    <div class="wrp-thermo-inner">
+                        <div class="wrp-thermo-rail">
+                            <div class="wrp-thermo-fill" id="recap-thermo-fill"></div>
+                        </div>
+                        <div class="wrp-thermo-rows">
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-7"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">💀</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">Senza Speranza</span><span class="wrp-thermo-rng">26+</span></div></div>
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-6"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">🔥</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">Disastroso</span><span class="wrp-thermo-rng">21–25</span></div></div>
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-5"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">🚨</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">Critico</span><span class="wrp-thermo-rng">16–20</span></div></div>
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-4"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">⚠️</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">A Rischio</span><span class="wrp-thermo-rng">11–15</span></div></div>
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-3"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">😬</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">Attenzione</span><span class="wrp-thermo-rng">6–10</span></div></div>
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-2"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">👍</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">Bene</span><span class="wrp-thermo-rng">1–5</span></div></div>
+                            <div class="wrp-thermo-row" id="wrp-thermo-row-1"><span class="wrp-thermo-dot"></span><span class="wrp-thermo-ico">🌟</span><div class="wrp-thermo-label"><span class="wrp-thermo-name">Meraviglioso</span><span class="wrp-thermo-rng">0</span></div></div>
+                        </div>
+                    </div>
+                </div>
+                <p class="wrp-quip wrp-stagger" id="recap-phrase-note">Zero note in tutto l'anno.</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 9: ARCHETIPO STUDENTE -->
+        <div class="wrp-slide wrp-s9" id="recap-slide-9" data-hud="light" data-backdrop="#09090d" data-arch="lime">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#0f0f15"/>
+                    <g stroke="rgba(255,255,255,0.06)" stroke-width="1.5" fill="none">
+                        <circle cx="220" cy="310" r="110"/>
+                        <circle cx="220" cy="310" r="180"/>
+                        <circle cx="220" cy="310" r="250"/>
+                        <circle cx="220" cy="310" r="320"/>
+                    </g>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div class="wrp-kicker wrp-stagger" id="wrp-arch-kicker">Archetipo 2026</div>
+                <div class="wrp-arch-crest wrp-stagger" id="wrp-arch-crest" aria-hidden="true"></div>
+                <h2 class="wrp-arch-title wrp-stagger" id="wrp-arch-title">Lo Stratega</h2>
+                <p class="wrp-lead wrp-stagger" id="wrp-arch-desc">Un percorso scolpito nei tuoi numeri.</p>
+                <div class="wrp-arch-traits wrp-stagger" id="wrp-arch-traits"></div>
+            </div>
+        </div>
+
+        <!-- SLIDE 10: GRAN FINALE & CONDIVIDI -->
+        <div class="wrp-slide wrp-s10" id="recap-slide-10" data-hud="light" data-backdrop="#07070b">
+            <div class="wrp-art" aria-hidden="true">
+                <svg viewBox="0 0 440 820" preserveAspectRatio="xMidYMid slice">
+                    <rect width="440" height="820" fill="#0d0d12"/>
+                    <path d="M-30,0 L210,0 L110,165 L-30,130 Z" fill="#1c3faa" opacity="0.55"/>
+                    <path d="M310,820 L460,640 L460,820 Z" fill="#c8ff2e" opacity="0.22"/>
+                    <circle cx="390" cy="110" r="56" fill="#ff4d3d" opacity="0.28"/>
+                </svg>
+            </div>
+            <div class="wrp-inner">
+                <div>
+                    <div class="wrp-kicker wrp-stagger"><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i> Il tuo riepilogo</div>
+                    <h2 class="wrp-headline wrp-stagger" id="recap-finale-title" style="margin-top:6px;">Un anno da ricordare.</h2>
+                </div>
+
+                <div class="wrp-finale-poster wrp-stagger">
+                    <div class="wrp-fp-head">
+                        <span class="wrp-fp-name" id="wrp-fp-name">Studente</span>
+                        <span class="wrp-fp-arch" id="wrp-fp-arch">Archetipo</span>
+                    </div>
+                    <div class="wrp-fp-kpis">
+                        <div class="wrp-fp-kpi">
+                            <strong id="recap-fs-media">0.00</strong>
+                            <span>Media</span>
+                        </div>
+                        <div class="wrp-fp-kpi">
+                            <strong id="recap-fs-voti">0</strong>
+                            <span>Voti</span>
+                        </div>
+                        <div class="wrp-fp-kpi">
+                            <strong id="wrp-fp-presenza">100%</strong>
+                            <span>Presenza</span>
+                        </div>
+                    </div>
+                    <div class="wrp-fp-top3">
+                        <span class="wrp-fp-top3-title">Top Materie</span>
+                        <div id="wrp-fp-top3"></div>
+                    </div>
+                </div>
+
+                <div class="wrp-finale-actions wrp-stagger">
+                    <button type="button" id="recap-restart" class="wrp-cta-secondary">
+                        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Rivedi
+                    </button>
+                    <button type="button" id="recap-share-btn" class="wrp-cta-primary">
+                        <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Condividi Card
+                    </button>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<div id="wrapped-share-card" style="position:fixed; left:-9999px; top:0; width:400px; height:711px; pointer-events:none; z-index:-1;">
-    <div class="wsc-inner">
-        <div class="wsc-bg">
-            <div class="wsc-orb wsc-orb-1"></div>
-            <div class="wsc-orb wsc-orb-2"></div>
-            <div class="wsc-orb wsc-orb-3"></div>
-        </div>
-        <div class="wsc-logo"><i class="fa-solid fa-graduation-cap"></i> EduTrack</div>
-        <div class="wsc-year-label">Anno Wrapped 2025/2026</div>
-        <div class="wsc-hero-emoji" id="wsc-emoji">🎉</div>
-        <div class="wsc-name" id="wsc-name">Studente</div>
-
-        <div class="wsc-grid">
-            <div class="wsc-stat-card wsc-blue">
-                <div class="wsc-stat-icon">⭐</div>
-                <div class="wsc-stat-val" id="wsc-voti">0</div>
-                <div class="wsc-stat-lab">Voti ricevuti</div>
-            </div>
-            <div class="wsc-stat-card wsc-green">
-                <div class="wsc-stat-icon">📊</div>
-                <div class="wsc-stat-val" id="wsc-media">0.00</div>
-                <div class="wsc-stat-lab">Media generale</div>
-            </div>
-            <div class="wsc-stat-card wsc-orange">
-                <div class="wsc-stat-icon">🏃</div>
-                <div class="wsc-stat-val" id="wsc-assenze">0</div>
-                <div class="wsc-stat-lab">Assenze</div>
-            </div>
-            <div class="wsc-stat-card wsc-purple">
-                <div class="wsc-stat-icon">📚</div>
-                <div class="wsc-stat-val" id="wsc-argomenti">0</div>
-                <div class="wsc-stat-lab">Argomenti</div>
-            </div>
+<!-- Offscreen 9:16 HD Poster Card for Export (400×711 @ 3x) -->
+<div id="wrapped-share-card" style="position:fixed; left:-9999px; top:0; width:400px; height:711px; pointer-events:none; z-index:-1;" aria-hidden="true">
+    <div class="wsc-inner" id="wsc-inner" data-wsc-theme="lime">
+        <div class="wsc-art" id="wsc-art">
+            <svg viewBox="0 0 400 711" width="400" height="711" preserveAspectRatio="none">
+                <circle cx="365" cy="86" r="115" fill="#1c3faa" opacity="0.45"/>
+                <path d="M-20,625 C120,575 260,680 420,605 L420,720 L-20,720 Z" fill="#c8ff2e" opacity="0.16"/>
+                <circle cx="38" cy="540" r="56" fill="none" stroke="#c8ff2e" stroke-width="2.5" opacity="0.32"/>
+            </svg>
         </div>
 
-        <div class="wsc-top-subject">
-            <div class="wsc-ts-label">🏆 Materia forte</div>
-            <div class="wsc-ts-name" id="wsc-top-mat">—</div>
-            <div class="wsc-ts-media" id="wsc-top-med">—</div>
+        <div class="wsc-header">
+            <div class="wsc-brand"><span class="wsc-brand-dot"></span> EDUTRACK WRAPPED</div>
+            <span class="wsc-year-pill" id="wsc-year-pill">2025/2026</span>
         </div>
 
-        <div class="wsc-phrase" id="wsc-phrase">Continua così!</div>
-        <div class="wsc-footer">EduTrack • Istituto Agnelli • Torino</div>
+        <div class="wsc-hero">
+            <div class="wsc-arch-tag" id="wsc-arch-tag">ARCHETIPO 2026</div>
+            <div class="wsc-name" id="wsc-name">Studente</div>
+            <div class="wsc-arch-name" id="wsc-arch-name">Lo Stratega</div>
+        </div>
+
+        <div class="wsc-kpi-strip">
+            <div class="wsc-kpi is-highlight">
+                <span class="wsc-kpi-val" id="wsc-media">0.00</span>
+                <span class="wsc-kpi-lab">Media</span>
+            </div>
+            <div class="wsc-kpi">
+                <span class="wsc-kpi-val" id="wsc-voti">0</span>
+                <span class="wsc-kpi-lab">Voti</span>
+            </div>
+            <div class="wsc-kpi">
+                <span class="wsc-kpi-val" id="wsc-presenza">100%</span>
+                <span class="wsc-kpi-lab">Presenza</span>
+            </div>
+        </div>
+
+        <div class="wsc-top-box">
+            <div class="wsc-top-title">Top Materie dell'Anno</div>
+            <div class="wsc-top-list" id="wsc-top-list"></div>
+        </div>
+
+        <div class="wsc-extra-row">
+            <div class="wsc-extra-pill">
+                <span class="wsc-extra-lab">Mese d'oro</span>
+                <span class="wsc-extra-val" id="wsc-best-month">—</span>
+            </div>
+            <div class="wsc-extra-pill">
+                <span class="wsc-extra-lab">Serie max ≥ 6</span>
+                <span class="wsc-extra-val" id="wsc-streak">—</span>
+            </div>
+        </div>
+
+        <div class="wsc-footer">
+            <span>EDUTRACK • AGNELLI TORINO</span>
+            <span id="wsc-footer-year">WRAPPED 2026</span>
+        </div>
     </div>
 </div>
 
@@ -3468,7 +3763,8 @@
 
 <dialog id="edu-account-popup" class="edu-popup-dialog" aria-labelledby="edu-popup-title"></dialog>
 
-<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}-bday1"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}-wrp3"></script>
+<script src="{{ url_for('static', filename='wrapped.js') }}?v={{ build_id }}-wrp4"></script>
 <script src="{{ url_for('static', filename='christmas.js') }}?v={{ build_id }}-bday1"></script>
 <script src="{{ url_for('static', filename='birthday.js') }}?v={{ build_id }}-bday1"></script>
 <script>

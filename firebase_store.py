@@ -44,6 +44,7 @@ _BANS_CONFIG_CACHE: dict = {"ts": 0.0, "map": None}
 _LOCAL_BANS_FALLBACK: dict[str, dict] = {}
 _ADMIN_LIST_CACHE: dict = {"ts": 0.0, "items": []}
 _LEADERBOARD_CACHE: dict = {"ts": 0.0, "raw_items": None}
+_WRAPPED_SNAPSHOT_CACHE: dict[str, dict] = {}
 _CALENDAR_USER_TO_TOKEN: dict[str, str] = {}
 _CALENDAR_TOKEN_TO_USER: dict[str, str] = {}
 
@@ -69,6 +70,7 @@ def _ensure_ram_caches_bound(db) -> None:
         _ADMIN_LIST_CACHE["items"] = []
         _LEADERBOARD_CACHE["ts"] = 0.0
         _LEADERBOARD_CACHE["raw_items"] = None
+        _WRAPPED_SNAPSHOT_CACHE.clear()
         _CALENDAR_USER_TO_TOKEN.clear()
         _CALENDAR_TOKEN_TO_USER.clear()
         _cache_client_id = cid
@@ -1425,3 +1427,109 @@ def fs_unban_user(user_hash: str) -> bool:
     bans = fs_list_bans(force_refresh=True)
     bans.pop(user_hash, None)
     return _write_bans_map(bans)
+
+
+# ── EduTrack Wrapped Snapshots (wrapped_snapshots/{user_hash}) ───────────────
+
+def _wrapped_year_key(school_year: str) -> str:
+    return str(school_year or "").strip().replace("/", "_").replace(" ", "") or "default"
+
+
+def fs_get_wrapped_snapshot(user_hash: str, school_year: str | None = None) -> dict | None:
+    """
+    Recupera lo snapshot verificato dell'Anno Wrapped dello studente da Firestore
+    (collezione wrapped_snapshots/{user_hash}), con cache in RAM per evitare letture ripetute.
+    """
+    db = get_firestore_client()
+    if not db or not user_hash:
+        return None
+    _ensure_ram_caches_bound(db)
+
+    doc = _WRAPPED_SNAPSHOT_CACHE.get(user_hash)
+    if doc is None:
+        try:
+            snap = db.collection("wrapped_snapshots").document(user_hash).get()
+            doc = (snap.to_dict() or {}) if snap.exists else {}
+            _WRAPPED_SNAPSHOT_CACHE[user_hash] = doc
+        except Exception as exc:
+            logger.warning(f"[Firebase] Errore lettura wrapped_snapshots/{user_hash}: {exc}")
+            return None
+
+    years = doc.get("years") if isinstance(doc, dict) else None
+    if not isinstance(years, dict) or not years:
+        return None
+
+    if school_year:
+        yk = _wrapped_year_key(school_year)
+        entry = years.get(yk)
+        return dict(entry) if isinstance(entry, dict) else None
+
+    latest = doc.get("latest_year")
+    if latest and isinstance(years.get(latest), dict):
+        return dict(years[latest])
+    # Fallback: prendi la chiave anno più recente ordinata alfabeticamente (es. 2025_2026)
+    last_key = sorted(years.keys())[-1]
+    entry = years.get(last_key)
+    return dict(entry) if isinstance(entry, dict) else None
+
+
+def fs_save_wrapped_snapshot(
+    user_hash: str,
+    school_year: str,
+    payload: dict,
+    data_hash: str,
+) -> bool:
+    """
+    Salva lo snapshot verificato dell'Anno Wrapped su wrapped_snapshots/{user_hash},
+    scrivendo su Firestore SOLO se il data_hash è effettivamente cambiato.
+    """
+    db = get_firestore_client()
+    if not db or not user_hash or not isinstance(payload, dict):
+        return False
+    _ensure_ram_caches_bound(db)
+
+    yk = _wrapped_year_key(school_year)
+    existing_doc = _WRAPPED_SNAPSHOT_CACHE.get(user_hash)
+    if existing_doc is None:
+        try:
+            snap = db.collection("wrapped_snapshots").document(user_hash).get()
+            existing_doc = (snap.to_dict() or {}) if snap.exists else {}
+            _WRAPPED_SNAPSHOT_CACHE[user_hash] = existing_doc
+        except Exception:
+            existing_doc = {}
+
+    existing_years = dict(existing_doc.get("years") or {}) if isinstance(existing_doc, dict) else {}
+    prev_entry = existing_years.get(yk)
+    if isinstance(prev_entry, dict) and prev_entry.get("data_hash") == data_hash:
+        return True
+
+    # Rimuovi eventuale foto Base64 pesante dallo snapshot archiviato
+    clean_payload = dict(payload)
+    if isinstance(clean_payload.get("student"), dict):
+        st = dict(clean_payload["student"])
+        if isinstance(st.get("foto"), str) and len(st["foto"]) > 256:
+            st["foto"] = ""
+        clean_payload["student"] = st
+
+    now_ts = time.time()
+    entry = {
+        "school_year": school_year,
+        "data_hash": data_hash,
+        "updated_at": now_ts,
+        "payload": clean_payload,
+    }
+    existing_years[yk] = entry
+    new_doc = {
+        "user_hash": user_hash,
+        "latest_year": yk,
+        "years": existing_years,
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    }
+
+    try:
+        db.collection("wrapped_snapshots").document(user_hash).set(new_doc, merge=True)
+        _WRAPPED_SNAPSHOT_CACHE[user_hash] = new_doc
+        return True
+    except Exception as exc:
+        logger.error(f"[Firebase] Errore salvataggio wrapped_snapshots/{user_hash}: {exc}")
+        return False

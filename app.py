@@ -73,6 +73,8 @@ from firebase_store import (
     fs_get_active_ban,
     fs_ban_user,
     fs_unban_user,
+    fs_get_wrapped_snapshot,
+    fs_save_wrapped_snapshot,
 )
 
 app = Flask(__name__)
@@ -243,6 +245,17 @@ def init_db():
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notif_user ON sent_notifications(user_hash)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notif_item ON sent_notifications(item_key)")
+            # Snapshot verificati dell'Anno Wrapped per anno scolastico
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS wrapped_snapshots (
+                    user_hash    TEXT NOT NULL,
+                    school_year  TEXT NOT NULL,
+                    data_hash    TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    updated_at   REAL NOT NULL,
+                    PRIMARY KEY (user_hash, school_year)
+                )
+            """)
             conn.commit()
             _SQLITE_SCHEMA_READY = True
     except Exception as e:
@@ -3466,6 +3479,18 @@ def leaderboard_submit():
     media = body.get('media')
     display_name = body.get('display_name', 'Studente')
 
+    # Hash anonimizzato del codice studente come chiave univoca
+    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
+
+    # Se lo snapshot nel database esiste, usa la media autorevole calcolata lato server
+    cached_db, _ = get_user_cached_or_db_data(session['user'])
+    if isinstance(cached_db, dict):
+        srv_stats = compute_student_stats(cached_db, period="all", hide_assenze=False)
+        if srv_stats and srv_stats.get("voti_count", 0) > 0:
+            media = srv_stats["media_globale"]
+            if srv_stats.get("name"):
+                display_name = srv_stats["name"]
+
     if media is None:
         return jsonify({"error": "Media mancante"}), 400
 
@@ -3473,9 +3498,6 @@ def leaderboard_submit():
         media = round(float(media), 2)
     except (ValueError, TypeError):
         return jsonify({"error": "Media non valida"}), 400
-
-    # Hash anonimizzato del codice studente come chiave univoca
-    user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
 
     if not fs_upsert_leaderboard(user_hash, display_name, media) and not is_firebase_enabled():
         try:
@@ -3493,6 +3515,815 @@ def leaderboard_submit():
             app.logger.warning(f"Errore salvataggio SQLite leaderboard: {e}")
 
     return jsonify({"success": True})
+
+
+# ── EduTrack Wrapped (Autorevole dal Database + Archivio Snapshot) ───────────
+
+_WRAPPED_MONTE_ORE_TOTALE = 1056
+_WRAPPED_EXCLUDED_SUBJECTS = (
+    "educazione fisica",
+    "ed. fisica",
+    "ed.fisica",
+    "scienze motorie",
+    "civica",
+    "ed. civica",
+    "educazione civica",
+    "cittadinanza",
+)
+_WRAPPED_MONTHS_IT = {
+    1: ("Gennaio", "Gen"),
+    2: ("Febbraio", "Feb"),
+    3: ("Marzo", "Mar"),
+    4: ("Aprile", "Apr"),
+    5: ("Maggio", "Mag"),
+    6: ("Giugno", "Giu"),
+    7: ("Luglio", "Lug"),
+    8: ("Agosto", "Ago"),
+    9: ("Settembre", "Set"),
+    10: ("Ottobre", "Ott"),
+    11: ("Novembre", "Nov"),
+    12: ("Dicembre", "Dic"),
+}
+_WRAPPED_WEEKDAYS_IT = (
+    "Lunedì",
+    "Martedì",
+    "Mercoledì",
+    "Giovedì",
+    "Venerdì",
+    "Sabato",
+    "Domenica",
+)
+_WRAPPED_NOTE_LEVELS = (
+    (0, 0, "🌟", "Meraviglioso", "0 note"),
+    (1, 5, "👍", "Bene", "1–5 note"),
+    (6, 10, "😬", "Attenzione", "6–10 note"),
+    (11, 15, "⚠️", "A Rischio", "11–15 note"),
+    (16, 20, "🚨", "Critico", "16–20 note"),
+    (21, 25, "🔥", "Disastroso", "21–25 note"),
+    (26, 999, "💀", "Senza Speranza", "26+ note"),
+)
+
+
+def _classify_assenza_server(a: dict) -> str:
+    if not isinstance(a, dict):
+        return "assenza"
+    t = str(a.get("tipo") or "").lower().strip()
+    d = str(a.get("descrizione") or a.get("motivo") or "").lower().strip()
+    txt = f"{t} {d}"
+    if t == "r" or "ritardo" in txt or "entrat" in txt:
+        return "ritardo"
+    if t == "u" or "uscit" in txt or "permess" in txt or "anticipata" in txt:
+        return "uscita"
+    return "assenza"
+
+
+def _parse_time_decimal_server(text: str | None) -> float | None:
+    if not text:
+        return None
+    m = re.search(r"(?:alle |ore )?(\d{1,2})[:.](\d{2})", str(text), re.I)
+    if not m:
+        return None
+    return int(m.group(1)) + (int(m.group(2)) / 60.0)
+
+
+def _calc_ore_assenza_server(a: dict) -> int:
+    cat = _classify_assenza_server(a)
+    dt = _parse_date_it_server(a.get("data"))
+    # Giovedì in Python weekday() == 3 → 8 ore, altri giorni feriali → 6 ore
+    day_hours = 8 if (dt is not None and dt.weekday() == 3) else 6
+    if cat == "assenza":
+        return day_hours
+
+    time_dec = _parse_time_decimal_server(a.get("tipo"))
+    if time_dec is None:
+        time_dec = _parse_time_decimal_server(a.get("descrizione") or a.get("motivo"))
+
+    if cat == "ritardo":
+        if time_dec is not None:
+            missed = time_dec - (8.0 + 10.0 / 60.0)
+            if missed > 0:
+                return int(round(missed))
+        return 0
+
+    if cat == "uscita":
+        if time_dec is not None:
+            end_of_day = (15.0 + 50.0 / 60.0) if day_hours == 8 else (13.0 + 50.0 / 60.0)
+            missed = end_of_day - time_dec
+            if missed > 0:
+                return max(1, int(round(missed)))
+        return 1
+
+    return 1
+
+
+def _detect_school_year_server(cached: dict) -> tuple[str, str]:
+    now = datetime.now()
+    cutoff = now + timedelta(days=7)
+    dates: list[datetime] = []
+    for key in ("voti", "assenze", "argomenti"):
+        for item in (cached.get(key) or []):
+            if isinstance(item, dict):
+                dt = _parse_date_it_server(item.get("data"))
+                if dt and dt <= cutoff:
+                    dates.append(dt)
+    if not dates:
+        for item in (cached.get("agenda") or []):
+            if isinstance(item, dict):
+                dt = _parse_date_it_server(item.get("data"))
+                if dt and dt <= cutoff:
+                    dates.append(dt)
+    ref = max(dates) if dates else now
+    start_year = ref.year if ref.month >= 9 else (ref.year - 1)
+    end_year = start_year + 1
+    return f"{start_year}/{end_year}", str(end_year)
+
+
+def _extract_first_name_and_initials(full_name: str) -> tuple[str, str]:
+    clean = re.sub(r"\s+", " ", (full_name or "Studente").strip())
+    parts = [p for p in clean.split(" ") if p]
+    if not parts:
+        return "Studente", "S"
+    # Mastercom spesso usa "COGNOME Nome": se il primo token è tutto maiuscolo e il secondo no, il nome proprio è il secondo
+    if len(parts) >= 2 and parts[0].isupper() and not parts[-1].isupper():
+        first_name = parts[-1]
+    else:
+        first_name = parts[0]
+    initials = "".join(p[0].upper() for p in parts[:2]) or "S"
+    return first_name, initials
+
+
+def _pick_wrapped_archetype(
+    total_voti: int,
+    media_globale: float,
+    q_delta: float | None,
+    media_q2: float | None,
+    presenza_pct: float,
+    giorni_assenza: int,
+    costanza_pct: int,
+    longest_streak: int,
+    tot_note: int,
+    materie_sufficienti: int,
+    materie_count: int,
+    year_short: str = "2026",
+) -> dict:
+    traits_common: list[str] = []
+    if total_voti > 0:
+        traits_common.append(f"Media {media_globale:.2f}")
+    if longest_streak >= 3:
+        traits_common.append(f"Serie {longest_streak} voti ≥ 6")
+    traits_common.append(f"{presenza_pct:.0f}% presenza")
+    kicker_yr = f"Archetipo {year_short}"
+
+    if total_voti == 0:
+        return {
+            "id": "starter",
+            "kicker": "Il tuo profilo",
+            "title": "Pronto al Decollo",
+            "description": "Il registro è una pagina bianca pronta a riempirsi dei tuoi prossimi traguardi.",
+            "traits": ["Nuovo inizio", "Obiettivi aperti", "Tutto da scrivere"],
+            "palette": "cobalt",
+            "emblem": "spark",
+        }
+    if media_globale >= 8.5 and materie_count > 0 and materie_sufficienti == materie_count:
+        return {
+            "id": "fuoriclasse",
+            "kicker": kicker_yr,
+            "title": "Il Fuoriclasse",
+            "description": "Precisione chirurgica in ogni materia. Hai dettato il ritmo per tutto l'anno senza mai calare.",
+            "traits": [f"Media {media_globale:.2f}", f"{materie_sufficienti}/{materie_count} materie OK", f"Costanza {costanza_pct}%"],
+            "palette": "lime",
+            "emblem": "crown",
+        }
+    if q_delta is not None and q_delta >= 0.45 and (media_q2 or 0) >= 6.5:
+        return {
+            "id": "fenice",
+            "kicker": kicker_yr,
+            "title": "La Fenice",
+            "description": f"Una rimonta da manuale: nel 2° quadrimestre hai alzato la media di +{q_delta:.2f} punti.",
+            "traits": [f"+{q_delta:.2f} nel 2° periodo", f"Media {media_globale:.2f}", f"Serie {longest_streak} ≥ 6"],
+            "palette": "coral",
+            "emblem": "flame",
+        }
+    if presenza_pct >= 98.5 and giorni_assenza <= 2 and media_globale >= 7.0:
+        return {
+            "id": "instancabile",
+            "kicker": kicker_yr,
+            "title": "L'Instancabile",
+            "description": "Sempre sul pezzo, praticamente mai assente. La tua presenza costante è la tua arma segreta.",
+            "traits": [f"{presenza_pct:.1f}% presenza", f"{giorni_assenza} assenze", f"Media {media_globale:.2f}"],
+            "palette": "mint",
+            "emblem": "shield",
+        }
+    if costanza_pct >= 84 and media_globale >= 7.2:
+        return {
+            "id": "stratega",
+            "kicker": kicker_yr,
+            "title": "Lo Stratega",
+            "description": "Zero montagne russe, solo controllo totale. Sai dosare le energie e chiudere ogni verifica al top.",
+            "traits": [f"Costanza {costanza_pct}%", f"Media {media_globale:.2f}", f"Serie {longest_streak} ≥ 6"],
+            "palette": "cobalt",
+            "emblem": "compass",
+        }
+    if longest_streak >= 8 and media_globale >= 6.8:
+        return {
+            "id": "fulmine",
+            "kicker": kicker_yr,
+            "title": "Il Fulmine",
+            "description": f"Quando ingrani la marcia non ti ferma nessuno: hai piazzato una striscia di {longest_streak} voti sufficienti di fila.",
+            "traits": [f"Striscia {longest_streak} ≥ 6", f"Media {media_globale:.2f}", f"{presenza_pct:.0f}% presenza"],
+            "palette": "gold",
+            "emblem": "bolt",
+        }
+    if tot_note >= 6 and media_globale >= 6.0:
+        return {
+            "id": "ribelle",
+            "kicker": kicker_yr,
+            "title": "Il Ribelle Carismatico",
+            "description": "I prof conoscono il tuo nome a memoria, ma alla fine i numeri ti danno ragione lo stesso.",
+            "traits": [f"{tot_note} note", f"Media {media_globale:.2f}", "Stile inconfondibile"],
+            "palette": "coral",
+            "emblem": "bolt",
+        }
+    if media_globale >= 6.8:
+        return {
+            "id": "esploratore",
+            "kicker": kicker_yr,
+            "title": "L'Esploratore",
+            "description": "Equilibrio, versatilità e carattere: hai affrontato l'anno con ritmo solido e senza perdere colpi.",
+            "traits": traits_common[:3],
+            "palette": "violet",
+            "emblem": "orbit",
+        }
+    if media_globale >= 6.0:
+        return {
+            "id": "sopravvissuto",
+            "kicker": kicker_yr,
+            "title": "Il Clutch Player",
+            "description": "Sotto pressione rendi al massimo: hai portato a casa la sufficienza proprio quando contava davvero.",
+            "traits": traits_common[:3],
+            "palette": "gold",
+            "emblem": "shield",
+        }
+    return {
+        "id": "sfidante",
+        "kicker": kicker_yr,
+        "title": "Lo Sfidante",
+        "description": "Un anno tosto, ma ogni ostacolo è carburante per la prossima rimonta. Non mollare di un centimetro.",
+        "traits": traits_common[:3],
+        "palette": "coral",
+        "emblem": "flame",
+    }
+
+
+def _build_wrapped_payload(cached: dict, last_sync: float = 0.0) -> tuple[dict, str]:
+    """
+    Calcola dal database (student_cache) tutte le metriche ufficiali di EduTrack Wrapped
+    usando esattamente la stessa formula di media ponderata e ore assenze della Dashboard.
+    """
+    user_info = cached.get("utente") or {}
+    full_name = str(user_info.get("name") or "Studente").strip() or "Studente"
+    first_name, initials = _extract_first_name_and_initials(full_name)
+    foto = user_info.get("foto") or (cached.get("badge") or {}).get("foto") or ""
+
+    school_year, year_short = _detect_school_year_server(cached)
+    voti_raw = cached.get("voti") or []
+    assenze_raw = cached.get("assenze") or []
+    argomenti_raw = cached.get("argomenti") or []
+    agenda_raw = cached.get("agenda") or []
+    note_raw = cached.get("note") or []
+
+    parsed_voti: list[dict] = []
+    materie_weighted: dict[str, list[tuple[float, float]]] = {}
+    materie_best_voto: dict[str, tuple[float, str]] = {}
+    q1_pairs: list[tuple[float, float]] = []
+    q2_pairs: list[tuple[float, float]] = []
+    monthly_buckets: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    weekday_counts: dict[int, int] = {}
+
+    positivi = 0
+    negativi = 0
+    eccellenze = 0
+    voto_max: dict | None = None
+    voto_min: dict | None = None
+
+    for v in voti_raw:
+        if not isinstance(v, dict) or v.get("peso_zero"):
+            continue
+        val = _parse_voto_server(v.get("voto"))
+        if val is None:
+            continue
+        try:
+            peso = float(v.get("peso")) if v.get("peso") is not None else 1.0
+        except Exception:
+            peso = 1.0
+        if peso <= 0:
+            continue
+
+        mat = str(v.get("materia") or "Sconosciuta").strip() or "Sconosciuta"
+        dt = _parse_date_it_server(v.get("data"))
+        disp = str(v.get("voto") or f"{val:.2f}").strip()
+        date_str = dt.strftime("%d/%m/%Y") if dt else str(v.get("data") or "").strip()
+
+        parsed_voti.append({
+            "val": val,
+            "peso": peso,
+            "display": disp,
+            "materia": mat,
+            "dt": dt,
+            "data": date_str,
+        })
+
+        if val >= 6.0:
+            positivi += 1
+        else:
+            negativi += 1
+        if val >= 8.0:
+            eccellenze += 1
+
+        if voto_max is None or val > voto_max["value"]:
+            voto_max = {"value": round(val, 2), "display": disp, "materia": mat, "data": date_str}
+        if voto_min is None or val < voto_min["value"]:
+            voto_min = {"value": round(val, 2), "display": disp, "materia": mat, "data": date_str}
+
+        materie_weighted.setdefault(mat, []).append((val, peso))
+        prev_best = materie_best_voto.get(mat)
+        if prev_best is None or val > prev_best[0]:
+            materie_best_voto[mat] = (val, disp)
+
+        if dt is not None:
+            if _in_school_period(dt, "q1"):
+                q1_pairs.append((val, peso))
+            else:
+                q2_pairs.append((val, peso))
+            monthly_buckets.setdefault((dt.year, dt.month), []).append((val, peso))
+            wd = dt.weekday()
+            weekday_counts[wd] = weekday_counts.get(wd, 0) + 1
+
+    total_voti = len(parsed_voti)
+    sum_w = sum(x["val"] * x["peso"] for x in parsed_voti)
+    tot_w = sum(x["peso"] for x in parsed_voti)
+    media_globale = round(sum_w / tot_w, 2) if tot_w > 0 else 0.0
+
+    def _wavg(pairs: list[tuple[float, float]]) -> float | None:
+        tw = sum(w for _, w in pairs)
+        if tw <= 0:
+            return None
+        return round(sum(val * w for val, w in pairs) / tw, 2)
+
+    media_q1 = _wavg(q1_pairs)
+    media_q2 = _wavg(q2_pairs)
+    q_delta = round(media_q2 - media_q1, 2) if (media_q1 is not None and media_q2 is not None) else None
+
+    # Serie positiva più lunga (in ordine cronologico)
+    chrono_voti = sorted(
+        parsed_voti,
+        key=lambda x: x["dt"] if x["dt"] is not None else datetime(1970, 1, 1),
+    )
+    longest_streak = 0
+    cur_streak = 0
+    for item in chrono_voti:
+        if item["val"] >= 6.0:
+            cur_streak += 1
+            if cur_streak > longest_streak:
+                longest_streak = cur_streak
+        else:
+            cur_streak = 0
+
+    # Costanza (0-100%)
+    costanza_pct = 100
+    if total_voti >= 2:
+        raw_vals = [x["val"] for x in parsed_voti]
+        mean_r = sum(raw_vals) / len(raw_vals)
+        var = sum((x - mean_r) ** 2 for x in raw_vals) / len(raw_vals)
+        costanza_pct = int(max(35, min(99, round(100 - math.sqrt(var) * 22))))
+
+    # Andamento mensile cronologico
+    monthly_trend: list[dict] = []
+    for (yr, mo) in sorted(monthly_buckets.keys()):
+        pairs = monthly_buckets[(yr, mo)]
+        avg_m = _wavg(pairs)
+        if avg_m is None:
+            continue
+        full_m, short_m = _WRAPPED_MONTHS_IT.get(mo, (str(mo), str(mo)))
+        monthly_trend.append({
+            "key": f"{yr}-{mo:02d}",
+            "label": full_m,
+            "short": short_m,
+            "avg": avg_m,
+            "count": len(pairs),
+        })
+
+    best_month = None
+    busiest_month = None
+    if monthly_trend:
+        eligible_months = [m for m in monthly_trend if m["count"] >= 2] or monthly_trend
+        bm = max(eligible_months, key=lambda m: (m["avg"], m["count"]))
+        best_month = {"label": bm["label"], "avg": bm["avg"], "count": bm["count"]}
+        busy_m = max(monthly_trend, key=lambda m: (m["count"], m["avg"]))
+        busiest_month = {"label": busy_m["label"], "count": busy_m["count"], "avg": busy_m["avg"]}
+
+    busiest_weekday = None
+    if weekday_counts:
+        top_wd = max(weekday_counts.items(), key=lambda kv: kv[1])
+        busiest_weekday = {
+            "label": _WRAPPED_WEEKDAYS_IT[top_wd[0]],
+            "count": top_wd[1],
+        }
+
+    # Materie ranking (media ponderata esatta per materia)
+    materie_ranked: list[dict] = []
+    for mat, pairs in materie_weighted.items():
+        avg_mat = _wavg(pairs)
+        if avg_mat is None:
+            continue
+        materie_ranked.append({
+            "name": mat,
+            "media": avg_mat,
+            "count": len(pairs),
+            "best_voto": materie_best_voto.get(mat, (avg_mat, f"{avg_mat:.2f}"))[1],
+        })
+    materie_ranked.sort(key=lambda m: (m["media"], m["count"]), reverse=True)
+
+    def _is_excluded_sub(name: str) -> bool:
+        low = name.lower()
+        return any(ex in low for ex in _WRAPPED_EXCLUDED_SUBJECTS)
+
+    academic_materie = [m for m in materie_ranked if not _is_excluded_sub(m["name"])]
+    excluded_applied = bool(academic_materie)
+    pool_materie = academic_materie if academic_materie else materie_ranked
+
+    top_materia = dict(pool_materie[0]) if pool_materie else None
+    worst_materia = dict(pool_materie[-1]) if len(pool_materie) >= 2 else None
+    top_5_materie = [
+        {"rank": idx + 1, "name": m["name"], "media": m["media"], "count": m["count"]}
+        for idx, m in enumerate(materie_ranked[:5])
+    ]
+    materie_count = len(materie_ranked)
+    materie_sufficienti = sum(1 for m in materie_ranked if m["media"] >= 6.0)
+
+    # Assenze & ore perse (identico a populateAssenze in script.js)
+    giorni_assenza = 0
+    ritardi = 0
+    uscite = 0
+    giustificate = 0
+    da_giustificare = 0
+    ore_perse = 0
+    for a in assenze_raw:
+        if not isinstance(a, dict):
+            continue
+        cat = _classify_assenza_server(a)
+        ore_perse += _calc_ore_assenza_server(a)
+        if cat == "assenza":
+            giorni_assenza += 1
+        elif cat == "ritardo":
+            ritardi += 1
+        elif cat == "uscita":
+            uscite += 1
+        if a.get("giustificata"):
+            giustificate += 1
+        else:
+            da_giustificare += 1
+
+    assenza_pct = round(min(100.0, (ore_perse / _WRAPPED_MONTE_ORE_TOTALE) * 100.0), 1)
+    presenza_pct = round(max(0.0, 100.0 - assenza_pct), 1)
+
+    # Argomenti, compiti & agenda
+    tot_argomenti = 0
+    tot_compiti = 0
+    tot_studio = 0
+    for arg in argomenti_raw:
+        if not isinstance(arg, dict):
+            continue
+        tot_argomenti += 1
+        tipo = str(arg.get("tipo") or "").lower()
+        if "compit" in tipo or "asseg" in tipo:
+            tot_compiti += 1
+        else:
+            tot_studio += 1
+
+    tot_agenda = len(agenda_raw)
+    tot_verifiche = sum(
+        1 for ev in agenda_raw
+        if isinstance(ev, dict) and any(
+            k in f"{ev.get('tipo', '')} {ev.get('titolo', '')}".lower()
+            for k in ("verif", "interrog", "compito in classe", "esame")
+        )
+    )
+
+    # Note disciplinari & termometro 7 livelli
+    tot_note = len(note_raw)
+    note_level = 7 if tot_note >= 26 else 1
+    note_icon, note_name, note_range = ("💀", "Senza Speranza", "26+ note") if tot_note >= 26 else ("🌟", "Meraviglioso", "0 note")
+    for idx, (lo, hi, icon, name, rng) in enumerate(_WRAPPED_NOTE_LEVELS, start=1):
+        if lo <= tot_note <= hi:
+            note_level = idx
+            note_icon, note_name, note_range = icon, name, rng
+            break
+
+    # Frasi editoriali
+    if total_voti > 60:
+        phrase_voti = "Hai macinato verifiche come una macchina da record."
+    elif total_voti > 40:
+        phrase_voti = "Un calendario fitto di sfide, e le hai affrontate tutte."
+    elif total_voti > 20:
+        phrase_voti = "Un ritmo costante per tutto l'anno scolastico."
+    else:
+        phrase_voti = "Ogni voto racconta una tappa del tuo percorso."
+
+    if media_globale >= 8.5:
+        phrase_media = "Fuoriclasse assoluto"
+    elif media_globale >= 8.0:
+        phrase_media = "Rendimento d'eccellenza"
+    elif media_globale >= 7.0:
+        phrase_media = "Ottima tenuta tutto l'anno"
+    elif media_globale >= 6.0:
+        phrase_media = "Obiettivo centrato"
+    elif total_voti > 0:
+        phrase_media = "Pronto per la rimonta"
+    else:
+        phrase_media = "In attesa dei primi voti"
+
+    if top_materia and top_materia["media"] >= 8.5:
+        phrase_top = "Qui giochi praticamente in un altro campionato."
+    elif top_materia and top_materia["media"] >= 7.5:
+        phrase_top = "Il tuo vero punto di forza quest'anno."
+    else:
+        phrase_top = "La materia in cui hai brillato di più."
+
+    if giorni_assenza == 0:
+        phrase_assenze = "Presenza perfetta: praticamente una colonna dell'istituto."
+    elif giorni_assenza <= 3:
+        phrase_assenze = "Solo pochissime assenze: costanza da manuale."
+    elif giorni_assenza <= 10:
+        phrase_assenze = "Qualche giorno di pausa, sempre ampiamente in sicurezza."
+    elif giorni_assenza <= 20:
+        phrase_assenze = "Tieni d'occhio il monte ore, ma sei ancora in gioco."
+    else:
+        phrase_assenze = "Soglia del 25% vicina: ogni ora in classe conta."
+
+    if tot_argomenti > 150:
+        phrase_studio = "Una mole impressionante di lezioni, appunti e consegne."
+    elif tot_argomenti > 80:
+        phrase_studio = "Hai attraversato decine di argomenti senza fermarti."
+    else:
+        phrase_studio = "Ogni lezione ha aggiunto un tassello al tuo anno."
+
+    if tot_note == 0:
+        phrase_note = "Zero note in tutto l'anno: comportamento impeccabile."
+    elif tot_note <= 5:
+        phrase_note = "Solo qualche piccolo richiamo, andamento molto positivo."
+    elif tot_note <= 10:
+        phrase_note = "Qualche nota di troppo: meglio tenere alta l'attenzione."
+    elif tot_note <= 15:
+        phrase_note = "Situazione da tenere sotto controllo prima che peggiori."
+    else:
+        phrase_note = "Un anno decisamente movimentato sul fronte disciplinare."
+
+    archetype = _pick_wrapped_archetype(
+        total_voti=total_voti,
+        media_globale=media_globale,
+        q_delta=q_delta,
+        media_q2=media_q2,
+        presenza_pct=presenza_pct,
+        giorni_assenza=giorni_assenza,
+        costanza_pct=costanza_pct,
+        longest_streak=longest_streak,
+        tot_note=tot_note,
+        materie_sufficienti=materie_sufficienti,
+        materie_count=materie_count,
+        year_short=year_short,
+    )
+
+    if media_globale >= 8.5:
+        finale_title = "Un anno da incorniciare."
+    elif media_globale >= 7.0:
+        finale_title = "Che grande stagione."
+    elif media_globale >= 6.0:
+        finale_title = "Missione compiuta."
+    elif total_voti > 0:
+        finale_title = "Ancora in piedi, testa alta."
+    else:
+        finale_title = "Il tuo EduTrack Wrapped."
+
+    sufficienza_pct = int(round((positivi / total_voti) * 100)) if total_voti > 0 else 0
+    has_data = bool(total_voti > 0 or tot_argomenti > 0 or len(assenze_raw) > 0 or tot_note > 0)
+
+    payload = {
+        "meta": {
+            "school_year": school_year,
+            "year_short": year_short,
+            "last_sync": float(last_sync or 0.0),
+            "has_data": has_data,
+        },
+        "student": {
+            "name": full_name,
+            "first_name": first_name,
+            "initials": initials,
+            "foto": foto,
+        },
+        "voti": {
+            "total": total_voti,
+            "positivi": positivi,
+            "negativi": negativi,
+            "eccellenze": eccellenze,
+            "sufficienza_pct": sufficienza_pct,
+            "media_globale": media_globale,
+            "media_q1": media_q1,
+            "media_q2": media_q2,
+            "q_delta": q_delta,
+            "voto_max": voto_max,
+            "voto_min": voto_min,
+            "longest_streak": longest_streak,
+            "costanza_pct": costanza_pct,
+            "monthly_trend": monthly_trend,
+            "best_month": best_month,
+            "busiest_month": busiest_month,
+            "busiest_weekday": busiest_weekday,
+            "phrase_voti": phrase_voti,
+            "phrase_media": phrase_media,
+        },
+        "materie": {
+            "count": materie_count,
+            "sufficienti": materie_sufficienti,
+            "excluded_non_core": excluded_applied,
+            "top": top_materia,
+            "worst": worst_materia,
+            "top_5": top_5_materie,
+            "phrase_top": phrase_top,
+        },
+        "assenze": {
+            "giorni": giorni_assenza,
+            "ritardi": ritardi,
+            "uscite": uscite,
+            "giustificate": giustificate,
+            "da_giustificare": da_giustificare,
+            "ore_perse": ore_perse,
+            "monte_ore": _WRAPPED_MONTE_ORE_TOTALE,
+            "presenza_pct": presenza_pct,
+            "assenza_pct": assenza_pct,
+            "phrase": phrase_assenze,
+        },
+        "studio": {
+            "tot_argomenti": tot_argomenti,
+            "tot_compiti": tot_compiti,
+            "tot_studio": tot_studio,
+            "tot_agenda": tot_agenda,
+            "tot_verifiche": tot_verifiche,
+            "phrase": phrase_studio,
+        },
+        "note": {
+            "total": tot_note,
+            "level": note_level,
+            "rank_name": note_name,
+            "rank_icon": note_icon,
+            "rank_range": note_range,
+            "title": "Zero note quest'anno" if tot_note == 0 else ("1 nota quest'anno" if tot_note == 1 else f"{tot_note} note quest'anno"),
+            "phrase": phrase_note,
+        },
+        "archetype": archetype,
+        "finale": {
+            "title": finale_title,
+            "subtitle": archetype["description"],
+        },
+    }
+
+    hash_basis = dict(payload)
+    hash_basis["meta"] = {k: v for k, v in payload["meta"].items() if k != "last_sync"}
+    hash_basis["student"] = {k: v for k, v in payload["student"].items() if k != "foto"}
+    data_hash = hashlib.sha256(
+        json.dumps(hash_basis, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()[:24]
+
+    return payload, data_hash
+
+
+def get_wrapped_snapshot_db(user_hash: str, school_year: str | None = None) -> dict | None:
+    if not user_hash:
+        return None
+    if is_firebase_enabled():
+        return fs_get_wrapped_snapshot(user_hash, school_year=school_year)
+    try:
+        with get_db() as conn:
+            if school_year:
+                row = conn.execute(
+                    "SELECT school_year, data_hash, payload_json, updated_at FROM wrapped_snapshots WHERE user_hash = ? AND school_year = ?",
+                    (user_hash, school_year),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT school_year, data_hash, payload_json, updated_at FROM wrapped_snapshots WHERE user_hash = ? ORDER BY updated_at DESC LIMIT 1",
+                    (user_hash,),
+                ).fetchone()
+            if row:
+                return {
+                    "school_year": row["school_year"],
+                    "data_hash": row["data_hash"],
+                    "updated_at": float(row["updated_at"]),
+                    "payload": json.loads(row["payload_json"]),
+                }
+    except Exception as exc:
+        app.logger.warning(f"Errore lettura SQLite wrapped_snapshots: {exc}")
+    return None
+
+
+def save_wrapped_snapshot_db(user_hash: str, school_year: str, payload: dict, data_hash: str) -> bool:
+    if not user_hash or not school_year or not isinstance(payload, dict):
+        return False
+    if is_firebase_enabled():
+        return fs_save_wrapped_snapshot(user_hash, school_year, payload, data_hash)
+    try:
+        clean_payload = dict(payload)
+        if isinstance(clean_payload.get("student"), dict):
+            st = dict(clean_payload["student"])
+            if isinstance(st.get("foto"), str) and len(st["foto"]) > 256:
+                st["foto"] = ""
+            clean_payload["student"] = st
+        with get_db() as conn:
+            prev = conn.execute(
+                "SELECT data_hash FROM wrapped_snapshots WHERE user_hash = ? AND school_year = ?",
+                (user_hash, school_year),
+            ).fetchone()
+            if prev and prev["data_hash"] == data_hash:
+                return True
+            conn.execute("""
+                INSERT INTO wrapped_snapshots (user_hash, school_year, data_hash, payload_json, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_hash, school_year) DO UPDATE SET
+                    data_hash = excluded.data_hash,
+                    payload_json = excluded.payload_json,
+                    updated_at = excluded.updated_at
+            """, (user_hash, school_year, data_hash, json.dumps(clean_payload, ensure_ascii=False), time.time()))
+            conn.commit()
+            return True
+    except Exception as exc:
+        app.logger.warning(f"Errore salvataggio SQLite wrapped_snapshots: {exc}")
+        return False
+
+
+@app.route('/api/wrapped', methods=['GET'])
+def api_wrapped():
+    """
+    Restituisce i dati completi e verificati dell'Anno Wrapped dello studente
+    calcolati direttamente dal database (Firestore / SQLite), con archivio automatico
+    per preservare il riepilogo anche dopo il reset estivo del registro.
+    """
+    user, u_hash, cached = _ensure_authenticated_student_snapshot()
+    if not user or not u_hash:
+        return jsonify({"success": False, "error": "Sessione non attiva. Effettua l'accesso."}), 401
+
+    req_year = (request.args.get("year") or "").strip() or None
+    live_foto = ""
+    last_sync = 0.0
+    if isinstance(cached, dict):
+        live_foto = (cached.get("utente") or {}).get("foto") or (cached.get("badge") or {}).get("foto") or ""
+        last_sync = float(cached.get("last_sync") or cached.get("timestamp") or 0.0)
+
+    # Se lo studente richiede esplicitamente un anno archiviato, servilo dallo snapshot DB
+    if req_year:
+        archived = get_wrapped_snapshot_db(u_hash, school_year=req_year)
+        if archived and isinstance(archived.get("payload"), dict):
+            payload = dict(archived["payload"])
+            if live_foto and isinstance(payload.get("student"), dict) and not payload["student"].get("foto"):
+                payload["student"] = dict(payload["student"], foto=live_foto)
+            return jsonify({
+                "success": True,
+                "wrapped": payload,
+                "from_archive": True,
+                "school_year": archived.get("school_year"),
+            })
+
+    if isinstance(cached, dict):
+        payload, data_hash = _build_wrapped_payload(cached, last_sync=last_sync)
+        if payload["meta"]["has_data"]:
+            save_wrapped_snapshot_db(u_hash, payload["meta"]["school_year"], payload, data_hash)
+            return jsonify({
+                "success": True,
+                "wrapped": payload,
+                "from_archive": False,
+                "school_year": payload["meta"]["school_year"],
+            })
+
+    # Se il registro è stato azzerato a fine anno (Anno Concluso), recupera lo snapshot salvato nel DB!
+    archived = get_wrapped_snapshot_db(u_hash)
+    if archived and isinstance(archived.get("payload"), dict):
+        payload = dict(archived["payload"])
+        if live_foto and isinstance(payload.get("student"), dict) and not payload["student"].get("foto"):
+            payload["student"] = dict(payload["student"], foto=live_foto)
+        return jsonify({
+            "success": True,
+            "wrapped": payload,
+            "from_archive": True,
+            "school_year": archived.get("school_year"),
+        })
+
+    # Fallback pulito se l'utente è nuovissimo e non ha ancora alcun dato nel registro
+    empty_payload, _ = _build_wrapped_payload(cached or {}, last_sync=last_sync)
+    return jsonify({
+        "success": True,
+        "wrapped": empty_payload,
+        "from_archive": False,
+        "school_year": empty_payload["meta"]["school_year"],
+    })
 
 
 @app.route('/api/leaderboard', methods=['GET'])
