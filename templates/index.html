@@ -3493,10 +3493,10 @@
     }
   }
 
-  // Controlla la versione dal server in background (dopo 3 secondi dall'avvio)
+  // Controlla la versione dal server in background (servita da Edge CDN, invalidata a ogni deploy)
   setTimeout(async () => {
     try {
-      const res = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' });
+      const res = await fetch('/api/version');
       if (res.ok) {
         const data = await res.json();
         const serverBuild = data.build_id || data.version;
@@ -3516,7 +3516,7 @@
         newSW.addEventListener('statechange', () => {
           if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
             // Verifica sempre che ci sia un vero nuovo push sul server prima di mostrare il banner
-            fetch('/api/version?t=' + Date.now(), { cache: 'no-store' })
+            fetch('/api/version')
               .then(r => r.json())
               .then(data => {
                 const serverBuild = data.build_id || data.version;

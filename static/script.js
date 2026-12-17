@@ -882,7 +882,7 @@ $('login-form').addEventListener('submit', async e => {
                             handleSyncSuccess(reconciledBg, false, null, username, changedBg);
                         }
                     }
-                    runSync(false, true);
+                    runSync(false, false);
                 }
             } catch (bgErr) {
                 console.warn('[BgLogin] Errore sincronizzazione in background:', bgErr);
@@ -946,7 +946,7 @@ $('login-form').addEventListener('submit', async e => {
                     setTimeout(() => checkAccountStartupPopup(loginPendingPopup, data.user_hash), 220);
                 }
                 setTimeout(() => {
-                    runSync(false, true);
+                    runSync(false, false);
                 }, 300);
                 return;
             }
@@ -1250,7 +1250,7 @@ async function runSync(showUI = true, force = false, isManual = false) {
                             handleSyncSuccess(mergedWithLogin, showUI, ticker, saved.u, showUI || changedOnLogin || isManual);
                             if (reloginPopup) checkAccountStartupPopup(reloginPopup, loginData.user_hash);
                             if (showUI) {
-                                setTimeout(() => runSync(false, true), 300);
+                                setTimeout(() => runSync(false, false), 300);
                                 return;
                             }
                         }
@@ -1287,7 +1287,8 @@ async function runSync(showUI = true, force = false, isManual = false) {
             setTimeout(() => checkAccountStartupPopup(syncPendingPopup, freshData.user_hash), showUI ? 220 : 80);
         }
 
-        if ((freshData.source === 'database' || freshData.is_stale) && !force) {
+        // Forza lo scraping live da Mastercom SOLO quando lo snapshot Firestore è effettivamente stale (>15 min)
+        if (freshData.is_stale && !force) {
             setTimeout(() => runSync(false, true), 300);
         }
 
@@ -1340,9 +1341,9 @@ async function runSync(showUI = true, force = false, isManual = false) {
             checkNotificationOnboarding();
             
             // 1. Apertura istantanea da cache (0ms)
-            // 2. Sincronizzazione in background per recuperare novità
-            console.log('[Init] Caricamento istantaneo da cache completato. Avvio sincronizzazione in background...');
-            setTimeout(() => runSync(false, true), 300);
+            // 2. Verifica leggera su Firestore (/api/data cache-first); fa scraping Mastercom solo se is_stale (>15 min)
+            console.log('[Init] Caricamento istantaneo da cache completato. Verifico aggiornamenti...');
+            setTimeout(() => runSync(false, false), 300);
             return;
         } catch (e) {
             console.warn('[Init] Errore parse cache:', e);
@@ -6762,13 +6763,14 @@ document.addEventListener('click', (e) => {
 });
 
 // ── Automatic Background Sync on Resume / Visibility Change ──────────────────
+const AUTO_RESUME_SYNC_MS = 15 * 60 * 1000;
+
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && State.data) {
         const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
-        const fiveMinutes = 5 * 60 * 1000;
-        if (Date.now() - lastSync > fiveMinutes) {
-            console.log('[Resume] App tornata visibile, sincronizzo dati in background...');
-            runSync(false, true);
+        if (Date.now() - lastSync > AUTO_RESUME_SYNC_MS) {
+            console.log('[Resume] App tornata visibile dopo >15m, verifico cache Firestore...');
+            runSync(false, false);
         }
     }
 });
@@ -6776,9 +6778,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('focus', () => {
     if (State.data) {
         const lastSync = parseInt(localStorage.getItem('edu-data-ts') || '0', 10);
-        const fiveMinutes = 5 * 60 * 1000;
-        if (Date.now() - lastSync > fiveMinutes) {
-            runSync(false, true);
+        if (Date.now() - lastSync > AUTO_RESUME_SYNC_MS) {
+            runSync(false, false);
         }
     }
 });
@@ -6787,12 +6788,27 @@ window.addEventListener('focus', () => {
     updateNotifyUI();
     updateSettingsPushToggleState();
     try {
-        const res = await fetch('/api/user/notify-preferences');
-        if (res.ok) {
-            const data = await res.json();
-            if (data.preferences) {
-                syncIncomingNotifyPrefs(data.preferences);
+        const hasSessionCreds = Boolean(
+            localStorage.getItem('edu-creds') || sessionStorage.getItem('edu-session-creds') || State?.data
+        );
+        if (!hasSessionCreds) return;
+
+        // Se il browser ha già il permesso push attivo (utenti iscritti prima del flag prompt_accepted),
+        // allinea una sola volta prompt_accepted=true su Firebase così il worker push li riconosce.
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            const localP = getLocalNotifyPrefs();
+            if (!localP.prompt_accepted) {
+                localP.prompt_accepted = true;
+                localP.prompt_dismissed = true;
+                await saveNotifyPrefs(localP);
+                return;
             }
+        }
+
+        // Evita una chiamata extra se notify_prefs è già inclusa in State.data (/api/login o /api/data)
+        if (State?.data?.notify_prefs && typeof State.data.notify_prefs === 'object') {
+            syncIncomingNotifyPrefs(State.data.notify_prefs, State.data.user_hash);
+            return;
         }
     } catch (e) {}
 })();

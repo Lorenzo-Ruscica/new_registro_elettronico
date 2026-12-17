@@ -9,3 +9,8 @@ env/
 firebase-service-account.json
 .ipynb_checkpoints/
 .vscode/
+_cache/
+*.db
+*.sqlite
+*.sqlite3
+debug_*.txt

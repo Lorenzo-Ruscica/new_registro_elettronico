@@ -20,6 +20,7 @@ import uuid
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, date, time as dtime, timedelta
+from zoneinfo import ZoneInfo
 
 try:
     # pyrefly: ignore [missing-import]
@@ -28,19 +29,22 @@ try:
 except ImportError:
     pass
 
-from admin_console import ADMIN_CONSOLE_JS
 from firebase_store import (
     CACHE_SCHEMA_VERSION,
     compute_student_content_hash,
+    has_firebase_credentials_configured,
     is_firebase_enabled,
     fs_get_student_cache,
     fs_save_student_cache,
+    fs_get_student_sync_timestamps,
     fs_list_student_summaries,
     fs_get_subscriber,
     fs_upsert_subscriber,
     fs_list_subscribers,
     fs_get_notify_prefs,
     fs_save_notify_prefs,
+    fs_get_all_notify_prefs_map,
+    is_push_enabled_for_prefs,
     fs_get_user_share_profile,
     fs_save_share_code,
     fs_get_share_code,
@@ -78,20 +82,29 @@ app.config['SESSION_COOKIE_SECURE'] = (os.environ.get("VERCEL") == "1")
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
-# Versione app: traccia il commit SHA o versione
+# Versione app: traccia il commit SHA o versione (calcolata una sola volta all'avvio del worker)
 APP_VERSION = "v1.11.0"
+_CACHED_BUILD_INFO = None
+
 
 def get_app_build_info():
+    global _CACHED_BUILD_INFO
+    if _CACHED_BUILD_INFO is not None:
+        return _CACHED_BUILD_INFO
     commit = os.environ.get("VERCEL_GIT_COMMIT_SHA")
     if commit:
-        return {"version": APP_VERSION, "build_id": commit[:7]}
+        _CACHED_BUILD_INFO = {"version": APP_VERSION, "build_id": commit[:7]}
+        return _CACHED_BUILD_INFO
     try:
         commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL).decode("ascii").strip()
         if commit:
-            return {"version": APP_VERSION, "build_id": commit}
+            _CACHED_BUILD_INFO = {"version": APP_VERSION, "build_id": commit}
+            return _CACHED_BUILD_INFO
     except Exception:
         pass
-    return {"version": APP_VERSION, "build_id": APP_VERSION}
+    _CACHED_BUILD_INFO = {"version": APP_VERSION, "build_id": APP_VERSION}
+    return _CACHED_BUILD_INFO
+
 
 GLOBAL_CACHE = {}
 GLOBAL_API = {}
@@ -101,40 +114,43 @@ CACHE_DURATION = int(os.environ.get("CACHE_DURATION", 7200)) # 2 ore (7200 secon
 # Database temporaneo in RAM per i codici amico
 SHARE_DB = {}
 
-# ── Database persistente su SQLite ──
+# ── Database di fallback su SQLite (inizializzato LAZY solo se Firebase non è attivo) ──
+DB_PATH = None
+_SQLITE_SCHEMA_READY = False
+
+
 def get_db_path():
     env_path = os.environ.get("SQLITE_DB_PATH")
     if env_path:
         return env_path
-    
+
     local_dir = os.path.dirname(__file__) or "."
     local_path = os.path.join(local_dir, 'leaderboard.db')
-    
+
     # Se l'ambiente è Vercel / serverless oppure la directory dell'applicazione non è scrivibile
     is_serverless = bool(
         os.environ.get("VERCEL") == "1" or
         os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or
         not os.access(local_dir, os.W_OK)
     )
-    
+
     if is_serverless:
         tmp_dir = "/tmp" if os.path.exists("/tmp") and os.path.isdir("/tmp") else tempfile.gettempdir()
         tmp_path = os.path.join(tmp_dir, "leaderboard.db")
-        # Se non esiste ancora in /tmp ma esiste nel bundle di distribuzione, copialo per conservare i dati
-        if not os.path.exists(tmp_path) and os.path.exists(local_path):
+        if not os.path.exists(tmp_path) and os.path.exists(local_path) and not has_firebase_credentials_configured():
             try:
                 shutil.copy2(local_path, tmp_path)
             except Exception:
                 pass
         return tmp_path
-    
+
     return local_path
 
-DB_PATH = get_db_path()
 
-
-def get_db():
+def _open_raw_sqlite():
     global DB_PATH
+    if not DB_PATH:
+        DB_PATH = get_db_path()
     dir_name = os.path.dirname(DB_PATH) or "."
     if not os.access(dir_name, os.W_OK):
         DB_PATH = get_db_path()
@@ -144,8 +160,9 @@ def get_db():
 
 
 def init_db():
+    global _SQLITE_SCHEMA_READY
     try:
-        with get_db() as conn:
+        with _open_raw_sqlite() as conn:
             # Cache persistente dati studente
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS user_data (
@@ -227,12 +244,21 @@ def init_db():
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notif_user ON sent_notifications(user_hash)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sent_notif_item ON sent_notifications(item_key)")
             conn.commit()
+            _SQLITE_SCHEMA_READY = True
     except Exception as e:
         app.logger.warning(f"Inizializzazione DB protetta: {e}")
 
 
+def get_db():
+    if not _SQLITE_SCHEMA_READY:
+        init_db()
+    return _open_raw_sqlite()
+
+
 init_leaderboard_db = init_db
-init_db()
+# Su Vercel con Firebase configurato evitiamo di copiare/inizializzare SQLite a ogni cold start
+if not has_firebase_credentials_configured():
+    init_db()
 
 
 DEFAULT_NOTIFY_PREFS = {
@@ -264,10 +290,11 @@ NOTIFY_PREF_BOOL_KEYS = (
 def get_user_notify_prefs(user_hash: str) -> dict:
     if not user_hash:
         return dict(DEFAULT_NOTIFY_PREFS)
-    fb_prefs = fs_get_notify_prefs(user_hash)
-    if isinstance(fb_prefs, dict):
+    if is_firebase_enabled():
+        fb_prefs = fs_get_notify_prefs(user_hash)
         res = dict(DEFAULT_NOTIFY_PREFS)
-        res.update(fb_prefs)
+        if isinstance(fb_prefs, dict):
+            res.update(fb_prefs)
         return res
     try:
         with get_db() as conn:
@@ -287,8 +314,8 @@ def get_user_notify_prefs(user_hash: str) -> dict:
 def save_user_notify_prefs(user_hash: str, prefs: dict) -> bool:
     if not user_hash or not isinstance(prefs, dict):
         return False
-    fb_ok = fs_save_notify_prefs(user_hash, prefs)
-    sq_ok = False
+    if is_firebase_enabled():
+        return fs_save_notify_prefs(user_hash, prefs)
     try:
         with get_db() as conn:
             conn.execute("""
@@ -299,10 +326,10 @@ def save_user_notify_prefs(user_hash: str, prefs: dict) -> bool:
                     updated_at = excluded.updated_at
             """, (user_hash, json.dumps(prefs, ensure_ascii=False)))
             conn.commit()
-            sq_ok = True
+            return True
     except Exception as e:
         app.logger.error(f"Errore salvataggio user_notify_prefs per {user_hash}: {e}")
-    return fb_ok or sq_ok
+        return False
 
 
 def hash_user(user: str) -> str:
@@ -345,7 +372,7 @@ def get_cached_user_data(user_hash):
 def save_user_data(user_hash, data_dict, prev_data=None):
     """
     Salva lo snapshot aggiornato su Cloud Firestore (primario, scrivendo SOLO se
-    il content_hash dei dati è cambiato) e SQLite locale (fallback/mirror).
+    il content_hash dei dati è cambiato) o su SQLite locale (solo fallback offline).
     """
     if not user_hash or not data_dict or not isinstance(data_dict, dict):
         return False
@@ -355,17 +382,13 @@ def save_user_data(user_hash, data_dict, prev_data=None):
     data_dict["timestamp"] = now
 
     new_hash = compute_student_content_hash(data_dict)
-    prev_hash = ""
-    if isinstance(prev_data, dict) and int(prev_data.get("schema_version") or 0) >= CACHE_SCHEMA_VERSION:
-        prev_hash = str(prev_data.get("_content_hash") or "") or compute_student_content_hash(prev_data)
 
-    fb_ok = fs_save_student_cache(user_hash, data_dict, prev_data=prev_data)
-    data_dict["_content_hash"] = new_hash
-
-    if prev_hash and new_hash == prev_hash and is_firebase_enabled():
+    if is_firebase_enabled():
+        fb_ok = fs_save_student_cache(user_hash, data_dict, prev_data=prev_data, content_hash=new_hash)
+        data_dict["_content_hash"] = new_hash
         return fb_ok
 
-    sq_ok = False
+    data_dict["_content_hash"] = new_hash
     try:
         serializable = {k: v for k, v in data_dict.items() if k != "_content_hash"}
         json_data = json.dumps(serializable, ensure_ascii=False)
@@ -378,10 +401,10 @@ def save_user_data(user_hash, data_dict, prev_data=None):
                     last_sync = excluded.last_sync
             """, (user_hash, json_data, now))
             conn.commit()
-        sq_ok = True
+        return True
     except Exception as e:
         app.logger.error(f"Errore salvataggio SQLite user_data per {user_hash}: {e}")
-    return fb_ok or sq_ok
+        return False
 
 
 def safe_str(val, default="") -> str:
@@ -594,10 +617,10 @@ def get_user_cached_or_db_data(user):
     return None, 0
 
 
-def fetch_data_sequential(api):
+def fetch_data_sequential(api, categories: set[str] | None = None):
     # Esegue in modo rigorosamente sequenziale per non invalidare la current_key.
-    # Se una singola chiamata fallisce per rete, imposta None così reconcile_student_data
-    # mantiene il fallback solo per quella sezione senza cancellare dati per errore.
+    # Se categories è specificato (es. nel cron), scarica SOLO le sezioni richieste
+    # lasciando None le altre così reconcile_student_data preserva orario/corsi/badge in cache.
     now = time.time()
     data = {"utente": (api.data_session.get("user_info", {}) if getattr(api, "data_session", None) and isinstance(api.data_session, dict) else {})}
     for key, fetch_fn in [
@@ -611,6 +634,9 @@ def fetch_data_sequential(api):
         ("corsi", api.get_corsi),
         ("badge", api.get_badge),
     ]:
+        if categories is not None and key not in categories:
+            data[key] = None
+            continue
         try:
             data[key] = fetch_fn()
         except Exception as ex:
@@ -999,6 +1025,7 @@ def serve_admin_console_js():
     """
     if not _is_authenticated_admin_owner():
         return "", 404
+    from admin_console import ADMIN_CONSOLE_JS
     resp = make_response(ADMIN_CONSOLE_JS)
     resp.headers["Content-Type"] = "application/javascript; charset=utf-8"
     resp.headers["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
@@ -1550,12 +1577,11 @@ def onesignal_worker():
 
 @app.route('/api/version')
 def api_version():
-    """Endpoint usato dal client e Service Worker per controllare se c'è una nuova versione."""
+    """Endpoint usato dal client e Service Worker per controllare se c'è una nuova versione.
+    Cachato sulla CDN di Vercel (che invalida automaticamente la cache a ogni nuovo deploy)."""
     info = get_app_build_info()
     res = jsonify(info)
-    res.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    res.headers["Pragma"] = "no-cache"
-    res.headers["Expires"] = "0"
+    res.headers["Cache-Control"] = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
     return res
 
 @app.route('/favicon.ico')
@@ -1697,27 +1723,32 @@ def login():
         return jsonify(resp_obj)
 
     # 2. Login live su Mastercom (se nuovo utente, password modificata, o risincronizzazione forzata v3)
+    has_cached_photo = bool(
+        isinstance(cached_data, dict)
+        and str((cached_data.get("utente") or {}).get("foto") or "").startswith("data:")
+    )
     api = MastercomAPI(user, password)
-    if api.login():
+    if api.login(fetch_photo=not has_cached_photo):
         session.permanent = True
         session['user'] = user
         session['password'] = password
         GLOBAL_API[user] = api
 
-        fs_upsert_subscriber(user_hash, user, password)
-        try:
-            with get_db() as conn:
-                conn.execute("""
-                    INSERT INTO push_subscribers (user_hash, username, password, updated_at)
-                    VALUES (?, ?, ?, datetime('now','localtime'))
-                    ON CONFLICT(user_hash) DO UPDATE SET
-                        username = excluded.username,
-                        password = excluded.password,
-                        updated_at = excluded.updated_at
-                """, (user_hash, user, password))
-                conn.commit()
-        except Exception as e:
-            app.logger.error(f"Errore registrazione push_subscriber per {user_hash}: {e}")
+        fb_sub_saved = fs_upsert_subscriber(user_hash, user, password)
+        if not fb_sub_saved and not is_firebase_enabled():
+            try:
+                with get_db() as conn:
+                    conn.execute("""
+                        INSERT INTO push_subscribers (user_hash, username, password, updated_at)
+                        VALUES (?, ?, ?, datetime('now','localtime'))
+                        ON CONFLICT(user_hash) DO UPDATE SET
+                            username = excluded.username,
+                            password = excluded.password,
+                            updated_at = excluded.updated_at
+                    """, (user_hash, user, password))
+                    conn.commit()
+            except Exception as e:
+                app.logger.error(f"Errore registrazione push_subscriber per {user_hash}: {e}")
 
         if active_ban:
             return jsonify({
@@ -1806,10 +1837,20 @@ def get_all_data():
         return jsonify(response_data)
 
     # 3. Sincronizzazione Live (Scraping) con riutilizzo istanza MastercomAPI se già connessa
+    has_cached_photo = bool(
+        isinstance(cached_data, dict)
+        and str((cached_data.get("utente") or {}).get("foto") or "").startswith("data:")
+    )
+    has_cached_badge = bool(
+        isinstance(cached_data, dict)
+        and isinstance(cached_data.get("badge"), dict)
+        and cached_data["badge"].get("codice")
+    )
+
     api = GLOBAL_API.get(user)
     if api is None or not getattr(api, "data_session", None):
         api = MastercomAPI(user, password)
-        if not api.login():
+        if not api.login(fetch_photo=not has_cached_photo):
             GLOBAL_API.pop(user, None)
             if cached_data:
                 fallback_data = dict(cached_data)
@@ -1821,7 +1862,11 @@ def get_all_data():
             return jsonify({"error": "Sessione scaduta"}), 401
         GLOBAL_API[user] = api
 
-    fresh_data = fetch_data_sequential(api)
+    live_categories = None
+    if has_cached_badge and has_cached_photo:
+        live_categories = {"voti", "agenda", "argomenti", "assenze", "note", "notizie", "orario", "corsi"}
+
+    fresh_data = fetch_data_sequential(api, categories=live_categories)
     merged_data = merge_student_data(cached_data, fresh_data)
 
     now = time.time()
@@ -1853,6 +1898,620 @@ def get_all_data():
     return jsonify(response_data)
 
 
+_ROME_TZ = ZoneInfo("Europe/Rome")
+
+
+def is_cron_quiet_hours(now_dt: datetime | None = None) -> tuple[bool, str]:
+    """
+    Evita di sprecare Fluid Active CPU (e di importare gRPC/firebase_admin a freddo!)
+    nelle ore notturne (22:00 - 06:45 ora italiana) e la domenica, quando la scuola
+    non pubblica voti, assenze o circolari. Disattivabile con CRON_QUIET_HOURS_DISABLED=1.
+    """
+    if os.environ.get("CRON_QUIET_HOURS_DISABLED", "").strip() in ("1", "true", "yes"):
+        return False, ""
+    dt = now_dt.astimezone(_ROME_TZ) if now_dt else datetime.now(_ROME_TZ)
+    if dt.weekday() == 6:
+        return True, "sunday_quiet_hours"
+    minutes_of_day = dt.hour * 60 + dt.minute
+    # Finestra attiva: 06:45 (405) -> 22:00 (1320) Europe/Rome
+    if minutes_of_day < 405 or minutes_of_day >= 1320:
+        return True, f"night_quiet_hours ({dt.strftime('%H:%M')} Europe/Rome)"
+    return False, ""
+
+
+def _needed_mastercom_sections_for_prefs(prefs: dict) -> set[str]:
+    """Restituisce SOLO le sezioni Mastercom necessarie alle categorie push attive dell'utente."""
+    sections: set[str] = set()
+    if not prefs.get("all", True):
+        return sections
+    if prefs.get("voti", True):
+        sections.add("voti")
+    if prefs.get("compiti", True) or prefs.get("argomenti", True):
+        sections.add("argomenti")
+    if prefs.get("agenda", True):
+        sections.add("agenda")
+    if prefs.get("notizie", True):
+        sections.add("notizie")
+    if prefs.get("assenze", True):
+        sections.add("assenze")
+    if prefs.get("note", True):
+        sections.add("note")
+    return sections
+
+
+def run_push_updates_check(
+    users_override: list[tuple[str, str]] | None = None,
+    force: bool = False,
+    respect_quiet_hours: bool = True,
+    min_sync_interval: int | None = None,
+) -> dict:
+    """
+    Motore condiviso di controllo aggiornamenti e invio notifiche push OneSignal.
+    Usato sia da /api/cron/check-updates sia dallo script CLI cron_worker.py (GitHub Actions).
+    """
+    if respect_quiet_hours and not force and not users_override:
+        quiet, reason = is_cron_quiet_hours()
+        if quiet:
+            return {
+                "success": True,
+                "skipped": "quiet_hours",
+                "reason": reason,
+                "checked": 0,
+                "skipped_users": 0,
+                "notifications_sent": 0,
+                "notified_items": [],
+                "errors": [],
+            }
+
+    now_ts = time.time()
+    effective_min_interval = (
+        int(os.environ.get("CRON_MIN_INTERVAL_SECONDS", "1500"))
+        if min_sync_interval is None
+        else int(min_sync_interval)
+    )
+
+    prefs_map: dict[str, dict] = {}
+    bans_map: dict[str, dict] = {}
+    sync_ts_map: dict[str, float] = {}
+    skipped_users = 0
+
+    if users_override:
+        users_to_check = list(users_override)
+        if is_firebase_enabled():
+            prefs_map = fs_get_all_notify_prefs_map()
+            bans_map = fs_list_bans()
+    else:
+        users_to_check = []
+        seen_u = set()
+        raw_subscribers = fs_list_subscribers()
+        if is_firebase_enabled():
+            prefs_map = fs_get_all_notify_prefs_map()
+            bans_map = fs_list_bans()
+            if not force and effective_min_interval > 0:
+                sync_ts_map = fs_get_student_sync_timestamps()
+        else:
+            try:
+                with get_db() as conn:
+                    rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
+                    for r in rows:
+                        if r["username"] and r["password"]:
+                            raw_subscribers.append((r["username"], r["password"]))
+            except Exception as e:
+                app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
+
+        for u_sub, p_sub in raw_subscribers:
+            if not u_sub or not p_sub or u_sub in seen_u:
+                continue
+            seen_u.add(u_sub)
+            u_hash = hashlib.sha256(u_sub.encode()).hexdigest()[:20]
+
+            if not is_admin_owner_hash(u_hash) and u_hash in bans_map:
+                skipped_users += 1
+                continue
+
+            raw_p = prefs_map.get(u_hash)
+            if raw_p is None and not is_firebase_enabled():
+                raw_p = get_user_notify_prefs(u_hash)
+            if not is_push_enabled_for_prefs(raw_p):
+                skipped_users += 1
+                continue
+
+            if not force and effective_min_interval > 0:
+                last_u_sync = sync_ts_map.get(u_hash, 0.0)
+                if last_u_sync > 0 and (now_ts - last_u_sync) < effective_min_interval:
+                    skipped_users += 1
+                    continue
+
+            users_to_check.append((u_sub, p_sub))
+
+    if not users_to_check:
+        return {
+            "success": True,
+            "message": "Nessun utente attivo da verificare",
+            "checked": 0,
+            "skipped_users": skipped_users,
+            "notifications_sent": 0,
+            "notified_items": [],
+            "errors": [],
+        }
+
+    checked_count = 0
+    notifications_count = 0
+    notified_items = []
+    errors = []
+
+    for username, password in users_to_check:
+        user_hash = hashlib.sha256(username.encode()).hexdigest()[:20]
+        if not is_admin_owner_hash(user_hash) and (user_hash in bans_map or fs_get_active_ban(user_hash)):
+            skipped_users += 1
+            continue
+
+        user_prefs = dict(DEFAULT_NOTIFY_PREFS)
+        if user_hash in prefs_map and isinstance(prefs_map[user_hash], dict):
+            user_prefs.update(prefs_map[user_hash])
+        else:
+            user_prefs = get_user_notify_prefs(user_hash)
+
+        needed_sections = _needed_mastercom_sections_for_prefs(user_prefs)
+        if not needed_sections and not users_override:
+            skipped_users += 1
+            continue
+
+        try:
+            api = MastercomAPI(username, password)
+            # Evita di scaricare 300 KB di foto da S3 a ogni giro del cron
+            if not api.login(fetch_photo=False):
+                app.logger.warning(f"[CRON] Login fallito su Mastercom per {username} ({user_hash})")
+                errors.append(f"Login fallito per {username}")
+                continue
+
+            old_data, _ = get_cached_user_data(user_hash)
+
+            # Se è il primissimo snapshot assoluto dell'utente, eseguiamo un fetch completo di seed
+            # altrimenti scarichiamo SOLO le sezioni attive per le notifiche (saltando orario, corsi, badge)
+            sections_to_fetch = None if not old_data else (needed_sections or {"voti", "argomenti", "agenda", "notizie", "assenze", "note"})
+            fresh_data = fetch_data_sequential(api, categories=sections_to_fetch)
+            now = time.time()
+            fresh_data["timestamp"] = now
+            fresh_data["last_sync"] = now
+            checked_count += 1
+
+            # Set di chiavi già notificate o viste in precedenza (incluse in _sent_keys nello snapshot)
+            old_sent_keys = set(old_data.get("_sent_keys", [])) if (old_data and isinstance(old_data, dict)) else set()
+            if not is_firebase_enabled():
+                try:
+                    with get_db() as conn:
+                        rows = conn.execute("SELECT item_key FROM sent_notifications WHERE user_hash = ?", (user_hash,)).fetchall()
+                        for r in rows:
+                            old_sent_keys.add(r[0])
+                except Exception:
+                    pass
+
+            current_sent_keys = set(old_sent_keys)
+
+            # Se old_data non esiste (primo snapshot dello studente), memorizziamo senza spammare
+            if not old_data:
+                for cat in ("voti", "argomenti", "agenda", "notizie", "assenze", "note"):
+                    for itm in (fresh_data.get(cat) or []):
+                        if isinstance(itm, dict):
+                            c_type = get_item_category(cat, itm)
+                            k = build_item_key(user_hash, c_type, itm)
+                            if k:
+                                current_sent_keys.add(k)
+                                mark_notification_sent(user_hash, build_item_uuid(k), c_type, k, "Historical seed")
+                reconciled_seed = merge_student_data(None, fresh_data)
+                reconciled_seed["_sent_keys"] = sorted(current_sent_keys)
+                save_user_data(user_hash, reconciled_seed, prev_data=None)
+                GLOBAL_CACHE[username] = reconciled_seed
+                continue
+
+            def _allow_cat(pref_key: str) -> bool:
+                return bool(user_prefs.get("all", True) and user_prefs.get(pref_key, True))
+
+            # 1. Diffing Voti
+            old_voti = old_data.get("voti") or []
+            old_voti_set = {
+                (
+                    v.get("materia", ""),
+                    v.get("data", ""),
+                    str(v.get("voto", "")),
+                    v.get("descrizione", "")
+                )
+                for v in old_voti if isinstance(v, dict)
+            }
+
+            for v in (fresh_data.get("voti") or []):
+                if not isinstance(v, dict):
+                    continue
+                v_key = (
+                    v.get("materia", ""),
+                    v.get("data", ""),
+                    str(v.get("voto", "")),
+                    v.get("descrizione", "")
+                )
+                item_key = build_item_key(user_hash, "voto", v)
+                item_uuid = build_item_uuid(item_key)
+
+                if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                    continue
+                if is_item_too_old(v.get("data", "")):
+                    mark_notification_sent(user_hash, item_uuid, "voto", item_key, "Archived old vote")
+                    current_sent_keys.add(item_key)
+                    continue
+                if v_key in old_voti_set:
+                    mark_notification_sent(user_hash, item_uuid, "voto", item_key, "Already in old snapshot")
+                    current_sent_keys.add(item_key)
+                    continue
+
+                materia = safe_str(v.get("materia"), "Materia")
+                voto_val = safe_str(v.get("voto"))
+                desc = safe_str(v.get("descrizione"))
+                title = f"Nuovo Voto - {materia}"
+                message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
+
+                allow_voti = _allow_cat("voti")
+                if allow_voti:
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "voti", "materia": materia},
+                        idempotency_key=item_uuid,
+                        collapse_id=f"{user_hash}_voto"
+                    )
+                    notifications_count += 1
+
+                mark_notification_sent(user_hash, item_uuid, "voto", item_key, title)
+                current_sent_keys.add(item_key)
+                notified_items.append({
+                    "type": "voto",
+                    "user_hash": user_hash,
+                    "materia": materia,
+                    "voto": voto_val,
+                    "sent": allow_voti
+                })
+
+            # 2. Diffing Compiti & Argomenti
+            old_argomenti = old_data.get("argomenti") or []
+            old_argomenti_set = {
+                (
+                    a.get("materia", ""),
+                    a.get("data", ""),
+                    a.get("contenuto", ""),
+                    a.get("tipo", "")
+                )
+                for a in old_argomenti if isinstance(a, dict)
+            }
+
+            for a in (fresh_data.get("argomenti") or []):
+                if not isinstance(a, dict):
+                    continue
+                tipo_arg = a.get("tipo", "argomento")
+                a_key = (
+                    a.get("materia", ""),
+                    a.get("data", ""),
+                    a.get("contenuto", ""),
+                    tipo_arg
+                )
+                category_name = "compito" if tipo_arg == "assegnazione" else "argomento"
+                item_key = build_item_key(user_hash, category_name, a)
+                item_uuid = build_item_uuid(item_key)
+
+                if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                    continue
+                if is_item_too_old(a.get("data", "")):
+                    mark_notification_sent(user_hash, item_uuid, category_name, item_key, "Archived old assignment")
+                    current_sent_keys.add(item_key)
+                    continue
+                if a_key in old_argomenti_set:
+                    mark_notification_sent(user_hash, item_uuid, category_name, item_key, "Already in old snapshot")
+                    current_sent_keys.add(item_key)
+                    continue
+
+                materia = safe_str(a.get("materia"), "Materia")
+                data_str = safe_str(a.get("data"))
+                contenuto = safe_str(a.get("contenuto"))
+                docente = safe_str(a.get("docente"))
+
+                if tipo_arg == "assegnazione":
+                    title = f"Nuovo Compito: {materia}"
+                    message = f"Per il {data_str}: {contenuto}" if data_str else f"Compito: {contenuto}"
+                    item_type = "compito"
+                    should_send = _allow_cat("compiti")
+                else:
+                    title = f"Nuovo Argomento: {materia}"
+                    doc_txt = f" - Prof. {docente}" if docente else ""
+                    message = f"({data_str}): {contenuto}{doc_txt}" if data_str else f"{contenuto}{doc_txt}"
+                    item_type = "argomento"
+                    should_send = _allow_cat("argomenti")
+
+                if should_send:
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "compiti", "materia": materia},
+                        idempotency_key=item_uuid,
+                        collapse_id=f"{user_hash}_{item_type}"
+                    )
+                    notifications_count += 1
+
+                mark_notification_sent(user_hash, item_uuid, item_type, item_key, title)
+                current_sent_keys.add(item_key)
+                notified_items.append({
+                    "type": item_type,
+                    "user_hash": user_hash,
+                    "materia": materia,
+                    "data": data_str,
+                    "sent": should_send
+                })
+
+            # 3. Diffing Agenda
+            old_agenda = old_data.get("agenda") or []
+            old_agenda_set = {
+                (
+                    ag.get("data", ""),
+                    ag.get("titolo", ""),
+                    ag.get("tipo", ""),
+                    ag.get("docente", "")
+                )
+                for ag in old_agenda if isinstance(ag, dict)
+            }
+
+            for ag in (fresh_data.get("agenda") or []):
+                if not isinstance(ag, dict):
+                    continue
+                ag_key = (
+                    ag.get("data", ""),
+                    ag.get("titolo", ""),
+                    ag.get("tipo", ""),
+                    ag.get("docente", "")
+                )
+                item_key = build_item_key(user_hash, "agenda", ag)
+                item_uuid = build_item_uuid(item_key)
+
+                if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                    continue
+                if is_item_too_old(ag.get("data", "")):
+                    mark_notification_sent(user_hash, item_uuid, "agenda", item_key, "Archived old agenda")
+                    current_sent_keys.add(item_key)
+                    continue
+                if ag_key in old_agenda_set:
+                    mark_notification_sent(user_hash, item_uuid, "agenda", item_key, "Already in old snapshot")
+                    current_sent_keys.add(item_key)
+                    continue
+
+                data_ag = safe_str(ag.get("data"))
+                titolo_ag = safe_str(ag.get("titolo"), "Nuovo Evento")
+                orario_ag = safe_str(ag.get("orario"))
+                docente_ag = safe_str(ag.get("docente"))
+
+                title = f"Agenda: {titolo_ag}"
+                dettagli = []
+                if data_ag:
+                    dettagli.append(f"Data: {data_ag}")
+                if orario_ag:
+                    dettagli.append(f"Ore {orario_ag}")
+                if docente_ag:
+                    dettagli.append(f"Prof. {docente_ag}")
+                message = " | ".join(dettagli) if dettagli else titolo_ag
+
+                allow_agenda = _allow_cat("agenda")
+                if allow_agenda:
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "agenda", "data": data_ag},
+                        idempotency_key=item_uuid,
+                        collapse_id=f"{user_hash}_agenda"
+                    )
+                    notifications_count += 1
+
+                mark_notification_sent(user_hash, item_uuid, "agenda", item_key, title)
+                current_sent_keys.add(item_key)
+                notified_items.append({
+                    "type": "agenda",
+                    "user_hash": user_hash,
+                    "titolo": titolo_ag,
+                    "data": data_ag,
+                    "sent": allow_agenda
+                })
+
+            # 4. Diffing Notizie & Comunicazioni
+            old_notizie = old_data.get("notizie") or []
+            old_notizie_set = {
+                (
+                    n.get("id_tread") or n.get("oggetto", ""),
+                    n.get("mittente", ""),
+                    n.get("data", "")
+                )
+                for n in old_notizie if isinstance(n, dict)
+            }
+
+            for n in (fresh_data.get("notizie") or []):
+                if not isinstance(n, dict):
+                    continue
+                n_key = (
+                    n.get("id_tread") or n.get("oggetto", ""),
+                    n.get("mittente", ""),
+                    n.get("data", "")
+                )
+                item_key = build_item_key(user_hash, "notizia", n)
+                item_uuid = build_item_uuid(item_key)
+
+                if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                    continue
+                if is_item_too_old(n.get("data", "")):
+                    mark_notification_sent(user_hash, item_uuid, "notizia", item_key, "Archived old notice")
+                    current_sent_keys.add(item_key)
+                    continue
+                if n_key in old_notizie_set:
+                    mark_notification_sent(user_hash, item_uuid, "notizia", item_key, "Already in old snapshot")
+                    current_sent_keys.add(item_key)
+                    continue
+
+                mittente = safe_str(n.get("mittente"), "Scuola")
+                oggetto = safe_str(n.get("oggetto"), "Nuova Comunicazione")
+                data_notizia = safe_str(n.get("data"))
+
+                title = f"Comunicazione: {mittente}"
+                message = f"{oggetto}" + (f" ({data_notizia})" if data_notizia else "")
+
+                allow_notizie = _allow_cat("notizie")
+                if allow_notizie:
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")},
+                        idempotency_key=item_uuid,
+                        collapse_id=f"{user_hash}_notizia"
+                    )
+                    notifications_count += 1
+
+                mark_notification_sent(user_hash, item_uuid, "notizia", item_key, title)
+                current_sent_keys.add(item_key)
+                notified_items.append({
+                    "type": "notizia",
+                    "user_hash": user_hash,
+                    "mittente": mittente,
+                    "oggetto": oggetto,
+                    "sent": allow_notizie
+                })
+
+            # 5. Diffing Assenze & Ritardi
+            old_assenze = old_data.get("assenze") or []
+            old_assenze_set = {
+                (
+                    ass.get("data", ""),
+                    ass.get("tipo", ""),
+                    ass.get("descrizione", "")
+                )
+                for ass in old_assenze if isinstance(ass, dict)
+            }
+
+            for ass in (fresh_data.get("assenze") or []):
+                if not isinstance(ass, dict):
+                    continue
+                ass_key = (
+                    ass.get("data", ""),
+                    ass.get("tipo", ""),
+                    ass.get("descrizione", "")
+                )
+                item_key = build_item_key(user_hash, "assenza", ass)
+                item_uuid = build_item_uuid(item_key)
+
+                if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                    continue
+                if is_item_too_old(ass.get("data", "")):
+                    mark_notification_sent(user_hash, item_uuid, "assenza", item_key, "Archived old absence")
+                    current_sent_keys.add(item_key)
+                    continue
+                if ass_key in old_assenze_set:
+                    mark_notification_sent(user_hash, item_uuid, "assenza", item_key, "Already in old snapshot")
+                    current_sent_keys.add(item_key)
+                    continue
+
+                tipo_ass = safe_str(ass.get("tipo"), "Assenza")
+                data_ass = safe_str(ass.get("data"))
+                desc_ass = safe_str(ass.get("descrizione"))
+                giustificata = ass.get("giustificata", False)
+
+                title = f"Registro: {tipo_ass}"
+                giust_txt = " • Giustificata" if giustificata else " • Da giustificare"
+                dett_txt = f" ({desc_ass})" if desc_ass else ""
+                message = f"Registrata {tipo_ass} il {data_ass}{dett_txt}{giust_txt}"
+
+                allow_assenze = _allow_cat("assenze")
+                if allow_assenze:
+                    send_push_notification(
+                        user_hash,
+                        title,
+                        message,
+                        data_payload={"view": "assenze"},
+                        idempotency_key=item_uuid,
+                        collapse_id=f"{user_hash}_assenza"
+                    )
+                    notifications_count += 1
+
+                mark_notification_sent(user_hash, item_uuid, "assenza", item_key, title)
+                current_sent_keys.add(item_key)
+                notified_items.append({
+                    "type": "assenza",
+                    "user_hash": user_hash,
+                    "tipo": tipo_ass,
+                    "data": data_ass,
+                    "sent": allow_assenze
+                })
+
+            # 6. Diffing Note Disciplinari
+            old_note = old_data.get("note") or []
+            old_note_set = {
+                safe_str(nt.get("contenuto"))
+                for nt in old_note if isinstance(nt, dict)
+            }
+
+            for nt in (fresh_data.get("note") or []):
+                if not isinstance(nt, dict):
+                    continue
+                testo_nota = safe_str(nt.get("contenuto"))
+                item_key = build_item_key(user_hash, "nota", nt)
+                item_uuid = build_item_uuid(item_key)
+
+                if is_notification_already_sent(user_hash, item_key, current_sent_keys):
+                    continue
+                if testo_nota in old_note_set:
+                    mark_notification_sent(user_hash, item_uuid, "nota", item_key, "Already in old snapshot")
+                    current_sent_keys.add(item_key)
+                    continue
+
+                if testo_nota:
+                    title = "Nuova Nota Disciplinare"
+                    message = testo_nota[:120] + ("..." if len(testo_nota) > 120 else "")
+
+                    allow_note = _allow_cat("note")
+                    if allow_note:
+                        send_push_notification(
+                            user_hash,
+                            title,
+                            message,
+                            data_payload={"view": "note"},
+                            idempotency_key=item_uuid,
+                            collapse_id=f"{user_hash}_nota"
+                        )
+                        notifications_count += 1
+
+                    mark_notification_sent(user_hash, item_uuid, "nota", item_key, title)
+                    current_sent_keys.add(item_key)
+                    notified_items.append({
+                        "type": "nota",
+                        "user_hash": user_hash,
+                        "testo": testo_nota,
+                        "sent": allow_note
+                    })
+
+            # Aggiornamento cache e database con il nuovo snapshot autorevole e la lista _sent_keys
+            # (scrive su Firestore SOLO se i contenuti reali o _sent_keys sono effettivamente cambiati)
+            reconciled_cron = merge_student_data(old_data, fresh_data)
+            reconciled_cron["_sent_keys"] = sorted(current_sent_keys)
+            save_user_data(user_hash, reconciled_cron, prev_data=old_data)
+            GLOBAL_CACHE[username] = reconciled_cron
+
+        except Exception as ex:
+            app.logger.error(f"[CRON] Eccezione controllo aggiornamenti per {username}: {ex}")
+            errors.append(f"Errore per {username}: {str(ex)}")
+
+    return {
+        "success": True,
+        "checked": checked_count,
+        "skipped_users": skipped_users,
+        "notifications_sent": notifications_count,
+        "notified_items": notified_items,
+        "errors": errors,
+    }
+
+
 @app.route("/api/cron/check-updates", methods=["GET", "POST"])
 def cron_check_updates():
     """
@@ -1869,560 +2528,33 @@ def cron_check_updates():
             if x_cron_key != cron_secret and not bearer_match and query_key != cron_secret:
                 return jsonify({"error": "Unauthorized"}), 401
 
-        users_to_check = []
         req_json = request.get_json(silent=True) or {}
-        
-        # 1. Lettura da JSON body (se presente)
+        force_flag = (
+            str(request.args.get("force", "")).strip().lower() in ("1", "true", "yes")
+            or bool(isinstance(req_json, dict) and req_json.get("force"))
+        )
+
+        users_override: list[tuple[str, str]] = []
         if isinstance(req_json, dict):
             if req_json.get("username") and req_json.get("password"):
-                users_to_check.append((req_json["username"].strip(), req_json["password"]))
+                users_override.append((req_json["username"].strip(), req_json["password"]))
             elif req_json.get("users"):
                 for u in req_json.get("users", []):
                     if isinstance(u, dict) and u.get("username") and u.get("password"):
-                        users_to_check.append((u["username"].strip(), u["password"]))
+                        users_override.append((u["username"].strip(), u["password"]))
 
-        # 2. Lettura da query params (se presente via GET)
-        if not users_to_check:
+        if not users_override:
             q_user = request.args.get("username", "").strip()
             q_pass = request.args.get("password", "")
             if q_user and q_pass:
-                users_to_check.append((q_user, q_pass))
-
-        # 3. Fallback: lettura degli utenti registrati su Cloud Firestore (primario) o SQLite
-        if not users_to_check:
-            seen_u = set()
-            for u_fb, p_fb in fs_list_subscribers():
-                if u_fb not in seen_u:
-                    seen_u.add(u_fb)
-                    users_to_check.append((u_fb, p_fb))
-            if not is_firebase_enabled():
-                try:
-                    with get_db() as conn:
-                        rows = conn.execute("SELECT username, password FROM push_subscribers").fetchall()
-                        for r in rows:
-                            if r["username"] and r["password"] and r["username"] not in seen_u:
-                                seen_u.add(r["username"])
-                                users_to_check.append((r["username"], r["password"]))
-                except Exception as e:
-                    app.logger.error(f"[CRON] Errore recupero push_subscribers: {e}")
-
-        if not users_to_check:
-            return jsonify({
-                "success": True,
-                "message": "Nessun utente da verificare",
-                "checked": 0,
-                "notifications_sent": 0,
-                "notified_items": []
-            })
-
-        checked_count = 0
-        notifications_count = 0
-        notified_items = []
-        errors = []
-
-        for username, password in users_to_check:
-            user_hash = hashlib.sha256(username.encode()).hexdigest()[:20]
-            if not is_admin_owner_hash(user_hash) and fs_get_active_ban(user_hash):
-                continue
-            try:
-                api = MastercomAPI(username, password)
-                if not api.login():
-                    app.logger.warning(f"[CRON] Login fallito su Mastercom per {username} ({user_hash})")
-                    errors.append(f"Login fallito per {username}")
-                    continue
-
-                fresh_data = fetch_data_sequential(api)
-                now = time.time()
-                fresh_data["timestamp"] = now
-                fresh_data["last_sync"] = now
-                checked_count += 1
-
-                old_data, _ = get_cached_user_data(user_hash)
-
-                # Set di chiavi già notificate o viste in precedenza (incluse in _sent_keys nello snapshot)
-                old_sent_keys = set(old_data.get("_sent_keys", [])) if (old_data and isinstance(old_data, dict)) else set()
-                if not is_firebase_enabled():
-                    try:
-                        with get_db() as conn:
-                            rows = conn.execute("SELECT item_key FROM sent_notifications WHERE user_hash = ?", (user_hash,)).fetchall()
-                            for r in rows:
-                                old_sent_keys.add(r[0])
-                    except Exception:
-                        pass
-
-                current_sent_keys = set(old_sent_keys)
-
-                # Se old_data non esiste (primo snapshot dello studente), memorizziamo senza spammare
-                if not old_data:
-                    for cat in ("voti", "argomenti", "agenda", "notizie", "assenze", "note"):
-                        for itm in (fresh_data.get(cat) or []):
-                            if isinstance(itm, dict):
-                                c_type = get_item_category(cat, itm)
-                                k = build_item_key(user_hash, c_type, itm)
-                                if k:
-                                    current_sent_keys.add(k)
-                                    mark_notification_sent(user_hash, build_item_uuid(k), c_type, k, "Historical seed")
-                    reconciled_seed = merge_student_data(None, fresh_data)
-                    reconciled_seed["_sent_keys"] = sorted(current_sent_keys)
-                    save_user_data(user_hash, reconciled_seed, prev_data=None)
-                    GLOBAL_CACHE[username] = reconciled_seed
-                    continue
-
-                # Preferenze notifiche studente caricate LAZY solo se viene effettivamente rilevata una novità
-                _lazy_prefs = None
-
-                def _allow_cat(pref_key: str) -> bool:
-                    nonlocal _lazy_prefs
-                    if _lazy_prefs is None:
-                        _lazy_prefs = get_user_notify_prefs(user_hash)
-                    return bool(_lazy_prefs.get("all", True) and _lazy_prefs.get(pref_key, True))
-
-                # 1. Diffing Voti
-                old_voti = old_data.get("voti") or []
-                old_voti_set = {
-                    (
-                        v.get("materia", ""),
-                        v.get("data", ""),
-                        str(v.get("voto", "")),
-                        v.get("descrizione", "")
-                    )
-                    for v in old_voti if isinstance(v, dict)
-                }
-
-                new_voti = fresh_data.get("voti") or []
-                for v in new_voti:
-                    if not isinstance(v, dict):
-                        continue
-                    v_key = (
-                        v.get("materia", ""),
-                        v.get("data", ""),
-                        str(v.get("voto", "")),
-                        v.get("descrizione", "")
-                    )
-                    item_key = build_item_key(user_hash, "voto", v)
-                    item_uuid = build_item_uuid(item_key)
-
-                    # Se già notificato in passato, NON rimandare mai più
-                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
-                        continue
-
-                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
-                    if is_item_too_old(v.get("data", "")):
-                        mark_notification_sent(user_hash, item_uuid, "voto", item_key, "Archived old vote")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    # Se era già presente nel vecchio snapshot, è storico: archivialo
-                    if v_key in old_voti_set:
-                        mark_notification_sent(user_hash, item_uuid, "voto", item_key, "Already in old snapshot")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    if v_key not in old_voti_set:
-                        materia = safe_str(v.get("materia"), "Materia")
-                        voto_val = safe_str(v.get("voto"))
-                        desc = safe_str(v.get("descrizione"))
-                        title = f"Nuovo Voto - {materia}"
-                        message = f"Hai ricevuto {voto_val} in {materia}" + (f" ({desc})" if desc else "")
-                        
-                        allow_voti = _allow_cat("voti")
-                        if allow_voti:
-                            send_push_notification(
-                                user_hash,
-                                title,
-                                message,
-                                data_payload={"view": "voti", "materia": materia},
-                                idempotency_key=item_uuid,
-                                collapse_id=f"{user_hash}_voto"
-                            )
-                            notifications_count += 1
-                        
-                        mark_notification_sent(user_hash, item_uuid, "voto", item_key, title)
-                        current_sent_keys.add(item_key)
-
-                        notified_items.append({
-                            "type": "voto",
-                            "user_hash": user_hash,
-                            "materia": materia,
-                            "voto": voto_val,
-                            "sent": allow_voti
-                        })
-
-                # 2. Diffing Compiti & Argomenti
-                old_argomenti = old_data.get("argomenti") or []
-                old_argomenti_set = {
-                    (
-                        a.get("materia", ""),
-                        a.get("data", ""),
-                        a.get("contenuto", ""),
-                        a.get("tipo", "")
-                    )
-                    for a in old_argomenti if isinstance(a, dict)
-                }
-
-                new_argomenti = fresh_data.get("argomenti") or []
-                for a in new_argomenti:
-                    if not isinstance(a, dict):
-                        continue
-                    tipo_arg = a.get("tipo", "argomento")
-                    a_key = (
-                        a.get("materia", ""),
-                        a.get("data", ""),
-                        a.get("contenuto", ""),
-                        tipo_arg
-                    )
-                    category_name = "compito" if tipo_arg == "assegnazione" else "argomento"
-                    item_key = build_item_key(user_hash, category_name, a)
-                    item_uuid = build_item_uuid(item_key)
-
-                    # Se già notificato in passato, NON rimandare mai più
-                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
-                        continue
-
-                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
-                    if is_item_too_old(a.get("data", "")):
-                        mark_notification_sent(user_hash, item_uuid, category_name, item_key, "Archived old assignment")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    # Se era già presente nel vecchio snapshot, è storico: archivialo
-                    if a_key in old_argomenti_set:
-                        mark_notification_sent(user_hash, item_uuid, category_name, item_key, "Already in old snapshot")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    if a_key not in old_argomenti_set:
-                        materia = safe_str(a.get("materia"), "Materia")
-                        data_str = safe_str(a.get("data"))
-                        contenuto = safe_str(a.get("contenuto"))
-                        docente = safe_str(a.get("docente"))
-
-                        if tipo_arg == "assegnazione":
-                            title = f"Nuovo Compito: {materia}"
-                            message = f"Per il {data_str}: {contenuto}" if data_str else f"Compito: {contenuto}"
-                            item_type = "compito"
-                            should_send = _allow_cat("compiti")
-                        else:
-                            title = f"Nuovo Argomento: {materia}"
-                            doc_txt = f" - Prof. {docente}" if docente else ""
-                            message = f"({data_str}): {contenuto}{doc_txt}" if data_str else f"{contenuto}{doc_txt}"
-                            item_type = "argomento"
-                            should_send = _allow_cat("argomenti")
-
-                        if should_send:
-                            send_push_notification(
-                                user_hash,
-                                title,
-                                message,
-                                data_payload={"view": "compiti", "materia": materia},
-                                idempotency_key=item_uuid,
-                                collapse_id=f"{user_hash}_{item_type}"
-                            )
-                            notifications_count += 1
-
-                        mark_notification_sent(user_hash, item_uuid, item_type, item_key, title)
-                        current_sent_keys.add(item_key)
-
-                        notified_items.append({
-                            "type": item_type,
-                            "user_hash": user_hash,
-                            "materia": materia,
-                            "data": data_str,
-                            "sent": should_send
-                        })
-
-                # 3. Diffing Agenda
-                old_agenda = old_data.get("agenda") or []
-                old_agenda_set = {
-                    (
-                        ag.get("data", ""),
-                        ag.get("titolo", ""),
-                        ag.get("tipo", ""),
-                        ag.get("docente", "")
-                    )
-                    for ag in old_agenda if isinstance(ag, dict)
-                }
-
-                new_agenda = fresh_data.get("agenda") or []
-                for ag in new_agenda:
-                    if not isinstance(ag, dict):
-                        continue
-                    ag_key = (
-                        ag.get("data", ""),
-                        ag.get("titolo", ""),
-                        ag.get("tipo", ""),
-                        ag.get("docente", "")
-                    )
-                    item_key = build_item_key(user_hash, "agenda", ag)
-                    item_uuid = build_item_uuid(item_key)
-
-                    # Se già notificato in passato, NON rimandare mai più
-                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
-                        continue
-
-                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
-                    if is_item_too_old(ag.get("data", "")):
-                        mark_notification_sent(user_hash, item_uuid, "agenda", item_key, "Archived old agenda")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    # Se era già presente nel vecchio snapshot, è storico: archivialo
-                    if ag_key in old_agenda_set:
-                        mark_notification_sent(user_hash, item_uuid, "agenda", item_key, "Already in old snapshot")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    if ag_key not in old_agenda_set:
-                        data_ag = safe_str(ag.get("data"))
-                        titolo_ag = safe_str(ag.get("titolo"), "Nuovo Evento")
-                        orario_ag = safe_str(ag.get("orario"))
-                        docente_ag = safe_str(ag.get("docente"))
-
-                        title = f"Agenda: {titolo_ag}"
-                        dettagli = []
-                        if data_ag:
-                            dettagli.append(f"Data: {data_ag}")
-                        if orario_ag:
-                            dettagli.append(f"Ore {orario_ag}")
-                        if docente_ag:
-                            dettagli.append(f"Prof. {docente_ag}")
-                        message = " | ".join(dettagli) if dettagli else titolo_ag
-
-                        allow_agenda = _allow_cat("agenda")
-                        if allow_agenda:
-                            send_push_notification(
-                                user_hash,
-                                title,
-                                message,
-                                data_payload={"view": "agenda", "data": data_ag},
-                                idempotency_key=item_uuid,
-                                collapse_id=f"{user_hash}_agenda"
-                            )
-                            notifications_count += 1
-
-                        mark_notification_sent(user_hash, item_uuid, "agenda", item_key, title)
-                        current_sent_keys.add(item_key)
-
-                        notified_items.append({
-                            "type": "agenda",
-                            "user_hash": user_hash,
-                            "titolo": titolo_ag,
-                            "data": data_ag,
-                            "sent": allow_agenda
-                        })
-
-                # 4. Diffing Notizie & Comunicazioni
-                old_notizie = old_data.get("notizie") or []
-                old_notizie_set = {
-                    (
-                        n.get("id_tread") or n.get("oggetto", ""),
-                        n.get("mittente", ""),
-                        n.get("data", "")
-                    )
-                    for n in old_notizie if isinstance(n, dict)
-                }
-
-                new_notizie = fresh_data.get("notizie") or []
-                for n in new_notizie:
-                    if not isinstance(n, dict):
-                        continue
-                    n_key = (
-                        n.get("id_tread") or n.get("oggetto", ""),
-                        n.get("mittente", ""),
-                        n.get("data", "")
-                    )
-                    item_key = build_item_key(user_hash, "notizia", n)
-                    item_uuid = build_item_uuid(item_key)
-
-                    # Se già notificato in passato, NON rimandare mai più
-                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
-                        continue
-
-                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
-                    if is_item_too_old(n.get("data", "")):
-                        mark_notification_sent(user_hash, item_uuid, "notizia", item_key, "Archived old notice")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    # Se era già presente nel vecchio snapshot, è storico: archivialo
-                    if n_key in old_notizie_set:
-                        mark_notification_sent(user_hash, item_uuid, "notizia", item_key, "Already in old snapshot")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    if n_key not in old_notizie_set:
-                        mittente = safe_str(n.get("mittente"), "Scuola")
-                        oggetto = safe_str(n.get("oggetto"), "Nuova Comunicazione")
-                        data_notizia = safe_str(n.get("data"))
-
-                        title = f"Comunicazione: {mittente}"
-                        message = f"{oggetto}" + (f" ({data_notizia})" if data_notizia else "")
-
-                        allow_notizie = _allow_cat("notizie")
-                        if allow_notizie:
-                            send_push_notification(
-                                user_hash,
-                                title,
-                                message,
-                                data_payload={"view": "notizie", "id_tread": n.get("id_tread", "")},
-                                idempotency_key=item_uuid,
-                                collapse_id=f"{user_hash}_notizia"
-                            )
-                            notifications_count += 1
-
-                        mark_notification_sent(user_hash, item_uuid, "notizia", item_key, title)
-                        current_sent_keys.add(item_key)
-
-                        notified_items.append({
-                            "type": "notizia",
-                            "user_hash": user_hash,
-                            "mittente": mittente,
-                            "oggetto": oggetto,
-                            "sent": allow_notizie
-                        })
-
-                # 5. Diffing Assenze & Ritardi
-                old_assenze = old_data.get("assenze") or []
-                old_assenze_set = {
-                    (
-                        ass.get("data", ""),
-                        ass.get("tipo", ""),
-                        ass.get("descrizione", "")
-                    )
-                    for ass in old_assenze if isinstance(ass, dict)
-                }
-
-                new_assenze = fresh_data.get("assenze") or []
-                for ass in new_assenze:
-                    if not isinstance(ass, dict):
-                        continue
-                    ass_key = (
-                        ass.get("data", ""),
-                        ass.get("tipo", ""),
-                        ass.get("descrizione", "")
-                    )
-                    item_key = build_item_key(user_hash, "assenza", ass)
-                    item_uuid = build_item_uuid(item_key)
-
-                    # Se già notificato in passato, NON rimandare mai più
-                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
-                        continue
-
-                    # Se la data è vecchia (> 14 giorni), archivia senza inviare push
-                    if is_item_too_old(ass.get("data", "")):
-                        mark_notification_sent(user_hash, item_uuid, "assenza", item_key, "Archived old absence")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    # Se era già presente nel vecchio snapshot, è storico: archivialo
-                    if ass_key in old_assenze_set:
-                        mark_notification_sent(user_hash, item_uuid, "assenza", item_key, "Already in old snapshot")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    if ass_key not in old_assenze_set:
-                        tipo_ass = safe_str(ass.get("tipo"), "Assenza")
-                        data_ass = safe_str(ass.get("data"))
-                        desc_ass = safe_str(ass.get("descrizione"))
-                        giustificata = ass.get("giustificata", False)
-
-                        title = f"Registro: {tipo_ass}"
-                        giust_txt = " • Giustificata" if giustificata else " • Da giustificare"
-                        dett_txt = f" ({desc_ass})" if desc_ass else ""
-                        message = f"Registrata {tipo_ass} il {data_ass}{dett_txt}{giust_txt}"
-
-                        allow_assenze = _allow_cat("assenze")
-                        if allow_assenze:
-                            send_push_notification(
-                                user_hash,
-                                title,
-                                message,
-                                data_payload={"view": "assenze"},
-                                idempotency_key=item_uuid,
-                                collapse_id=f"{user_hash}_assenza"
-                            )
-                            notifications_count += 1
-
-                        mark_notification_sent(user_hash, item_uuid, "assenza", item_key, title)
-                        current_sent_keys.add(item_key)
-
-                        notified_items.append({
-                            "type": "assenza",
-                            "user_hash": user_hash,
-                            "tipo": tipo_ass,
-                            "data": data_ass,
-                            "sent": allow_assenze
-                        })
-
-                # 6. Diffing Note Disciplinari
-                old_note = old_data.get("note") or []
-                old_note_set = {
-                    safe_str(nt.get("contenuto"))
-                    for nt in old_note if isinstance(nt, dict)
-                }
-
-                new_note = fresh_data.get("note") or []
-                for nt in new_note:
-                    if not isinstance(nt, dict):
-                        continue
-                    testo_nota = safe_str(nt.get("contenuto"))
-                    item_key = build_item_key(user_hash, "nota", nt)
-                    item_uuid = build_item_uuid(item_key)
-
-                    # Se già notificato in passato, NON rimandare mai più
-                    if is_notification_already_sent(user_hash, item_key, current_sent_keys):
-                        continue
-
-                    # Se era già presente nel vecchio snapshot, è storico: archivialo
-                    if testo_nota in old_note_set:
-                        mark_notification_sent(user_hash, item_uuid, "nota", item_key, "Already in old snapshot")
-                        current_sent_keys.add(item_key)
-                        continue
-
-                    if testo_nota and testo_nota not in old_note_set:
-                        title = "Nuova Nota Disciplinare"
-                        message = testo_nota[:120] + ("..." if len(testo_nota) > 120 else "")
-
-                        allow_note = _allow_cat("note")
-                        if allow_note:
-                            send_push_notification(
-                                user_hash,
-                                title,
-                                message,
-                                data_payload={"view": "note"},
-                                idempotency_key=item_uuid,
-                                collapse_id=f"{user_hash}_nota"
-                            )
-                            notifications_count += 1
-
-                        mark_notification_sent(user_hash, item_uuid, "nota", item_key, title)
-                        current_sent_keys.add(item_key)
-
-                        notified_items.append({
-                            "type": "nota",
-                            "user_hash": user_hash,
-                            "testo": testo_nota,
-                            "sent": allow_note
-                        })
-
-                # Aggiornamento cache e database con il nuovo snapshot autorevole e la lista _sent_keys
-                # (scrive su Firestore SOLO se i contenuti reali o _sent_keys sono effettivamente cambiati)
-                reconciled_cron = merge_student_data(old_data, fresh_data)
-                reconciled_cron["_sent_keys"] = sorted(current_sent_keys)
-                save_user_data(user_hash, reconciled_cron, prev_data=old_data)
-                GLOBAL_CACHE[username] = reconciled_cron
-
-            except Exception as ex:
-                app.logger.error(f"[CRON] Eccezione controllo aggiornamenti per {username}: {ex}")
-                errors.append(f"Errore per {username}: {str(ex)}")
-
-        return jsonify({
-            "success": True,
-            "checked": checked_count,
-            "notifications_sent": notifications_count,
-            "notified_items": notified_items,
-            "errors": errors
-        })
+                users_override.append((q_user, q_pass))
+
+        result = run_push_updates_check(
+            users_override=users_override or None,
+            force=force_flag,
+            respect_quiet_hours=not bool(users_override),
+        )
+        return jsonify(result)
 
     except Exception as global_ex:
         app.logger.error(f"[CRON GLOBAL ERROR] {global_ex}")
@@ -2808,21 +2940,21 @@ def generate_share_code():
         hide_assenze=hide_assenze,
     )
 
-    try:
-        with get_db() as conn:
-            conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
-            conn.execute(
-                "INSERT INTO share_codes (code, user_hash, data_json, created_at) VALUES (?, ?, ?, ?)",
-                (new_code, u_hash, json.dumps({
-                    "user_hash": u_hash,
-                    "hide_assenze": hide_assenze,
-                    "expires_at": expires_at,
-                    "stats": stored_bundle,
-                }, ensure_ascii=False), time.time())
-            )
-            conn.commit()
-    except Exception as e:
-        if not saved_fb:
+    if not saved_fb and not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
+                conn.execute(
+                    "INSERT INTO share_codes (code, user_hash, data_json, created_at) VALUES (?, ?, ?, ?)",
+                    (new_code, u_hash, json.dumps({
+                        "user_hash": u_hash,
+                        "hide_assenze": hide_assenze,
+                        "expires_at": expires_at,
+                        "stats": stored_bundle,
+                    }, ensure_ascii=False), time.time())
+                )
+                conn.commit()
+        except Exception as e:
             app.logger.error(f"Errore salvataggio fallback share_code: {e}")
 
     SHARE_DB[new_code] = {
@@ -2849,15 +2981,16 @@ def revoke_share_code():
     old_code = fs_revoke_share_code(u_hash)
     if old_code:
         SHARE_DB.pop(old_code, None)
-    try:
-        with get_db() as conn:
-            rows = conn.execute("SELECT code FROM share_codes WHERE user_hash = ?", (u_hash,)).fetchall()
-            for r in rows:
-                SHARE_DB.pop(r[0], None)
-            conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
-            conn.commit()
-    except Exception:
-        pass
+    if not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                rows = conn.execute("SELECT code FROM share_codes WHERE user_hash = ?", (u_hash,)).fetchall()
+                for r in rows:
+                    SHARE_DB.pop(r[0], None)
+                conn.execute("DELETE FROM share_codes WHERE user_hash = ?", (u_hash,))
+                conn.commit()
+        except Exception:
+            pass
     return jsonify({"success": True})
 
 
@@ -3344,20 +3477,20 @@ def leaderboard_submit():
     # Hash anonimizzato del codice studente come chiave univoca
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
 
-    fs_upsert_leaderboard(user_hash, display_name, media)
-    try:
-        with get_db() as conn:
-            conn.execute("""
-                INSERT INTO leaderboard (user_hash, display_name, media)
-                VALUES (?, ?, ?)
-                ON CONFLICT(user_hash) DO UPDATE SET
-                    display_name = excluded.display_name,
-                    media = excluded.media,
-                    submitted_at = datetime('now','localtime')
-            """, (user_hash, display_name, media))
-            conn.commit()
-    except Exception as e:
-        app.logger.warning(f"Errore salvataggio SQLite leaderboard: {e}")
+    if not fs_upsert_leaderboard(user_hash, display_name, media) and not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                conn.execute("""
+                    INSERT INTO leaderboard (user_hash, display_name, media)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(user_hash) DO UPDATE SET
+                        display_name = excluded.display_name,
+                        media = excluded.media,
+                        submitted_at = datetime('now','localtime')
+                """, (user_hash, display_name, media))
+                conn.commit()
+        except Exception as e:
+            app.logger.warning(f"Errore salvataggio SQLite leaderboard: {e}")
 
     return jsonify({"success": True})
 
@@ -3408,13 +3541,13 @@ def leaderboard_opt_out():
         return jsonify({"error": "Non autorizzato"}), 401
 
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
-    fs_delete_leaderboard(user_hash)
-    try:
-        with get_db() as conn:
-            conn.execute("DELETE FROM leaderboard WHERE user_hash = ?", (user_hash,))
-            conn.commit()
-    except Exception:
-        pass
+    if not fs_delete_leaderboard(user_hash) and not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                conn.execute("DELETE FROM leaderboard WHERE user_hash = ?", (user_hash,))
+                conn.commit()
+        except Exception:
+            pass
 
     return jsonify({"success": True})
 
@@ -3447,19 +3580,19 @@ def leaderboard_consent_post():
     if consent not in ('yes', 'no'):
         return jsonify({"error": "Valore non valido"}), 400
     user_hash = hashlib.sha256(session['user'].encode()).hexdigest()[:20]
-    fs_set_lb_consent(user_hash, consent)
-    try:
-        with get_db() as conn:
-            conn.execute("""
-                INSERT INTO user_prefs (user_hash, lb_consent)
-                VALUES (?, ?)
-                ON CONFLICT(user_hash) DO UPDATE SET
-                    lb_consent = excluded.lb_consent,
-                    updated_at = datetime('now','localtime')
-            """, (user_hash, consent))
-            conn.commit()
-    except Exception:
-        pass
+    if not fs_set_lb_consent(user_hash, consent) and not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                conn.execute("""
+                    INSERT INTO user_prefs (user_hash, lb_consent)
+                    VALUES (?, ?)
+                    ON CONFLICT(user_hash) DO UPDATE SET
+                        lb_consent = excluded.lb_consent,
+                        updated_at = datetime('now','localtime')
+                """, (user_hash, consent))
+                conn.commit()
+        except Exception:
+            pass
     return jsonify({"success": True})
 
 
@@ -3635,44 +3768,44 @@ def get_or_create_calendar_token(user_hash: str) -> str:
     fb_tok = fs_get_calendar_token(user_hash)
     if fb_tok:
         return fb_tok
-    try:
-        with get_db() as conn:
-            row = conn.execute("SELECT feed_token FROM calendar_tokens WHERE user_hash = ?", (user_hash,)).fetchone()
-            if row and row["feed_token"]:
-                fs_save_calendar_token(user_hash, row["feed_token"])
-                return row["feed_token"]
-    except Exception as e:
-        app.logger.error(f"Errore lettura calendar_token per {user_hash}: {e}")
+    if not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                row = conn.execute("SELECT feed_token FROM calendar_tokens WHERE user_hash = ?", (user_hash,)).fetchone()
+                if row and row["feed_token"]:
+                    return row["feed_token"]
+        except Exception as e:
+            app.logger.error(f"Errore lettura calendar_token per {user_hash}: {e}")
 
     new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
-    fs_save_calendar_token(user_hash, new_token)
-    try:
-        with get_db() as conn:
-            conn.execute("""
-                INSERT INTO calendar_tokens (user_hash, feed_token)
-                VALUES (?, ?)
-                ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
-            """, (user_hash, new_token))
-            conn.commit()
-    except Exception as e:
-        app.logger.error(f"Errore salvataggio SQLite calendar_token per {user_hash}: {e}")
+    if not fs_save_calendar_token(user_hash, new_token) and not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                conn.execute("""
+                    INSERT INTO calendar_tokens (user_hash, feed_token)
+                    VALUES (?, ?)
+                    ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
+                """, (user_hash, new_token))
+                conn.commit()
+        except Exception as e:
+            app.logger.error(f"Errore salvataggio SQLite calendar_token per {user_hash}: {e}")
     return new_token
 
 def reset_calendar_token(user_hash: str) -> str:
     if not user_hash:
         return ""
     new_token = hashlib.sha256(f"{user_hash}_{time.time()}_{random.random()}".encode('utf-8')).hexdigest()[:32]
-    fs_save_calendar_token(user_hash, new_token)
-    try:
-        with get_db() as conn:
-            conn.execute("""
-                INSERT INTO calendar_tokens (user_hash, feed_token)
-                VALUES (?, ?)
-                ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
-            """, (user_hash, new_token))
-            conn.commit()
-    except Exception as e:
-        app.logger.error(f"Errore reset_calendar_token per {user_hash}: {e}")
+    if not fs_save_calendar_token(user_hash, new_token) and not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                conn.execute("""
+                    INSERT INTO calendar_tokens (user_hash, feed_token)
+                    VALUES (?, ?)
+                    ON CONFLICT(user_hash) DO UPDATE SET feed_token = excluded.feed_token
+                """, (user_hash, new_token))
+                conn.commit()
+        except Exception as e:
+            app.logger.error(f"Errore reset_calendar_token per {user_hash}: {e}")
     return new_token
 
 def get_user_hash_by_calendar_token(token: str) -> str:
@@ -3681,13 +3814,14 @@ def get_user_hash_by_calendar_token(token: str) -> str:
     fb_hash = fs_find_user_by_calendar_token(token)
     if fb_hash:
         return fb_hash
-    try:
-        with get_db() as conn:
-            row = conn.execute("SELECT user_hash FROM calendar_tokens WHERE feed_token = ?", (token,)).fetchone()
-            if row:
-                return row["user_hash"]
-    except Exception as e:
-        app.logger.error(f"Errore get_user_hash_by_calendar_token: {e}")
+    if not is_firebase_enabled():
+        try:
+            with get_db() as conn:
+                row = conn.execute("SELECT user_hash FROM calendar_tokens WHERE feed_token = ?", (token,)).fetchone()
+                if row:
+                    return row["user_hash"]
+        except Exception as e:
+            app.logger.error(f"Errore get_user_hash_by_calendar_token: {e}")
     return ""
 
 def build_edutrack_ics(data: dict, include_compiti=True, include_argomenti=True, include_agenda=True) -> str:
@@ -3956,7 +4090,7 @@ def api_calendar_feed(token):
     resp = make_response(ics_content)
     resp.headers["Content-Type"] = "text/calendar; charset=utf-8"
     resp.headers["Content-Disposition"] = 'inline; filename="edutrack_calendar.ics"'
-    resp.headers["Cache-Control"] = "max-age=1800, s-maxage=1800"
+    resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=7200"
     return resp
 
 @app.route("/api/calendar/export.ics", methods=["GET"])

@@ -1,0 +1,47 @@
+name: EduTrack Push Notifications Sync
+
+on:
+  schedule:
+    # Ogni 25 minuti nella fascia scolastica/diurna (lun-sab, ~06:45-22:00 Europe/Rome)
+    # Zero consumo di Fluid Active CPU su Vercel!
+    - cron: "*/25 5-21 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Forza controllo immediato ignorando quiet hours e cooldown"
+        required: false
+        default: "false"
+        type: boolean
+
+concurrency:
+  group: edutrack-push-sync
+  cancel-in-progress: false
+
+jobs:
+  check-updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -q -r requirements.txt
+
+      - name: Run Mastercom -> Firebase -> OneSignal diff worker
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          ONESIGNAL_APP_ID: ${{ secrets.ONESIGNAL_APP_ID }}
+          ONESIGNAL_REST_KEY: ${{ secrets.ONESIGNAL_REST_KEY }}
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            python cron_worker.py --force
+          else
+            python cron_worker.py
+          fi

@@ -1,0 +1,8 @@
+_cache/
+*.db
+*.sqlite
+*.sqlite3
+debug_*.txt
+test_*.py
+portfolio/
+.github/
