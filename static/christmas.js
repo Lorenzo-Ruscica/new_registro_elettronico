@@ -40,7 +40,7 @@
   }
 
   function isActive(now) {
-    return isChristmasWindow(now) && !isUserDisabled();
+    return isChristmasWindow(now) && !isUserDisabled() && !isBirthdayTakingOver();
   }
 
   function getFestiveMessage(now) {
@@ -167,21 +167,30 @@
     rafId = requestAnimationFrame(step);
   }
 
+  function isBirthdayTakingOver() {
+    return document.documentElement.dataset.season === 'birthday' ||
+      Boolean(window.EduBirthday && typeof window.EduBirthday.isActive === 'function' && window.EduBirthday.isActive());
+  }
+
   function syncSeasonState() {
     const inWin = isChristmasWindow();
-    const active = inWin && !isUserDisabled();
+    const bdayOverride = isBirthdayTakingOver();
+    const active = inWin && !isUserDisabled() && !bdayOverride;
     const root = document.documentElement;
 
     if (inWin) root.dataset.xmasWindow = '1';
     else delete root.dataset.xmasWindow;
 
-    if (active) root.dataset.season = 'christmas';
-    else delete root.dataset.season;
+    if (active) {
+      root.dataset.season = 'christmas';
+    } else if (root.dataset.season === 'christmas') {
+      delete root.dataset.season;
+    }
 
     updateFestiveLabels();
 
     const toggle = document.getElementById('xmas-theme-toggle');
-    if (toggle) toggle.checked = active;
+    if (toggle) toggle.checked = inWin && !isUserDisabled();
 
     if (active) startSnow();
     else stopSnow();

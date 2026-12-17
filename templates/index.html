@@ -45,24 +45,52 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}?v={{ build_id }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/views.css') }}?v={{ build_id }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/wrapped.css') }}?v={{ build_id }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/christmas.css') }}?v={{ build_id }}-xmas4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/christmas.css') }}?v={{ build_id }}-bday1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/birthday.css') }}?v={{ build_id }}-bday1">
     <script>
       (function () {
         var d = new Date();
-        var ov = null;
+        var root = document.documentElement;
+        var qpXmas = null, qpBday = null;
         try {
-          var qp = new URLSearchParams(window.location.search).get('xmas');
-          if (qp === '1' || qp === 'true') ov = true;
-          else if (qp === '0' || qp === 'false') ov = false;
+          var sp = new URLSearchParams(window.location.search);
+          var xq = sp.get('xmas');
+          if (xq === '1' || xq === 'true') qpXmas = true;
+          else if (xq === '0' || xq === 'false') qpXmas = false;
+          var bq = sp.get('bday');
+          if (bq === '1' || bq === 'true') qpBday = true;
+          else if (bq === '0' || bq === 'false') qpBday = false;
         } catch (e) {}
-        var inWindow = ov !== null ? ov : (d.getMonth() === 11 && d.getDate() >= 8 && d.getDate() <= 31);
-        var disabled = false;
-        if (ov !== true) {
-          try { disabled = localStorage.getItem('edu-xmas-disabled') === '1'; } catch (e) {}
+
+        // 1. Settimana del Compleanno (settimana Lun-Dom che include il 13 marzo) o anteprima segreta
+        var bdayPreview = qpBday === true;
+        if (qpBday === null) {
+          try { bdayPreview = sessionStorage.getItem('edu-bday-preview') === '1'; } catch (e) {}
         }
-        if (inWindow) {
-          document.documentElement.dataset.xmasWindow = '1';
-          if (!disabled) document.documentElement.dataset.season = 'christmas';
+        var mar13 = new Date(d.getFullYear(), 2, 13);
+        var dow = (mar13.getDay() + 6) % 7;
+        var bStart = new Date(d.getFullYear(), 2, 13 - dow, 0, 0, 0, 0);
+        var bEnd = new Date(d.getFullYear(), 2, 13 - dow + 6, 23, 59, 59, 999);
+        var inBdayWin = qpBday === false ? false : (bdayPreview || (d >= bStart && d <= bEnd));
+        var bdayDisabled = false;
+        try { bdayDisabled = localStorage.getItem('edu-bday-disabled') === '1'; } catch (e) {}
+        if (inBdayWin) {
+          root.dataset.bdayWindow = '1';
+          if (bdayPreview) root.dataset.bdayPreview = '1';
+          if (!bdayDisabled) root.dataset.season = 'birthday';
+        }
+
+        // 2. Stile Natalizio (8 - 31 dicembre) se il compleanno non è attivo
+        var inXmasWin = qpXmas !== null ? qpXmas : (d.getMonth() === 11 && d.getDate() >= 8 && d.getDate() <= 31);
+        var xmasDisabled = false;
+        if (qpXmas !== true) {
+          try { xmasDisabled = localStorage.getItem('edu-xmas-disabled') === '1'; } catch (e) {}
+        }
+        if (inXmasWin) {
+          root.dataset.xmasWindow = '1';
+          if (!xmasDisabled && root.dataset.season !== 'birthday') {
+            root.dataset.season = 'christmas';
+          }
         }
       })();
     </script>
@@ -76,6 +104,7 @@
 <body>
 
 <canvas id="xmas-snow-canvas" aria-hidden="true"></canvas>
+<canvas id="bday-confetti-canvas" aria-hidden="true"></canvas>
 
 <div id="login-screen" class="screen is-active">
 
@@ -97,6 +126,21 @@
                 <circle class="xmas-bulb xmas-bulb--ice" cx="390" cy="11" r="3.1" />
             </svg>
         </div>
+        <div class="bday-bunting bday-only" aria-hidden="true">
+            <svg viewBox="0 0 420 22" preserveAspectRatio="none">
+                <path class="bday-bunting-wire" d="M0,2 Q105,12 210,3 T420,2" />
+                <polygon class="bday-flag bday-flag--gold" points="18,4 36,6 26,18" />
+                <polygon class="bday-flag bday-flag--violet" points="54,7 72,8 62,20" />
+                <polygon class="bday-flag bday-flag--sky" points="92,8 110,8 101,20" />
+                <polygon class="bday-flag bday-flag--rose" points="130,7 148,6 139,19" />
+                <polygon class="bday-flag bday-flag--mint" points="168,5 186,4 177,17" />
+                <polygon class="bday-flag bday-flag--gold" points="230,4 248,5 239,17" />
+                <polygon class="bday-flag bday-flag--violet" points="268,6 286,7 277,19" />
+                <polygon class="bday-flag bday-flag--sky" points="308,8 326,8 317,20" />
+                <polygon class="bday-flag bday-flag--rose" points="346,7 364,6 355,19" />
+                <polygon class="bday-flag bday-flag--mint" points="384,5 402,4 393,17" />
+            </svg>
+        </div>
         <div class="login-icon-wrap">
             <i class="fa-solid fa-graduation-cap"></i>
             <svg class="xmas-santa-hat xmas-only" width="34" height="30" viewBox="0 0 40 34" aria-hidden="true">
@@ -104,6 +148,12 @@
                 <path d="M7,22 C12,11 20,6 30,10" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
                 <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
                 <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+            </svg>
+            <svg class="bday-party-hat bday-only" width="30" height="30" viewBox="0 0 36 36" aria-hidden="true">
+                <polygon points="18,5 6,31 30,31" fill="#a855f7"/>
+                <path d="M13,16 L24,19 M10,23 L27,26" stroke="#fde047" stroke-width="2.4" stroke-linecap="round"/>
+                <circle cx="18" cy="4.5" r="3.4" fill="#f59e0b"/>
+                <ellipse cx="18" cy="31" rx="12" ry="2.2" fill="#38bdf8" opacity="0.85"/>
             </svg>
         </div>
         <h2 class="login-title">EduTrack <span class="badge login-version-badge">v1.11.0 Stable</span></h2>
@@ -113,6 +163,10 @@
                 <i class="fa-solid fa-snowflake" aria-hidden="true"></i>
                 <span id="xmas-login-pill-txt">Edizione Natalizia</span>
             </span>
+            <button type="button" class="bday-login-pill bday-only-inline" id="bday-login-pill" title="Festeggia con i coriandoli!">
+                <i class="fa-solid fa-cake-candles" aria-hidden="true"></i>
+                <span id="bday-login-pill-txt">Buon Compleanno EduTrack!</span>
+            </button>
         </div>
 
         <form id="login-form" autocomplete="off">
@@ -352,6 +406,12 @@
                         <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
                         <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
                     </svg>
+                    <svg class="bday-party-hat bday-only" width="22" height="22" viewBox="0 0 36 36" aria-hidden="true">
+                        <polygon points="18,5 6,31 30,31" fill="#a855f7"/>
+                        <path d="M13,16 L24,19 M10,23 L27,26" stroke="#fde047" stroke-width="2.4" stroke-linecap="round"/>
+                        <circle cx="18" cy="4.5" r="3.4" fill="#f59e0b"/>
+                        <ellipse cx="18" cy="31" rx="12" ry="2.2" fill="#38bdf8" opacity="0.85"/>
+                    </svg>
                 </span>
                 <span class="sb-name">EduTrack</span>
             </div>
@@ -473,6 +533,25 @@
                     <circle class="xmas-bulb xmas-bulb--gold" cx="1155" cy="9" r="2.8" />
                 </svg>
             </div>
+            <div class="bday-bunting bday-only" aria-hidden="true">
+                <svg viewBox="0 0 1200 18" preserveAspectRatio="none">
+                    <path class="bday-bunting-wire" d="M0,2 Q150,10 300,2 T600,2 T900,2 T1200,2" />
+                    <polygon class="bday-flag bday-flag--gold" points="35,3 55,4 45,15" />
+                    <polygon class="bday-flag bday-flag--violet" points="115,5 135,6 125,16" />
+                    <polygon class="bday-flag bday-flag--sky" points="195,5 215,5 205,16" />
+                    <polygon class="bday-flag bday-flag--rose" points="275,3 295,2 285,14" />
+                    <polygon class="bday-flag bday-flag--mint" points="355,4 375,5 365,15" />
+                    <polygon class="bday-flag bday-flag--gold" points="435,6 455,6 445,16" />
+                    <polygon class="bday-flag bday-flag--violet" points="515,5 535,4 525,15" />
+                    <polygon class="bday-flag bday-flag--sky" points="625,3 645,4 635,15" />
+                    <polygon class="bday-flag bday-flag--rose" points="705,5 725,6 715,16" />
+                    <polygon class="bday-flag bday-flag--mint" points="785,6 805,5 795,16" />
+                    <polygon class="bday-flag bday-flag--gold" points="865,4 885,3 875,14" />
+                    <polygon class="bday-flag bday-flag--violet" points="955,4 975,5 965,15" />
+                    <polygon class="bday-flag bday-flag--sky" points="1045,6 1065,6 1055,16" />
+                    <polygon class="bday-flag bday-flag--rose" points="1130,4 1150,3 1140,14" />
+                </svg>
+            </div>
             <div class="tb-left">
                 <button class="tb-menu-btn" id="mobile-menu-btn"><i class="fa-solid fa-bars"></i></button>
                 <span class="tb-title" id="tb-page-title">Dashboard</span>
@@ -491,6 +570,10 @@
                     <i class="fa-solid fa-snowflake" aria-hidden="true"></i>
                     <span id="xmas-date-chip-txt">Edizione Natalizia</span>
                 </span>
+                <button type="button" class="bday-date-chip bday-only-inline" id="bday-date-chip" title="Clicca per lanciare i coriandoli!">
+                    <i class="fa-solid fa-cake-candles" aria-hidden="true"></i>
+                    <span id="bday-date-chip-txt">Buon Compleanno EduTrack!</span>
+                </button>
                 <span class="tb-date" id="current-date"></span>
                 <div class="xmas-avatar-wrap xmas-avatar-wrap--tb" style="position: relative; display: inline-flex; flex-shrink: 0; overflow: visible;">
                     <div class="tb-avatar" id="tb-avatar-mobile">S</div>
@@ -499,6 +582,12 @@
                         <path d="M7,22 C12,11 20,6 30,10" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
                         <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
                         <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+                    </svg>
+                    <svg class="bday-party-hat bday-avatar-hat" width="22" height="22" viewBox="0 0 36 36" aria-hidden="true">
+                        <polygon points="18,5 6,31 30,31" fill="#a855f7"/>
+                        <path d="M13,16 L24,19 M10,23 L27,26" stroke="#fde047" stroke-width="2.4" stroke-linecap="round"/>
+                        <circle cx="18" cy="4.5" r="3.4" fill="#f59e0b"/>
+                        <ellipse cx="18" cy="31" rx="12" ry="2.2" fill="#38bdf8" opacity="0.85"/>
                     </svg>
                 </div>
             </div>
@@ -2145,6 +2234,23 @@
                             </div>
                         </div>
 
+                        <!-- Tema Compleanno EduTrack (visibile automaticamente nella settimana del 13 marzo) -->
+                        <div class="settings-group bday-settings-card" id="bday-settings-group" style="padding: 20px; border-radius: 16px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <div style="flex:1">
+                                    <h4 class="settings-title" style="margin-bottom: 4px; font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
+                                        <i class="fa-solid fa-cake-candles" style="color: #f59e0b;" aria-hidden="true"></i>
+                                        Stile Compleanno EduTrack (Settimana del 13 Marzo)
+                                    </h4>
+                                    <p id="bday-settings-sub" style="color:var(--c-muted); font-size:0.85rem; font-weight:600; line-height:1.4;">Bandierine, cappellino da festa e coriandoli leggeri attivi automaticamente nella settimana del 13 marzo rispettando il tuo tema.</p>
+                                </div>
+                                <label class="switch-ui" style="margin-left: 16px;" for="bday-theme-toggle">
+                                    <input type="checkbox" id="bday-theme-toggle" checked>
+                                    <span class="slider-ui"></span>
+                                </label>
+                            </div>
+                        </div>
+
                         <!-- Gruppo Notifiche Push -->
                         <div class="settings-group" style="background: var(--c-surface-2); padding: 20px; border-radius: 16px; border: 1px solid var(--c-border);">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
@@ -2457,6 +2563,12 @@
                         <path d="M7,22 C12,11 20,6 30,10" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
                         <rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#f8fafc"/>
                         <circle cx="34" cy="11" r="4.2" fill="#f8fafc"/>
+                    </svg>
+                    <svg class="bday-party-hat bday-avatar-hat" width="25" height="25" viewBox="0 0 36 36" aria-hidden="true">
+                        <polygon points="18,5 6,31 30,31" fill="#a855f7"/>
+                        <path d="M13,16 L24,19 M10,23 L27,26" stroke="#fde047" stroke-width="2.4" stroke-linecap="round"/>
+                        <circle cx="18" cy="4.5" r="3.4" fill="#f59e0b"/>
+                        <ellipse cx="18" cy="31" rx="12" ry="2.2" fill="#38bdf8" opacity="0.85"/>
                     </svg>
                 </div>
                 <div style="min-width: 0;">
@@ -3356,8 +3468,9 @@
 
 <dialog id="edu-account-popup" class="edu-popup-dialog" aria-labelledby="edu-popup-title"></dialog>
 
-<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}-xmas4"></script>
-<script src="{{ url_for('static', filename='christmas.js') }}?v={{ build_id }}-xmas4"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v={{ build_id }}-bday1"></script>
+<script src="{{ url_for('static', filename='christmas.js') }}?v={{ build_id }}-bday1"></script>
+<script src="{{ url_for('static', filename='birthday.js') }}?v={{ build_id }}-bday1"></script>
 <script>
 // ── Gestione Intelligente Aggiornamenti (Solo su nuovo push/build) ──────────
 (function initVersionManager() {

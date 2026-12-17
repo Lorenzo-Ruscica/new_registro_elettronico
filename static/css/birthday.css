@@ -1,0 +1,251 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   EduTrack — Edizione Compleanno (Settimana del 13 Marzo — 7 giorni ogni anno)
+   Rispetta sempre il tema (Chiaro/Scuro) e il colore d'accento scelti dall'utente.
+   Tutti gli stili sono confinati a html[data-season="birthday"].
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Sezione Personalizza: visibile SOLO nella settimana del 13 marzo (o in anteprima segreta) */
+#bday-settings-group {
+  display: none;
+}
+html[data-bday-window="1"] #bday-settings-group {
+  display: block;
+}
+
+/* Elementi decorativi compleanno: nascosti fuori stagione */
+.bday-only,
+.bday-only-flex,
+.bday-only-inline {
+  display: none !important;
+}
+html[data-season="birthday"] .bday-only {
+  display: block !important;
+}
+html[data-season="birthday"] .bday-only-flex {
+  display: flex !important;
+}
+html[data-season="birthday"] .bday-only-inline {
+  display: inline-flex !important;
+}
+
+/* ── Variabili decorative Compleanno (zero override sul tema utente) ── */
+html[data-season="birthday"] {
+  --bday-gold: #f59e0b;
+  --bday-gold-soft: #fde68a;
+  --bday-violet: #a855f7;
+  --bday-pill-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(168, 85, 247, 0.14));
+  --bday-border-glow: rgba(245, 158, 11, 0.28);
+}
+
+html[data-season="birthday"][data-theme="light"] {
+  --bday-gold: #b45309;
+  --bday-gold-soft: #92400e;
+  --bday-violet: #7e22ce;
+  --bday-pill-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(168, 85, 247, 0.10));
+  --bday-border-glow: rgba(217, 119, 6, 0.28);
+}
+
+/* ── Canvas Coriandoli Leggeri (sempre cliccabile attraverso) ── */
+#bday-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 950;
+  display: none;
+}
+html[data-season="birthday"] #bday-confetti-canvas {
+  display: block;
+}
+
+/* ── Festone di Bandierine Celebrative SVG ── */
+.bday-bunting {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 22px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+}
+.bday-bunting svg {
+  width: 100%;
+  height: 22px;
+  display: block;
+}
+.bday-bunting-wire {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.38);
+  stroke-width: 1.3;
+}
+html[data-season="birthday"][data-theme="light"] .bday-bunting-wire {
+  stroke: rgba(71, 85, 105, 0.28);
+}
+
+.bday-flag {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: bdaySway 4.2s ease-in-out infinite;
+}
+.bday-flag--gold   { fill: #f59e0b; opacity: 0.92; }
+.bday-flag--violet { fill: #a855f7; opacity: 0.90; animation-delay: -0.9s; }
+.bday-flag--sky    { fill: #38bdf8; opacity: 0.90; animation-delay: -1.8s; }
+.bday-flag--rose   { fill: #fb7185; opacity: 0.90; animation-delay: -2.7s; }
+.bday-flag--mint   { fill: #34d399; opacity: 0.90; animation-delay: -3.4s; }
+
+@keyframes bdaySway {
+  0%, 100% { transform: rotate(-2deg); opacity: 0.94; }
+  50% { transform: rotate(2.5deg); opacity: 0.78; }
+}
+
+/* ── Cappellino da Festa SVG su loghi e avatar mobile ── */
+html[data-season="birthday"] .login-icon-wrap,
+html[data-season="birthday"] .sb-logo {
+  position: relative;
+  overflow: visible;
+}
+
+.bday-party-hat {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+}
+.login-icon-wrap .bday-party-hat {
+  width: 30px;
+  height: 30px;
+  top: -19px;
+  right: -8px;
+  transform: rotate(15deg);
+}
+.sb-logo .bday-party-hat {
+  width: 22px;
+  height: 22px;
+  top: -13px;
+  right: -6px;
+  transform: rotate(15deg);
+}
+
+/* Cappellino festa sulla foto profilo SOLO su mobile (riusa .xmas-avatar-wrap) */
+.bday-avatar-hat {
+  display: none !important;
+}
+@media (max-width: 900px) {
+  html[data-season="birthday"] .bday-avatar-hat {
+    display: block !important;
+  }
+  .xmas-avatar-wrap--tb .bday-avatar-hat {
+    width: 22px;
+    height: 22px;
+    top: -12px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-46%) rotate(12deg);
+  }
+  .xmas-avatar-wrap--mm .bday-avatar-hat {
+    width: 25px;
+    height: 25px;
+    top: -14px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-46%) rotate(12deg);
+  }
+}
+
+/* ── Login Card Compleanno ── */
+html[data-season="birthday"] .login-card {
+  padding-top: 42px;
+  overflow: hidden;
+  border-color: var(--bday-border-glow);
+}
+
+.bday-login-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: -10px auto 18px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  background: var(--bday-pill-bg);
+  border: 1px solid var(--bday-border-glow);
+  color: var(--bday-gold-soft);
+  cursor: pointer;
+  transition: transform 0.16s, border-color 0.16s;
+}
+.bday-login-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--bday-gold);
+}
+
+/* ── Topbar: bandierine + chip compleanno cliccabile ── */
+html[data-season="birthday"] .topbar {
+  position: relative;
+}
+html[data-season="birthday"] .topbar .bday-bunting {
+  top: var(--safe-top, 0px);
+  height: 16px;
+  opacity: 0.9;
+}
+html[data-season="birthday"] .topbar .bday-bunting svg {
+  height: 16px;
+}
+
+.bday-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--bday-pill-bg);
+  border: 1px solid var(--bday-border-glow);
+  color: var(--bday-gold-soft);
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.16s, border-color 0.16s;
+}
+.bday-date-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--bday-gold);
+}
+@media (max-width: 900px) {
+  html[data-season="birthday"] .bday-date-chip.bday-only-inline {
+    display: none !important;
+  }
+}
+
+/* ── Leggero bagliore celebrativo sulle KPI Cards ── */
+html[data-season="birthday"] .kpi-card {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.065), transparent 46%),
+    radial-gradient(circle at 0% 100%, rgba(168, 85, 247, 0.05), transparent 44%),
+    var(--c-surface);
+}
+html[data-season="birthday"] .kpi-card:hover {
+  border-color: var(--bday-border-glow);
+}
+
+/* ── Toggle Compleanno in Personalizza ── */
+.bday-settings-card {
+  background: var(--c-surface-2) !important;
+  border: 1px solid var(--bday-border-glow, var(--c-border)) !important;
+}
+
+/* ── Rispetto preferenze di accessibilità (riduzione movimento) ── */
+@media (prefers-reduced-motion: reduce) {
+  .bday-flag {
+    animation: none !important;
+    opacity: 0.9;
+  }
+  #bday-confetti-canvas {
+    display: none !important;
+  }
+}
